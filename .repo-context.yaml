@@ -10,24 +10,24 @@ kind: RepoContext
 
 metadata:
   repo:
-    id: my-app                        # REPLACE: short kebab-case identifier for the app
-    name: "My App"                    # REPLACE: human-readable name
-    purpose: "[REPLACE: one sentence describing what the app does]"
-    url: "github.com/YOUR-ORG/YOUR-REPO"  # REPLACE
+    id: lut-rs                        # short kebab-case identifier for the app
+    name: "lut-rs"
+    purpose: "A small, pure-Rust library for .cube colour lookup tables: read, write, build, evaluate and apply 1D and 3D LUTs with documented, bit-identical numerics."
+    url: "github.com/jysf/lut-rs"
 
   business:
     criticality: medium               # critical | high | medium | low
-    owner: my-team                    # REPLACE
+    owner: jysf
     contacts:
-      - "[REPLACE: email or slack channel]"
+      - "github.com/jysf/lut-rs/issues"
 
 spec:
   stack:
-    language: "[REPLACE: e.g., typescript]"
-    runtime: "[REPLACE: e.g., node-20]"
-    framework: "[REPLACE: e.g., next.js-14]"
-    database: "[REPLACE: e.g., postgres-16]"
-    hosting: "[REPLACE: e.g., vercel]"
+    language: "rust-edition-2024 (MSRV 1.90)"
+    runtime: "no_std + alloc (optional std feature); wasm32-unknown-unknown supported"
+    framework: "none (zero runtime dependencies)"
+    database: "none"
+    hosting: "crates.io (library)"
 
   # Agent + cost model config (DEC-005). Defaults reproduce the Claude-Code
   # workflow, so an existing instance changes nothing. A NON-Claude instance
@@ -52,12 +52,12 @@ spec:
   #   semver    -> vMAJOR.MINOR.PATCH — for a library/public API whose number
   #                must signal compatibility to consumers (you pick the bump)
   #   monotonic -> vN (v1, v2, …) — simplest; just increment
-  # Default `calver` "just works"; switch only when a project genuinely needs it.
+  # lut-rs is a library, so it uses `semver` (DEC-002).
   # NB: the top-level VERSION file is TEMPLATE PROVENANCE (which template version
   # this repo was scaffolded from), NOT this app's version — the app version
   # lives in git tags (and/or your ecosystem file). See docs/versioning.md.
   version:
-    scheme: calver
+    scheme: semver
     # current: null                   # optional pin; else derived from git tags
 
   # Accomplishment logging at ship (DEC-010). ON by default: at ship, the agent
@@ -81,5 +81,5 @@ spec:
 
   observability:
     sampling: null                    # Used if you adopt ContextCore.
-    alert_routing: null               # REPLACE: e.g., "#my-team-oncall"
-    runbook_base: null                # REPLACE: e.g., "./runbooks/"
+    alert_routing: null
+    runbook_base: null

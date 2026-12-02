@@ -15,41 +15,35 @@
 
 ## Package manager
 
-[REPLACE: The exact package manager and version pin — e.g. `pnpm@9` (NOT npm; a
-`package-lock.json` here is a mistake), or `uv` (NOT pip). How to install deps,
-how to add one. Any lockfile the CI enforces.]
+Cargo. Rust edition 2024, MSRV 1.90 (`rust-version = "1.90"`); CI also builds on stable. The
+crate has **no runtime dependencies**: do not add one. Dev-dependencies need their own DEC
+(constraint `no-new-top-level-deps-without-decision`). `just` wraps the commands below.
 
 ## Test framework + assertion library
 
-[REPLACE: The runner and the assertion/matcher lib a build sub-agent must use —
-e.g. Vitest with its built-in `expect` (NOT Jest; no `jest` global exists), or
-pytest with plain `assert`. How to run the full suite and a single test. Where
-tests live and the file-name pattern that gets picked up.]
+The built-in test harness with `assert_eq!`/`assert!`. Unit tests sit beside the code; integration
+tests are in `tests/`; the corpus is `tests/corpus/`. Full suite: `cargo test`. One test:
+`cargo test <name>`. Oracle comparisons run in a pinned container in CI, never from `cargo test`.
 
 ## Lint / format quirks
 
-[REPLACE: The non-default rules that trip cold agents — e.g. `eslint-plugin-react-hooks`
-is NOT installed, so don't add its disable comments; Prettier owns formatting so
-don't hand-align; `ruff` runs in CI and fails on unused imports. The exact
-lint/format commands.]
+`cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`. Library code denies
+`unwrap_used`, `expect_used`, `indexing_slicing`, `panic` and `arithmetic_side_effects`;
+tests may `#[allow]` them with a reason. `#![forbid(unsafe_code)]` is crate-wide.
 
 ## Runtime globals / environments
 
-[REPLACE: Which files run in which runtime, so globals resolve — e.g.
-`scripts/*.mjs` run under Node (so `process`, `__dirname` are defined; a browser
-`no-undef` lint config will falsely flag them); `src/**` targets the browser (no
-`process.env` at runtime). Any global provided by a test setup file.]
+Library code is `#![no_std]` with `extern crate alloc`: use `alloc::{vec::Vec, string::String, boxed::Box}`,
+not `std::`. Only the optional `std` feature may use `std`. Tests and the fuzz, bench and oracle
+tooling may use `std`.
 
 ## Installed test/dev utilities (don't re-add)
 
-[REPLACE: Dev utilities already present that a cold agent tends to re-install or
-assume-absent — e.g. `@testing-library/user-event` IS installed (import it, don't
-reach for `fireEvent`); `msw` handles network mocks. This is the list that
-prevents the sanctioned-but-unnecessary dev-dep add (see the deps constraint /
-DEC-004 rule 4).]
+None yet. Each dev-dependency is added by the spec that first needs it, with a DEC.
 
 ## Known gotchas
 
-[REPLACE: The repo-specific traps that cost real loops — e.g. the dev server must
-be running for integration tests; env var `X` must be set or the build silently
-no-ops; a codegen step (`just codegen`) must run before typecheck. One line each.]
+- `f32::floor`, `round`, `trunc` and `mul_add` do not exist in `core`; use the cast-based idioms from DEC-006.
+- `str::parse::<f32>` accepts `nan`, `inf`, `+`, `5.` and `007`; use the crate's own number grammar (DEC-005).
+- `lut-cube` shows a `non-standard` licence on crates.io (its repo is MIT): `deny.toml` needs a `clarify` entry before it can be a dev-dependency.
+- Check size limits before allocating, and use checked arithmetic for `size^3 * 3`.

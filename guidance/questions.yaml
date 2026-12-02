@@ -16,22 +16,66 @@
 #   (b) delete the question if it was resolved without a formal decision.
 
 questions:
-  - id: example-caching-strategy
-    question: "Should session state be cached in Redis or in-memory?"
+  - id: resolve-official-docs
+    question: "Do the developer docs shipped with Resolve confirm the Resolve extensions (input ranges, shaper, video-range flags) as recorded from the secondary copy?"
+    priority: high
+    status: open
+    raised_by: claude
+    raised_at: 2026-12-02
+    assigned_to: null
+    notes: |
+      DEC-005 confidence is 0.75 because the Resolve rows rest on a secondary copy.
+      Check before the Resolve-dialect spec is built; facts only, no text copied.
+
+  - id: ocio-default-interp
+    question: "What do OCIO's INTERP_DEFAULT and INTERP_BEST resolve to for 3D LUTs in the pinned version?"
     priority: medium
     status: open
     raised_by: claude
-    raised_at: 2026-04-19
+    raised_at: 2026-12-02
     assigned_to: null
     notes: |
-      Initial deployment is single-instance so in-memory works, but
-      horizontal scaling will require Redis. Deferring until traffic
-      justifies it.
+      The harness always selects interpolation explicitly. Record the finding in the
+      oracle container spec. (ffmpeg's default lut3d interpolation is tetrahedral on 9.0.2.)
 
-  - id: example-rate-limit-scope
-    question: "Should rate limits be per-IP, per-user, or both?"
+  - id: throughput-target
+    question: "Is 50 megapixels/s for tetrahedral u16 RGB reachable under forbid(unsafe_code) and the indexing lints, and what regression gate is stable on shared CI runners?"
+    priority: medium
+    status: open
+    raised_by: claude
+    raised_at: 2026-12-02
+    assigned_to: null
+    notes: |
+      DEC-010 confidence is 0.7: the target is unmeasured. Recalibrate after the first
+      benchmark; prefer a relative gate against a recorded baseline.
+
+  - id: tetrahedral-tie-rule
+    question: "Which tie rule does the CLF case table use when two or three fractions are equal, and does it change any result?"
+    priority: medium
+    status: open
+    raised_by: claude
+    raised_at: 2026-12-02
+    assigned_to: null
+    notes: |
+      DEC-006 defers the exact case table to the tetrahedral spec. Check that every tie
+      selection gives the same result in exact arithmetic.
+
+  - id: node-exactness-bound
+    question: "What bound holds for results at grid nodes and for identity LUTs when s = t*(N-1) does not compute to an integer?"
+    priority: medium
+    status: open
+    raised_by: claude
+    raised_at: 2026-12-02
+    assigned_to: null
+    notes: |
+      Measure in the trilinear spec, then state it (DEC-006).
+
+  - id: extrapolation-setting
+    question: "Should an opt-in linear extrapolation beyond the domain be offered instead of clamping?"
     priority: low
     status: open
-    raised_by: human
-    raised_at: 2026-04-19
+    raised_by: claude
+    raised_at: 2026-12-02
     assigned_to: null
+    notes: |
+      Clamp only in v0.1; reconsider in v0.2 if a real use appears.

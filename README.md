@@ -1,4 +1,4 @@
-# My App
+# lut-rs
 
 *This file replaces the template README when you run `just init` — rename or customize as needed.*
 
@@ -48,12 +48,17 @@ overwrites, so they're always a current snapshot.
 
 ## The app itself
 
-[REPLACE: describe what this repo actually builds. The workflow above
-is the *meta-process*; this section is about the *app*. Include:]
+`lut-rs` is a small, pure-Rust library for `.cube` colour lookup tables. It reads, writes,
+builds and applies 1D and 3D LUTs, and it is designed to be embedded: in desktop and mobile
+apps, batch and server pipelines, the browser through WebAssembly, and other crates. It
+has zero runtime dependencies, is `no_std + alloc`, never panics on untrusted input, and
+documents its numerics so output is bit-identical on every supported platform.
 
-- What the app does (1 paragraph)
-- How to run it locally (link to AGENTS.md Section 4)
-- How to run tests
+- Design: `docs/brief/lut-rs-technical-brief.md` (decisions in `decisions/` and specs take precedence where they differ), `docs/architecture.md`.
+- Commands and conventions: `AGENTS.md` sections 5, 6 and 11.
+- Tests: `cargo test` (the crate-skeleton spec wires `just test`).
+
+Status: pre-release. The first release (v0.1) is PROJ-001, `projects/PROJ-001-safe-exact-core/`.
 
 ## Where things live
 
@@ -69,8 +74,13 @@ is the *meta-process*; this section is about the *app*. Include:]
 | `projects/*/stages/` | Stages within a project |
 | `projects/*/specs/` | Specs within a project |
 | `projects/*/handoffs/` | Architect → implementer delegation records |
-| `src/` | [REPLACE: the actual app code] |
+| `src/` | The crate (created by the crate-skeleton spec) |
 
 ## License
 
-[REPLACE]
+Licensed under either of
+
+- Apache License, Version 2.0 (`LICENSE-APACHE`)
+- MIT license (`LICENSE-MIT`)
+
+at your option.

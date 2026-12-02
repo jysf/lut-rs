@@ -1,0 +1,65 @@
+---
+insight:
+  id: DEC-010
+  type: decision
+  confidence: 0.7
+  audience:
+    - developer
+    - agent
+
+agent:
+  id: claude-sonnet-5-5
+  session_id: null
+
+project:
+  id: PROJ-001
+repo:
+  id: lut-rs
+
+created_at: 2026-12-02
+supersedes: null
+superseded_by: null
+status: accepted
+deciders: [jysf, claude]
+affected_scope:
+  - "fuzz/**"
+  - "benches/**"
+tags:
+  - fuzzing
+  - benchmarks
+  - wasm
+  - ci
+---
+
+# DEC-010: Verification budgets: fuzzing, benchmarks and wasm32 bit-identity evidence
+
+## Decision
+
+Fuzz targets (cargo-fuzz, in a separate `fuzz/` crate so the main crate's dependency list stays empty) ship with the spec that adds the code they exercise: `parse`, parse then write then parse, `eval`, `apply_*` and, in v0.2, `resample`, `compose` and `lut_from_hald`. CI runs each target for 10 minutes on every change; a 24-hour run must be clean before release. Benchmarks are part of v0.1 and run in CI against stated targets (at least 50 megapixels/s for tetrahedral `u16` RGB on one core of a recent x86-64 desktop; aarch64, `f32` and 65-cubed parse are reported first and targeted after a first measurement). A regression gate uses a relative comparison against a recorded baseline. wasm32 bit-identity is tested in CI from v0.1 and any mismatch is a bug.
+
+## Context
+
+The brief commits to fuzzing, throughput targets and cross-platform bit-identity, but the 50 megapixels/s figure has no measurement behind it yet, and timing on shared CI runners is noisy.
+
+## Alternatives Considered
+
+- **Fuzz only the parser**
+  - Why rejected: `eval` and `apply_*` take untrusted floats and buffers too.
+- **Absolute-time benchmark gate**
+  - Why rejected: noisy on shared runners; relative gating against a baseline is more stable.
+- **Chosen: per-spec fuzz targets, relative benchmark gate**
+
+## Consequences
+
+- **Positive:** every public entry point that takes untrusted input has a fuzz target from the spec that adds it.
+- **Negative:** CI minutes; the benchmark tool (a std-only harness is preferred, `criterion` would need its own DEC) is decided in the benchmark spec.
+- **Neutral:** cargo-fuzz needs a nightly compiler, confined to the `fuzz/` crate and its job.
+
+## Validation
+
+Targets run clean at the stated budgets. Confidence is 0.7 because the throughput target and the noise-resistant gate are unmeasured; both are tracked as open questions until the first benchmark run.
+
+## References
+
+- Related specs: error taxonomy and fuzzing (STAGE-002), evaluation specs (STAGE-003), benchmarks (STAGE-004)
+- Related decisions: DEC-002, DEC-003, DEC-006
