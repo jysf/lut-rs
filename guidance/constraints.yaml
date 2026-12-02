@@ -26,14 +26,6 @@ constraints:
     added_at: 2026-04-19
     rationale: "Baseline security hygiene."
 
-  - id: use-project-logger
-    rule: "Use the project logger in src/lib/log.ts. Do not use console.log, console.error, or introduce new logging libraries."
-    severity: blocking
-    paths: ["src/**"]
-    added_by: claude
-    added_at: 2026-04-19
-    rationale: "Consistency and structured logging. See DEC-001."
-
   - id: no-auth-changes-without-approval
     rule: "Do not modify authentication or authorization logic without human approval. If a spec requires auth changes, stop and request review."
     severity: blocking
