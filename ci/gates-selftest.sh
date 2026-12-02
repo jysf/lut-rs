@@ -187,6 +187,12 @@ v_failing_test_std() {
     printf '#[cfg(feature = "std")]\n#[test]\nfn deliberately_failing_with_std() {\n    assert_eq!(1, 2);\n}\n' >tests/deliberate_failure_std.rs
 }
 
+# The mirror image: compiled only without the std feature, so only the gate's default
+# and `--no-default-features` runs can fail on it.
+v_failing_test_nostd() {
+    printf '#[cfg(not(feature = "std"))]\n#[test]\nfn deliberately_failing_without_std() {\n    assert_eq!(1, 2);\n}\n' >tests/deliberate_failure_nostd.rs
+}
+
 # An arithmetic lint (denied; a helper fn, because #[test] fns themselves are exempt)
 # that lives only in an integration-test target: it is linted only under `clippy --all-targets`.
 v_lint_tests_target() {
@@ -213,6 +219,7 @@ run_case lint-tests-target clippy 'arithmetic.side.effects' v_lint_tests_target
 run_case format fmt 'Diff in' v_format
 run_case test-fails test 'deliberately_failing' v_failing_test
 run_case test-fails-std test 'deliberately_failing_with_std' v_failing_test_std
+run_case test-fails-nostd test 'deliberately_failing_without_std' v_failing_test_nostd
 run_case zero-deps zero-deps 'expected exactly one line' v_zero_deps
 run_case zero-deps-optional zero-deps 'expected exactly one line' v_zero_deps_optional
 run_case zero-deps-target zero-deps 'expected exactly one line' v_zero_deps_target

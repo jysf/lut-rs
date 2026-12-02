@@ -61,13 +61,6 @@ handback:
   synced_at: 2026-12-02
 ---
 
-# HANDOFF-001: <Task Title — same as the spec's title>
-
-## Delegation Summary
-
-One sentence: `<from_agent>` (acting as `<from_role>`) hands `SPEC-001`
-to `<to_agent>` (acting as `<to_role>`) for the **`<cycle>`** cycle.
-
 # HANDOFF-001: Crate skeleton and CI gates
 
 ## Delegation Summary
@@ -170,7 +163,11 @@ Gates and self-test strengthened: `zero-deps` now uses `--all-features --target 
 
 ### Rework round 2 (verify round 2 punch list, plus non-blocking items)
 
-`zero-deps` red cases now match the gate's own message (`expected exactly one line`) and run in neutral `case-<n>` directories (shown red by making the lockfile refresh a no-op); new red cases `test-fails`, `test-fails-std`, `lint-tests-target`; `wasm-build` violation pinned to `wasm32-unknown-unknown`; the redundant `export PATH` in the msrv gate removed (the msrv red cases stay green). 20 cases in all. Cost for this round: tokens_total 3181114 (input 36, cache creation 219197, cache read 2952446, output 9435), duration_minutes 36 (wall clock), basis transcript, measured before the final commit; details in the spec cost.sessions.
+`zero-deps` red cases now match the gate's own message (`expected exactly one line`) and run in neutral `case-<n>` directories (shown red by making the lockfile refresh a no-op); new red cases `test-fails`, `test-fails-std`, `lint-tests-target`; `wasm-build` violation pinned to `wasm32-unknown-unknown`; the redundant `export PATH` in the msrv gate removed (the msrv red cases stay green). 20 cases in all. Cost for this round (re-summed from the transcript per docs/cost-tracking.md, one count per message.id, largest output): tokens_total 4557774 (input 48, cache creation 227,168, cache read 4,314,728, output 15,830; 21 messages after 17:53:11 UTC; claude-sonnet-5-5), basis transcript, duration_minutes 9 of active working time. That total contains 823,724 tokens for four calls at 18:19:57 to 18:20:15 (a wake-up on a background notification after the round-1 handback, no rework) and 3,734,050 for the rework proper (about 18:23 to 18:31); the 26-minute idle gap before them is not counted. An earlier figure of 3,181,114 / 36 minutes was wrong (it started the window after the 17:53:11.758 message and counted the idle gap). Details in the spec cost.sessions.
+
+### Rework round 3 (verify round 3 punch list)
+
+Bookkeeping corrected as above, and one new red case: `test-fails-nostd` (a failing test behind `#[cfg(not(feature = "std"))]`), shown red by deleting the default and `--no-default-features` test runs from the gate so only the `--features std` run was left. 21 cases in all. Its cost is the fourth build session in the spec cost.sessions: tokens_total 1406575 (input 14, cache creation 236206, cache read 1163894, output 6461), 1 minutes, basis transcript, re-summed just before the final commit (so excluding the commit, push and CI wait).
 
 ### Drift and new artifacts
 

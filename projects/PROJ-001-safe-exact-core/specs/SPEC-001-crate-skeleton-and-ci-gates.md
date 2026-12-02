@@ -100,11 +100,20 @@ cost:
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 3181114
+      tokens_total: 4557774
       estimated_usd: null
-      duration_minutes: 36
+      duration_minutes: 9
       recorded_at: 2026-12-02
-      notes: "rework round 2 (verify round 2 punch list, plus non-blocking items); messages after 17:53:11 UTC, one count per message.id, largest output: input 36, cache creation 219197, cache read 2952446, output 9435. MEASURED BEFORE THE FINAL COMMIT, so the last few calls are not included; duration is wall clock including waits on long self-test runs; estimated_usd null, no rates in docs/cost-tracking.md"
+      notes: "rework round 2 (verify round 2 punch list plus non-blocking items), re-summed per docs/cost-tracking.md for messages after 17:53:11 UTC up to the end of that round: input 48, cache creation 227168, cache read 4314728, output 15830, 21 messages. It contains 823724 tokens for four calls at 18:19:57 to 18:20:15 (a wake-up on a background notification, no rework) and 3734050 for the rework proper (about 18:23 to 18:31). duration_minutes counts active time only: 18:23:15 to 18:31:17 plus the short wake-up, not the 26-minute idle gap before it. Replaces an earlier 3181114 / 36 minutes, which was wrong; estimated_usd null, no rates in docs/cost-tracking.md"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 1406575
+      estimated_usd: null
+      duration_minutes: 1
+      recorded_at: 2026-12-02
+      notes: "rework round 3 (verify round 3 punch list: cost bookkeeping and the test-fails-nostd case). Messages after 18:40 UTC, one count per message.id, largest output: input 14, cache creation 236206, cache read 1163894, output 6461, 6 messages. Re-summed immediately before the final commit, so it excludes the commit, the push, the CI dispatch and wait and the final report; the sum of the four build entries equals the transcript total up to that point. duration_minutes is first to last message of this round; estimated_usd null, no rates in docs/cost-tracking.md"
   totals:
     tokens_total: 0
     estimated_usd: 0
@@ -203,8 +212,9 @@ Written first; they fail until the corresponding gate and files exist.
   - `nostd`: an unconditional `extern crate std;` in `src/lib.rs` — `nostd` fails with E0463 on `thumbv7m-none-eabi` (the host accepts it, so the case also proves the gate checks bare metal).
   - `wasm-build`: `#[cfg(all(target_arch = "wasm32", target_os = "unknown"))] compile_error!("x");` — `wasm-build` fails (pinned to the browser target; wasm32-wasip1 does not trip it).
   - `wasm-test`: change the expected bits in `tests/platform_canary.rs` — `wasm-test` fails.
+  - `test-fails-nostd`: the mirror image, a failing test behind `#[cfg(not(feature = "std"))]`, so only the gate's default and `--no-default-features` runs can fail on it.
   - `msrv-wrong-compiler`: `MSRV_TOOLCHAIN=stable` — `msrv` fails with `expected rustc 1.90.0`.
-  - There are 20 cases. Each case first runs its gate on the unmodified copy and requires exit 0 (the control), runs in a directory with a neutral name (`case-<n>`), and must fail with the gate's own message (for `zero-deps`, `expected exactly one line`), so a pattern cannot match a path. Cases whose tool or target is missing print `SKIP <case>` unless `REQUIRE_ALL=1`, in which case they fail.
+  - There are 21 cases. Each case first runs its gate on the unmodified copy and requires exit 0 (the control), runs in a directory with a neutral name (`case-<n>`), and must fail with the gate's own message (for `zero-deps`, `expected exactly one line`), so a pattern cannot match a path. Cases whose tool or target is missing print `SKIP <case>` unless `REQUIRE_ALL=1`, in which case they fail.
 - **`tests/crate_metadata.rs`**
   - `license_is_dual` — asserts `env!("CARGO_PKG_LICENSE") == "MIT OR Apache-2.0"`.
   - `msrv_is_1_90` — asserts `env!("CARGO_PKG_RUST_VERSION") == "1.90"`.
