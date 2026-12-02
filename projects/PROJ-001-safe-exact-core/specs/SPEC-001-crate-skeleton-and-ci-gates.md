@@ -7,7 +7,7 @@
 task:
   id: SPEC-001
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -78,6 +78,15 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-02
       notes: "main-loop design cycle, not separately metered"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 8344000
+      estimated_usd: null
+      duration_minutes: 20
+      recorded_at: 2026-12-02
+      notes: "subagent transcript measured per docs/cost-tracking.md, a floor taken before the final commit; estimated_usd left null because the model's list rates are not known to the implementer (do not invent)"
   totals:
     tokens_total: 0
     estimated_usd: 0
@@ -143,17 +152,17 @@ Run on the author's machine against real tools, not recalled. The build agent re
 
 ## Acceptance Criteria
 
-- [ ] `Cargo.toml` declares edition 2024, `rust-version = "1.90"`, `license = "MIT OR Apache-2.0"`, an empty `[dependencies]`, `publish = false`, and features `default = []`, `std = []`.
-- [ ] `src/lib.rs` is `#![no_std]` with `#![forbid(unsafe_code)]`; the `std` feature only adds `extern crate std`.
-- [ ] `./ci/gates.sh <gate>` passes on a clean checkout for every gate on a machine with the tools, and CI runs each as its own job.
-- [ ] Every violation listed under Failing Tests makes its gate fail, and its control passes; `just gates-selftest` is green, and in CI with `REQUIRE_ALL=1` no case is skipped.
-- [ ] The `msrv` gate fails if the running compiler is not exactly 1.90.0.
-- [ ] `zero-deps` passes with an empty `[dependencies]` and fails with any normal dependency.
-- [ ] `deny` fails for a disallowed root licence; whether it also covers dev-dependencies is determined and recorded (the answer, and any configuration needed, goes in `deny.toml` comments and in the answered question `dev-dependency-licence-coverage`).
-- [ ] The wasm32 test canary runs under wasmtime on `wasm32-wasip1` in CI and passes on host, MSRV and wasm32; changing its expected bits fails it.
-- [ ] `just build`, `just test`, `just lint` and `just typecheck` run and pass locally; `just --list` shows `gates`, `gates-selftest`, `deny`.
-- [ ] `ci.yml` keeps the `cost-data` job unchanged, scopes `permissions: contents: read`, pins every third-party action by full commit SHA, and passes `--locked` to cargo.
-- [ ] DEC-012's confidence is revisited: if wasmtime or wasip1 fail the probe, supersede it with a new DEC rather than editing silently.
+- [x] `Cargo.toml` declares edition 2024, `rust-version = "1.90"`, `license = "MIT OR Apache-2.0"`, an empty `[dependencies]`, `publish = false`, and features `default = []`, `std = []`.
+- [x] `src/lib.rs` is `#![no_std]` with `#![forbid(unsafe_code)]`; the `std` feature only adds `extern crate std`.
+- [x] `./ci/gates.sh <gate>` passes on a clean checkout for every gate on a machine with the tools, and CI runs each as its own job.
+- [x] Every violation listed under Failing Tests makes its gate fail, and its control passes; `just gates-selftest` is green, and in CI with `REQUIRE_ALL=1` no case is skipped.
+- [x] The `msrv` gate fails if the running compiler is not exactly 1.90.0.
+- [x] `zero-deps` passes with an empty `[dependencies]` and fails with any normal dependency.
+- [x] `deny` fails for a disallowed root licence; whether it also covers dev-dependencies is determined and recorded (the answer, and any configuration needed, goes in `deny.toml` comments and in the answered question `dev-dependency-licence-coverage`).
+- [x] The wasm32 test canary runs under wasmtime on `wasm32-wasip1` in CI and passes on host, MSRV and wasm32; changing its expected bits fails it.
+- [x] `just build`, `just test`, `just lint` and `just typecheck` run and pass locally; `just --list` shows `gates`, `gates-selftest`, `deny`.
+- [x] `ci.yml` keeps the `cost-data` job unchanged, scopes `permissions: contents: read`, pins every third-party action by full commit SHA, and passes `--locked` to cargo.
+- [x] DEC-012's confidence is revisited: if wasmtime or wasip1 fail the probe, supersede it with a new DEC rather than editing silently.
 
 ## Failing Tests
 

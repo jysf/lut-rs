@@ -8,7 +8,8 @@ Cycle prompts live in `prompts/SPEC-001-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-02
-- [~] **build** — prompt: `prompts/SPEC-001-build.md`
+- [x] **build** — prompt: `prompts/SPEC-001-build.md`
+       PR #10, ~8.3M tokens (USD not computed, see cost session), completed 2026-12-02
 - [ ] **verify** — prompt: pending (waiting on build)
 - [ ] **ship** — prompt: pending (waiting on verify)
 
