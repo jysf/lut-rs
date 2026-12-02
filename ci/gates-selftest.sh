@@ -1,0 +1,174 @@
+#!/bin/sh
+# Shows every CI gate red (DEC-009, DEC-012).
+#
+# For each case: copy the repository (without .git, target/ or .claude/) to a
+# temporary directory, run the gate on the untouched copy (the control, which must
+# pass), apply one deliberate violation, and run the gate again (which must fail,
+# and for the stated reason). A case whose tool or target is missing prints
+# "SKIP <case>" unless REQUIRE_ALL=1, in which case it counts as a failure.
+#
+# POSIX sh: no bashisms, and command output is captured to files before it is
+# inspected rather than piped.
+
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+REQUIRE_ALL=${REQUIRE_ALL:-}
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-selftest.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+trap 'exit 1' INT TERM HUP
+
+VIOLATION_ENV=
+passed=0
+failed=0
+skipped=0
+
+# Print the reason a gate cannot run here, or nothing when it can.
+missing_prereq() {
+    case $1 in
+        msrv)
+            if command -v rustup >/dev/null 2>&1 &&
+                rustup which --toolchain "${MSRV_TOOLCHAIN:-1.90.0}" rustc >/dev/null 2>&1; then
+                return 0
+            fi
+            echo "toolchain ${MSRV_TOOLCHAIN:-1.90.0} not installed"
+            ;;
+        nostd) need_target thumbv7m-none-eabi ;;
+        wasm-build) need_target wasm32-unknown-unknown ;;
+        wasm-test)
+            need_target wasm32-wasip1
+            command -v wasmtime >/dev/null 2>&1 || echo "wasmtime not installed"
+            ;;
+        deny) cargo deny --version >/dev/null 2>&1 || echo "cargo-deny not installed" ;;
+        *) return 0 ;;
+    esac
+}
+
+need_target() {
+    libdir=$(cd "$ROOT" && rustc --print target-libdir --target "$1" 2>/dev/null) || libdir=
+    if [ -z "$libdir" ] || [ ! -d "$libdir" ]; then
+        echo "target $1 not installed"
+    fi
+}
+
+fresh_copy() {
+    mkdir "$WORK/$1"
+    (cd "$ROOT" && tar -cf - --exclude=.git --exclude=target --exclude=.claude .) |
+        (cd "$WORK/$1" && tar -xf -)
+}
+
+# run_case <id> <gate> <expected-failure-pattern> <setup-function>
+run_case() {
+    id=$1
+    gate=$2
+    pattern=$3
+    setup=$4
+
+    reason=$(missing_prereq "$gate")
+    if [ -n "$reason" ]; then
+        if [ -n "$REQUIRE_ALL" ]; then
+            echo "FAIL $id: $reason (REQUIRE_ALL=1)"
+            failed=$((failed + 1))
+        else
+            echo "SKIP $id ($reason)"
+            skipped=$((skipped + 1))
+        fi
+        return 0
+    fi
+
+    fresh_copy "$id"
+    dir=$WORK/$id
+
+    if ! (cd "$dir" && sh ci/gates.sh "$gate") >"$dir.control.log" 2>&1; then
+        echo "FAIL $id: control did not pass on the unmodified copy"
+        sed -n '1,40p' "$dir.control.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+
+    if ! (cd "$dir" && "$setup"); then
+        echo "FAIL $id: could not apply the violation"
+        failed=$((failed + 1))
+        return 0
+    fi
+
+    # shellcheck disable=SC2086 # VIOLATION_ENV is one NAME=value word, or empty
+    if (cd "$dir" && env $VIOLATION_ENV sh ci/gates.sh "$gate") >"$dir.violation.log" 2>&1; then
+        echo "FAIL $id: gate '$gate' passed on the violation"
+        failed=$((failed + 1))
+        return 0
+    fi
+    if ! grep -Eqi "$pattern" "$dir.violation.log"; then
+        echo "FAIL $id: gate '$gate' failed, but not for the expected reason ($pattern)"
+        sed -n '1,40p' "$dir.violation.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+append_lib() {
+    printf '\n%s\n' "$1" >>src/lib.rs
+}
+
+# Replace the whole line of Cargo.toml that starts with $1 by $2.
+set_manifest_line() {
+    sed "s/^$1.*/$2/" Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+}
+
+v_lint_unsafe() { append_lib 'pub fn f() { unsafe { core::hint::unreachable_unchecked() } }'; }
+v_lint_unwrap() { append_lib 'pub fn f(x: Option<u32>) -> u32 { x.unwrap() }'; }
+v_lint_expect() { append_lib 'pub fn f(x: Option<u32>) -> u32 { x.expect("e") }'; }
+v_lint_indexing() { append_lib 'pub fn f(x: &[u32]) -> u32 { x[0] }'; }
+v_lint_panic() { append_lib 'pub fn f() { panic!("p") }'; }
+v_lint_arithmetic() { append_lib 'pub fn f(a: u32, b: u32) -> u32 { a + b }'; }
+v_format() { append_lib 'pub fn  f( )   ->u32{let x=1;x}'; }
+
+v_zero_deps() {
+    mkdir tiny
+    printf '[package]\nname = "tiny"\nversion = "0.0.0"\nedition = "2024"\n' >tiny/Cargo.toml
+    mkdir tiny/src
+    : >tiny/src/lib.rs
+    awk '{ print } /^\[dependencies\]$/ { print "tiny = { path = \"tiny\" }" }' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    # Refresh the lockfile so the gate fails on the dependency, not on a stale lock.
+    cargo generate-lockfile --offline >/dev/null 2>&1
+}
+
+v_licence() { set_manifest_line 'license = ' 'license = "GPL-3.0-only"'; }
+v_msrv() { set_manifest_line 'rust-version = ' 'rust-version = "1.99"'; }
+v_nostd() { append_lib 'use std::vec::Vec;'; }
+v_wasm_build() { append_lib '#[cfg(target_arch = "wasm32")] compile_error!("x");'; }
+
+v_wasm_test() {
+    sed 's/0x3E99_999A/0x3E99_9999/' tests/platform_canary.rs >tests/platform_canary.rs.new
+    mv tests/platform_canary.rs.new tests/platform_canary.rs
+}
+
+# No source change: the violation is the environment (see VIOLATION_ENV below).
+v_none() { :; }
+
+run_case lint-unsafe clippy 'unsafe' v_lint_unsafe
+run_case lint-unwrap clippy 'unwrap' v_lint_unwrap
+run_case lint-expect clippy 'expect' v_lint_expect
+run_case lint-indexing clippy 'indexing' v_lint_indexing
+run_case lint-panic clippy 'panic' v_lint_panic
+run_case lint-arithmetic clippy 'arithmetic' v_lint_arithmetic
+run_case format fmt 'Diff in' v_format
+run_case zero-deps zero-deps 'zero-deps' v_zero_deps
+run_case licence deny 'GPL-3.0' v_licence
+run_case msrv msrv '1\.99' v_msrv
+run_case nostd nostd 'unresolved|E0432|E0433' v_nostd
+run_case wasm-build wasm-build 'error: x' v_wasm_build
+run_case wasm-test wasm-test 'f32_sum_bits|assert_failed' v_wasm_test
+
+# The gate pins its own compiler and asserts it is exactly 1.90.0; pointing it at
+# another toolchain must fail it. The control runs without the override.
+VIOLATION_ENV='MSRV_TOOLCHAIN=stable'
+run_case msrv-wrong-compiler msrv 'expected rustc 1\.90\.0' v_none
+VIOLATION_ENV=
+
+echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"
+[ "$failed" -eq 0 ]

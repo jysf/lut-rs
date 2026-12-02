@@ -1,0 +1,109 @@
+#!/bin/sh
+# One definition per CI gate (DEC-012). The workflow jobs, the `just` recipes and
+# ci/gates-selftest.sh all call this script, so a gate cannot drift from its proof.
+#
+#   ci/gates.sh <gate>      gates: fmt clippy test msrv nostd wasm-build wasm-test
+#                                  deny zero-deps, or `all`
+#
+# Environment:
+#   MSRV_TOOLCHAIN   toolchain the `msrv` gate runs on (default 1.90.0); the gate
+#                    still insists the compiler reports exactly rustc 1.90.0.
+#
+# The other gates use the `cargo` found on PATH (rust-toolchain.toml selects stable
+# when that is the rustup proxy). Each gate prints what it runs and exits non-zero
+# on failure. POSIX sh; command output is captured before it is inspected.
+
+set -eu
+
+cd "$(dirname "$0")/.."
+
+GATES="fmt clippy test msrv nostd wasm-build wasm-test deny zero-deps"
+
+run() {
+    printf '+ %s\n' "$*"
+    "$@"
+}
+
+gate_msrv() {
+    toolchain=${MSRV_TOOLCHAIN:-1.90.0}
+    # Put the toolchain's own bin first. Where Homebrew's rustc precedes the rustup
+    # proxies, `cargo +<toolchain>` and `rustup run` pick the wrong compiler.
+    if command -v rustup >/dev/null 2>&1; then
+        rustc_path=$(rustup which --toolchain "$toolchain" rustc)
+        PATH=$(dirname "$rustc_path"):$PATH
+        export PATH
+    fi
+    version=$(rustc --version)
+    printf 'rustc: %s\n' "$version"
+    case $version in
+        "rustc 1.90.0 "*) ;;
+        *)
+            printf 'msrv: expected rustc 1.90.0, got: %s\n' "$version" >&2
+            return 1
+            ;;
+    esac
+    run cargo build --locked
+    run cargo test --locked
+}
+
+gate_zero_deps() {
+    printf '+ cargo tree --locked -e normal --prefix none\n'
+    tree=$(cargo tree --locked -e normal --prefix none)
+    printf '%s\n' "$tree"
+    lines=$(printf '%s\n' "$tree" | wc -l)
+    case $tree in
+        "lut-rs "*) ;;
+        *)
+            printf 'zero-deps: first line is not the lut-rs package\n' >&2
+            return 1
+            ;;
+    esac
+    if [ "$lines" -ne 1 ]; then
+        printf 'zero-deps: expected exactly one line (lut-rs), got %s\n' "$lines" >&2
+        return 1
+    fi
+}
+
+gate_wasm_test() {
+    CARGO_TARGET_WASM32_WASIP1_RUNNER=wasmtime
+    export CARGO_TARGET_WASM32_WASIP1_RUNNER
+    printf 'runner: wasmtime %s\n' "$(wasmtime --version)"
+    run cargo test --locked --target wasm32-wasip1
+}
+
+run_gate() {
+    case $1 in
+        fmt) run cargo fmt --check ;;
+        clippy) run cargo clippy --locked --all-targets -- -D warnings ;;
+        test)
+            run cargo test --locked
+            run cargo test --locked --no-default-features
+            run cargo test --locked --features std
+            ;;
+        msrv) gate_msrv ;;
+        nostd) run cargo check --locked --no-default-features --target thumbv7m-none-eabi ;;
+        wasm-build) run cargo build --locked --target wasm32-unknown-unknown --release ;;
+        wasm-test) gate_wasm_test ;;
+        deny) run cargo deny check licenses bans sources ;;
+        zero-deps) gate_zero_deps ;;
+        *)
+            printf 'usage: ci/gates.sh <%s|all>\n' "$(printf '%s' "$GATES" | tr ' ' '|')" >&2
+            return 2
+            ;;
+    esac
+}
+
+if [ $# -ne 1 ]; then
+    run_gate usage
+    exit 2
+fi
+
+if [ "$1" = all ]; then
+    for gate in $GATES; do
+        printf '== %s ==\n' "$gate"
+        # A subshell, so the msrv gate's PATH change does not leak into later gates.
+        (run_gate "$gate")
+    done
+else
+    run_gate "$1"
+fi

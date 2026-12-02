@@ -1,0 +1,49 @@
+# cargo-deny: licence, ban and source policy (DEC-001, constraint `license-policy`).
+#
+# The crate is dual-licensed MIT OR Apache-2.0 so it stays embeddable in closed-source
+# and browser/wasm products. Everything in the graph must carry a permissive licence.
+# Run locally with `just deny`; CI runs it as `./ci/gates.sh deny`.
+
+[graph]
+# Check the full feature graph so a dependency behind an off-by-default feature
+# cannot slip past the gate.
+all-features = true
+
+# Dev-dependencies are NOT covered (probed on cargo-deny 0.19.9, SPEC-001):
+#   - a GPL-3.0 crate as a normal or build dependency: `licenses` exits 4 (flagged);
+#   - the same crate as a [dev-dependencies] entry, whether a path crate or a registry
+#     crate, with or without `exclude-dev = false`, exits 0 and is absent from
+#     `cargo deny list`, so a copyleft dev-dependency passes silently;
+#   - a crates.io crate whose manifest has no `license` field (lut-cube 0.3.1) is
+#     matched from its licence file text as MIT; it only warns (`no-license-field`),
+#     so no `clarify` entry is needed to pass.
+# Consequence for the spec that first adds a dev-dependency: it must review that
+# crate's licence and its transitive licences itself, or extend the `deny` gate in
+# ci/gates.sh to also check a copy of the manifest with `[dev-dependencies]` renamed
+# to `[dependencies]` (probed: that copy is flagged, exit 4), and show it red.
+# There are no dev-dependencies today, so nothing is uncovered yet.
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "0BSD",
+    "Unicode-3.0",
+]
+# The allow-list is a policy, not a list of what is in use today, so an unused entry
+# is not a warning.
+unused-allowed-license = "allow"
+confidence-threshold = 0.9
+# No per-crate exceptions and no `clarify` entries: none is needed yet.
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

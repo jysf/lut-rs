@@ -1,10 +1,12 @@
 name: CI
 
-# Language-agnostic spec-driven gates. The cost-capture audit runs on every
-# pull request and on pushes to main (AGENTS.md §4 / docs/cost-tracking.md).
-# Your app's build/test/lint jobs are project-specific — add them here per
-# your stack. A license-policy job is optional and per-language; see
-# docs/license-policy.md to wire one in.
+# Language-agnostic spec-driven gates (the cost-data job) plus the crate's own
+# gates: one job per case of ci/gates.sh (DEC-012), and a self-test job that shows
+# each gate red against a deliberate violation. The commands live in ci/gates.sh,
+# never inline here, so a gate cannot drift from its proof.
+#
+# Third-party actions are pinned by full commit SHA with the version in a comment.
+# The cost-data job below predates that rule and is left exactly as it was.
 #
 # Triggers are scoped on purpose. A bare `push:` also fires on PR branches, so
 # every PR commit ran twice; in a private repo that spends Actions minutes.
@@ -16,6 +18,12 @@ on:
     branches: [main]   # PR branches are covered by pull_request
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
 
 # A new commit on a PR cancels that PR's run still in progress; main always finishes.
 concurrency:
@@ -45,3 +53,176 @@ jobs:
       # decorative one.
       - name: decisions-index is not stale
         run: ./scripts/decisions-index.sh --check
+
+  fmt:
+    name: gate fmt
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: fmt
+        run: ./ci/gates.sh fmt
+
+  clippy:
+    name: gate clippy (deny-level panic lints)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: clippy
+        run: ./ci/gates.sh clippy
+
+  test:
+    name: gate test (default, no default features, std)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: test
+        run: ./ci/gates.sh test
+
+  msrv:
+    name: gate msrv (rustc 1.90.0)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install the MSRV toolchain
+        run: rustup toolchain install 1.90.0 --profile minimal
+
+      - name: msrv
+        run: ./ci/gates.sh msrv
+
+  nostd:
+    name: gate nostd (thumbv7m-none-eabi)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t thumbv7m-none-eabi
+
+      - name: nostd
+        run: ./ci/gates.sh nostd
+
+  wasm-build:
+    name: gate wasm-build (wasm32-unknown-unknown)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: wasm-build
+        run: ./ci/gates.sh wasm-build
+
+  wasm-test:
+    name: gate wasm-test (wasm32-wasip1 under wasmtime)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t wasm32-wasip1
+
+      - name: Install wasmtime@51.0.0
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: wasmtime@51.0.0
+
+      - name: wasm-test
+        run: ./ci/gates.sh wasm-test
+
+  deny:
+    name: gate deny (cargo-deny licences, bans, sources)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install cargo-deny@0.19.9
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-deny@0.19.9
+
+      - name: deny
+        run: ./ci/gates.sh deny
+
+  zero-deps:
+    name: gate zero-deps (empty [dependencies])
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: zero-deps
+        run: ./ci/gates.sh zero-deps
+
+  gates-selftest:
+    name: gates self-test (every gate shown red, nothing skipped)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t thumbv7m-none-eabi -t wasm32-wasip1
+
+      - name: Install the MSRV toolchain
+        run: rustup toolchain install 1.90.0 --profile minimal
+
+      - name: Install cargo-deny@0.19.9,wasmtime@51.0.0
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-deny@0.19.9,wasmtime@51.0.0
+
+      - name: gates-selftest
+        env:
+          REQUIRE_ALL: "1"
+        run: ./ci/gates-selftest.sh

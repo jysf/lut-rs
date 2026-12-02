@@ -83,10 +83,18 @@ questions:
   - id: dev-dependency-licence-coverage
     question: "How does the cargo-deny gate cover dev-dependencies (a GPL path crate as a dev-dependency was not flagged), and does lut-cube need a licenses.clarify entry?"
     priority: high
-    status: open
+    status: answered
     raised_by: claude
     raised_at: 2026-12-02
     assigned_to: null
     notes: |
-      Found by the SPEC-001 design probes. Resolve in SPEC-001 build for the gate itself and
-      again in the spec that first adds a dev-dependency (DEC-001).
+      Answered in SPEC-001 build (cargo-deny 0.19.9). The gate does NOT cover
+      dev-dependencies: a GPL-3.0 crate as a normal or build dependency exits 4, but as a
+      [dev-dependencies] entry (path or registry crate, with or without exclude-dev = false)
+      exits 0 and never appears in `cargo deny list`. Renaming [dev-dependencies] to
+      [dependencies] in a manifest copy is flagged (exit 4), so a future gate can check
+      that copy. lut-cube 0.3.1 needs no clarify entry: with no license field in its manifest
+      cargo-deny matches its licence file as MIT and only warns (no-license-field).
+      Recorded in deny.toml. The spec that first adds a dev-dependency must review its
+      licences by hand or add the manifest-copy check, shown red, and record its own DEC
+      (DEC-001). No new superseding DEC: DEC-001 left this open for exactly this spec.

@@ -1,0 +1,32 @@
+[package]
+name = "lut-rs"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.90"
+description = "A small, pure-Rust library for .cube colour lookup tables with documented, bit-identical numerics."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/jysf/lut-rs"
+readme = "README.md"
+# Stays false until the release spec; nothing here is ready to publish.
+publish = false
+
+[dependencies]
+
+[features]
+default = []
+# Only adds `extern crate std`; the crate is `no_std + alloc` without it.
+std = []
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+arithmetic_side_effects = "deny"
+# Warn, so `-D warnings` fails an unexplained cast and a reasoned `#[allow]` is needed.
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
