@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-02
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-002
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 2241946            # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 3
+  branch: verify/spec-002-r2
+  pr: 15
+  completed_at: 2026-12-02
+  notes: "Floor: 22 messages of subagents/agent-ae6b1537217d29cb2.jsonl (22:54:26 to 22:55:59 UTC) summed before the final edits and commit; estimated_usd null as list rates were not available to the agent"
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -121,41 +121,48 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** reviewed https://github.com/jysf/lut-rs/pull/15 at head `32b4305`; records committed on local `verify/spec-002-r2` (not pushed)
+- **Completed at:** 2026-12-02
+- **All acceptance criteria met?** All except the rework cost figure (item 3). Items 1, 2, 4 and 5 pass.
+- **For `verify`:** ⚠ PUNCH LIST
+
+**Punch list**
+
+1. The rework cost is too low. The spec's second `cycle: build` entry and the HANDOFF-006 `notes` and `### Cost self-report` give 636,437 tokens. The rework turn in `subagents/agent-a049e3ac55da9fcef.jsonl` runs from the coordinator message at 22:35:45 to the `SubagentHandback` at 22:36:28 UTC. It has 5 unique messages (ids ending `MJduuf`, `13CvkK`, `Q8PJhb`, `1Tk2Sz`, `sD7Ujg`). Summed per message.id with max output, they give **798,728**: input 12, cache creation 161,048, cache read 633,408, output 4,260. That makes the transcript total after the rework turn 4,995,607 (39 messages), not 4,833,316 (38 messages). The recorded figure leaves out the turn's last message, `sD7Ujg` (162,291 tokens, at 22:36:21, the handback call). The notes' own range "22:35:51 to 22:36:21" includes that message while the count of 38 excludes it. Replace 636,437 with 798,728 and 4,833,316 / 38 with 4,995,607 / 39 in the spec entry. In HANDOFF-006, change the notes and the `### Cost self-report` line to match, and change the timeline's "rework 0.64M" to "rework 0.80M". Keep HANDOFF-006 `handback.tokens_total` at 4196879 so `handback-sync` still sees it as a duplicate. The duration of 1 minute is correct. The exclusion of the correction turn is correct and stated (that turn, 22:53:08 to 22:53:59, is 8 messages and 1,331,012 tokens; it is recorded nowhere, which is the orchestrator's call).
+
+**Checks per HANDOFF-008 item**
+
+1. Pass. I fetched the live PDF (pub.smpte.org, 61 pages) and extracted it with `pdftotext`. Every page footer reads `© SMPTE 2026 – All Rights Reserved`, 60 occurrences, with U+00A9 and an en dash U+2013. The bytes match the P-03 and P-04 Terms cells and the `provenance-clf-terms-note` notes in `guidance/questions.yaml` exactly. "(facts only)" is outside the quotation marks. The wrong wording ("Copyright 2026 SMPTE") no longer appears anywhere in the repo. Annex A, A.4 Trilinear and A.5 Tetrahedral match the Source cells.
+2. Pass. `provenance-adobe-cube-spec-unread` now attributes the claim to "the brief" only, and names no DEC.
+3. Fail, item 1 above. The first build entry is 4,196,879 tokens and 6 minutes in both the spec and the HANDOFF-006 `handback:` block. My re-sum agrees: messages 1 to 34, cumulative 4,196,879.
+4. Pass. The spec says "an inline ledger of twelve compact rows, one per required id", which matches `minimal_valid_ledger_passes`.
+5. Pass. `git diff 7e034dd 32b4305 --stat` touches only `docs/provenance.md`, `guidance/questions.yaml`, the spec, HANDOFF-006 and the timeline, and `tests/provenance_ledger.rs` is unchanged. With stable `bin` first in PATH: `cargo test --locked` passes (13 provenance_ledger tests), `just gates` exits 0 (msrv, deny and zero-deps included), `just validate` passes and `just cost-audit` passes.
+
+**`just handback-sync SPEC-002` (read, not run).** Handoffs for SPEC-002 on this branch are HANDOFF-006 and HANDOFF-008. HANDOFF-007 exists only on `verify/spec-002`. HANDOFF-006 has `cycle` build and `tokens_total` 4196879, with the trailing comment stripped by `_get_fm_block_scalar`. That matches the spec's first build entry, so the script reports `duplicate`, stamps `synced_at` and appends nothing. HANDOFF-008 has verify with my `tokens_total`, which equals my spec entry, so it is also stamped only. Nothing is appended, `write_cost_totals` does not run, and `cost.totals` stays 0 until ship. The 636,437 (or corrected 798,728) entry exists only in the spec, so no handoff can duplicate it. If item 1 is fixed by changing HANDOFF-006 `tokens_total` instead of its notes, a second build entry would be appended.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 2,241,946 (a floor, summed before the final edits and commit)
+- **Estimated USD:** null (no list rates for claude-opus-5-5 available to the agent)
+- **Duration (minutes):** about 3
+- **Source of the number:** transcript (`subagents/agent-ae6b1537217d29cb2.jsonl`), each message.id counted once with max output
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
+- **Follow-up work identified:** none new. Still open from round 1: the open questions in `guidance/questions.yaml` (Adobe, Resolve, IEEE) and the DEC-009 wording on P-02 "secondary".
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Little. The handoff names the expected rework figure, which anchors toward it. Defining the turn by its message boundaries (coordinator message to handback) would have made the check mechanical.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the transcript re-sum first, since it was the only item that could fail.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -163,7 +170,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
