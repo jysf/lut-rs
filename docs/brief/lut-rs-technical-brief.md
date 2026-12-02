@@ -3,6 +3,9 @@
 **Status:** proposed, for the first project in this repository.
 **Scope of this document:** what `lut-rs` is, what it guarantees, and what each release
 contains. It describes the crate only.
+**Precedence:** this brief is the starting point and is not kept in sync after
+2026-12-02. Where a decision record (`decisions/DEC-*`) or a spec differs from it, the
+DEC or spec takes precedence.
 
 ## Summary
 
@@ -136,6 +139,20 @@ relies on the facts it states and does not reproduce its text or sample code.
 Both dialects parse into one model that records which dialect was read. The writer
 always emits one dialect explicitly.
 
+**Dialect detection.** The dialect is decided from the keywords present, before any
+dialect-dependent rule applies:
+
+- Any `LUT_1D_INPUT_RANGE`, `LUT_3D_INPUT_RANGE`, `LUT_IN_VIDEO_RANGE` or
+  `LUT_OUT_VIDEO_RANGE` keyword, or both `LUT_1D_SIZE` and `LUT_3D_SIZE` in one file,
+  means Resolve.
+- Otherwise, a `DOMAIN_MIN` or `DOMAIN_MAX` keyword, or no dialect-specific keyword at
+  all, means Adobe.
+- A file that mixes the two key sets is a lenient warning (the Resolve keywords win) and a
+  strict error.
+
+An Adobe-dialect file with both size keywords therefore cannot occur: by this rule it is
+a Resolve file with a shaper.
+
 ### Reader behaviour
 
 The default reader is lenient and returns warnings; `strict` turns warnings into errors.
@@ -188,13 +205,18 @@ extern crate alloc;
 pub struct Cube {
     pub title: Option<String>,
     pub comments: Vec<String>,          // header comments, round-tripped
-    pub shaper: Option<Lut1d>,          // Resolve 1D shaper, applied before `main`
-    pub main: Table,
+    pub body: Body,                     // a shaper can only exist together with a 3D table
     pub encoding: Encoding,             // metadata only
     pub dialect: Dialect,               // as read
+    pub video_range: VideoRange,        // LUT_IN_VIDEO_RANGE / LUT_OUT_VIDEO_RANGE; metadata only,
+                                        // read and written, never used by evaluation
     pub extra: Vec<(String, String)>,   // unknown keywords, round-tripped
 }
-pub enum Table { D1(Lut1d), D3(Lut3d) }
+pub enum Body {
+    D1(Lut1d),
+    D3(Lut3d),
+    Shaped { shaper: Lut1d, lut: Lut3d }, // Resolve: 1D shaper applied before the 3D table
+}
 
 impl Lut3d {
     pub fn identity(size: u16) -> Result<Self, SizeError>;
@@ -205,7 +227,9 @@ impl Lut3d {
     pub fn table(&self) -> &[[f32; 3]];                       // red fastest
     pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3];
     pub fn to_rgba_f32(&self) -> Vec<f32>;                    // GPU layout, alpha = 1.0
-    pub fn to_rgba_f16_bits(&self) -> Vec<u16>;               // IEEE binary16, round to nearest even
+    pub fn to_rgba_f16_bits(&self) -> Result<Vec<u16>, F16Overflow>;           // IEEE binary16, round to nearest even;
+                                                                              // errors if any value exceeds the f16 range
+    pub fn to_rgba_f16_bits_saturating(&self) -> Vec<u16>;                    // explicit variant: clamps to ±65504
 }
 
 pub fn parse(src: &[u8], opts: &ParseOptions) -> Result<Parsed, ParseError>;
@@ -258,6 +282,17 @@ they quantise.
 **Cell selection.** For a table of size N: `s = t · (N − 1)`, `i = min(floor(s), N − 2)`,
 `f = s − i`. Input at the top of the domain therefore lands in the last cell with
 `f = 1`. Float-to-integer conversion saturates, so index arithmetic can't panic.
+`f32::floor`, `round`, `trunc` and `mul_add` are not available in `core`, so the code
+computes `floor(s)` with a saturating `as u32` cast (valid because `s ≥ 0` after the
+clamp) and implements rounding by an explicit add-and-cast, with the tie rule fixed in
+the apply-paths spec.
+
+**Node exactness.** `s = t · (N − 1)` is a rounded product, so an input that is a grid
+node in exact arithmetic does not always give an integer `s` in `f32`. With domain
+[0, 1], `fl(fl(k/(N−1)) · (N−1)) ≠ k` for 127 of the (N, k) pairs with N ≤ 65, for
+example N = 14, k = 7 gives `s = 7.0000005`. Exactness at grid nodes is therefore
+guaranteed only when `s` computes to an integer; otherwise the result is within a bound
+that the evaluation specs measure and state.
 
 **Trilinear.** Linear interpolation along red, then green, then blue, in that order. The
 order is part of the contract because it affects the last bit.
@@ -397,12 +432,13 @@ are understood. It is not a release gate.
 |---|---|
 | vs OCIO, same interpolation, `f32` | ≤ 1×10⁻⁵ absolute |
 | vs ffmpeg, same interpolation, `u16` | ≤ 1 code value, ≥ 99.9% exact |
-| Any interpolation at grid nodes | Exact |
+| Any interpolation at grid nodes | Exact when `s` computes to an integer; otherwise within the bound measured in the evaluation specs |
 | `u16` path vs `f32` then quantise | Bit-equal |
 | CPU vs GPU reference shader | CLF metric ≤ 0.002 |
 
-**Property tests (in-crate):** identity LUTs return their input within 1 ULP at every
-size; `parse(write(c)) == c` with `RoundTrip`; tetrahedral is exact on the neutral axis
+**Property tests (in-crate):** identity LUTs return their input within a bound measured
+in the trilinear spec and then stated (1 ULP is expected at sizes where N − 1 is a power
+of two, and is not assumed elsewhere); `parse(write(c)) == c` with `RoundTrip`; tetrahedral is exact on the neutral axis
 for neutral-preserving LUTs; strength 0 is the identity and strength 1 equals the LUT;
 affine transforms baked into a 3D LUT are reproduced exactly by both interpolations.
 
@@ -432,24 +468,30 @@ affine transforms baked into a 3D LUT are reproduced exactly by both interpolati
 
 ## Spec list
 
-IDs are working labels; the template assigns final numbers. Build the oracle harness
-first so every later spec lands against it.
+IDs are working labels; the template assigns final numbers. Build order: crate skeleton,
+then table types and construction, then the oracle harness (the corpus needs
+`identity`, `bake` and `from_table`), so every later spec lands against it.
 
 **v0.1**
 
 | ID | Spec | Acceptance | Oracle |
 |---|---|---|---|
+| LUT-S | Crate skeleton and CI gates | `Cargo.toml` (`MIT OR Apache-2.0`, MSRV, empty `[dependencies]`), lints, `just` recipes, jobs for MSRV, `no_std`, `wasm32-unknown-unknown` and licence policy | CI green on an empty crate; each job shown red against a deliberate violation |
+| LUT-008a | Table types and construction | `Domain`, `Lut1d`, `Lut3d`: `identity`, `bake`, `from_table`, table access, `Send + Sync` | Baked gamma matches the analytic curve within the interpolation bound |
 | LUT-000 | Oracle harness and corpus | Pinned container with ffmpeg and OCIO tools; comparison scripts print max/p99 error; corpus tiers 1–3 with NOTICE; tier 4 fetch script; record ffmpeg's default `lut3d` interpolation | Identity LUT at zero error in both tools; deliberate fault fails |
-| LUT-001 | Model and Adobe parser | All Adobe rows of the reader table, own number grammar, strict and lenient | OCIO accepts/rejects the same fixtures; values equal at grid nodes |
-| LUT-002 | Resolve dialect and shaper | `*_INPUT_RANGE`, shaper + 3D, video-range flags, dialect recorded | OCIO per-sample agreement ≤ 1×10⁻⁵ |
-| LUT-003 | Limits, errors and fuzzing | Limits before allocation (default 65), line/column on every error, security fixtures, panic lints | Fuzz 10 min clean in CI, 24 h before release |
+| LUT-001 | Model and Adobe parser | All Adobe rows of the reader table, own number grammar, strict and lenient; size limits enforced before any allocation | OCIO accepts/rejects the same fixtures; values equal at grid nodes |
+| LUT-002 | Resolve dialect and shaper | `*_INPUT_RANGE`, shaper + 3D, video-range flags, dialect detection rule, dialect recorded | OCIO per-sample agreement ≤ 1×10⁻⁵ |
+| LUT-003 | Error taxonomy, security fixtures and fuzzing | Full error and warning taxonomy with line/column on every error, security fixtures, panic lints | Fuzz 10 min clean in CI, 24 h before release |
 | LUT-004 | Writer | Both dialects, `Fixed(6)` and `RoundTrip`, LF only, byte-identical across platforms | `parse(write(c)) == c`; OCIO and ffmpeg load every written file |
-| LUT-005 | Trilinear | 1D and 3D, numeric contract | OCIO ≤ 1×10⁻⁵ on ~500 samples per file; exact at nodes; affine exactness |
+| LUT-008b | Encoding metadata | `# lut-rs v1:` comment, read and write | Round-trip keeps encoding |
+| LUT-005 | Trilinear | 1D and 3D, numeric contract | OCIO ≤ 1×10⁻⁵ on ~500 samples per file; exact at nodes where `s` is an integer; affine exactness |
 | LUT-006 | Tetrahedral | 3D, numeric contract, case table from CLF | ffmpeg ≤ 1 code value at `u16`; affine and neutral-axis exactness |
 | LUT-007 | Apply paths and strength | `f32`/`u16`/`u8`; RGB/RGBA/BGRA; uniform and per-pixel strength; `ApplyError` on length mismatch | `u16` bit-equal to `f32` then quantise; strength 0 and 1 properties |
-| LUT-008 | Construction and encoding metadata | `identity`, `bake`, `from_table`, table access; `# lut-rs v1:` comment | Baked gamma matches the analytic curve within the interpolation bound; round-trip keeps encoding |
-| LUT-009 | GPU export and parity documentation | RGBA `f32` and `f16` export; addressing and tolerance documented | `f16` conversion exact against IEEE test vectors |
+| LUT-009 | GPU export and parity documentation | RGBA `f32` and `f16` export (error on f16 overflow, plus an explicit saturating variant); addressing and tolerance documented | `f16` conversion exact against IEEE test vectors |
 | LUT-010 | Benchmarks | Throughput suite in CI; targets recorded | Regression gate |
+
+The `eval` and `apply_*` fuzz targets ship with the specs that add that code (LUT-005 to
+LUT-007); LUT-003 owns the parser targets.
 
 **Release gate for v0.1:** `no_std` and `wasm32-unknown-unknown` builds in CI, zero
 runtime dependencies in `cargo tree`, MSRV stated, the numeric contract and the encoding
@@ -465,7 +507,7 @@ bytes (one spec each).
 | Keyword case: accept lowercase keywords? | Lenient accepts any case with a warning; strict requires upper case |
 | Resolve's current official documentation (shipped with Resolve) | Check the installed developer docs before the Resolve-dialect spec; until then, rely on the secondary copy for facts only |
 | Does `+` belong in the strict number grammar? | No; lenient only |
-| ffmpeg's default `lut3d` interpolation | Irrelevant to the harness, which always selects interpolation explicitly; record it in LUT-000 |
+| ffmpeg's default `lut3d` interpolation | Answered: `ffmpeg -h filter=lut3d` on ffmpeg 9.0.2 reports `interp` with default tetrahedral (modes: nearest, trilinear, tetrahedral, pyramid, prism). The harness still selects interpolation explicitly; record the finding in LUT-000 |
 | What OCIO's `INTERP_DEFAULT` and `INTERP_BEST` resolve to | Select interpolation explicitly; record findings in LUT-000 |
 | wasm32 bit-identity evidence | Test in CI from v0.1; treat any mismatch as a bug |
 | Use `mul_add` anywhere? | No, for simplicity of matching shaders |
