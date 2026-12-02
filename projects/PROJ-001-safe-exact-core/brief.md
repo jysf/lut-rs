@@ -106,7 +106,7 @@ features (resample, compose, compare) in the way.
 
 ## Stage Plan
 
-- [ ] STAGE-001 (not yet framed) Foundations: crate skeleton and CI gates, table types and construction, oracle harness and corpus
+- [ ] STAGE-001 (proposed) Foundations: crate skeleton and CI gates, table types and construction, oracle harness and corpus
 - [ ] STAGE-002 (not yet framed) Cube I/O: Adobe parser with size limits, Resolve dialect and shaper, error taxonomy with security fixtures and fuzzing, writer, encoding metadata
 - [ ] STAGE-003 (not yet framed) Evaluation: trilinear, tetrahedral, apply paths and strength
 - [ ] STAGE-004 (not yet framed) GPU, performance and release: GPU export, benchmarks, v0.1 release
