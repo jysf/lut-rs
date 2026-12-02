@@ -58,7 +58,7 @@ handback:
   pr: 10
   completed_at: 2026-12-02         # YYYY-MM-DD
   notes: "transcript subagents/agent-a2c7ad45909f6722e.jsonl, deduplicated by message.id with max output per message: floor 4951042 at 17:41 UTC (input 79, cache creation 161774, cache read 4754299, output 34890; model claude-opus-5-5) plus about 0.5M for the final commit calls; re-sum after the session for the exact figure. estimated_usd null: list rates for this model unknown to the reviewer, price from the components"
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-002: <Task Title — same as the spec's title>

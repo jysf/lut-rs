@@ -58,7 +58,7 @@ handback:
   pr: 10
   completed_at: 2026-12-02        # YYYY-MM-DD
   notes: "approved at 3b5bfb76370b1424d25dcb558cd5d860330e15db; tokens are a floor summed before the commit (see the spec verify session)"   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-005: Crate skeleton and CI gates (verify, round 4, narrow)
