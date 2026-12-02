@@ -59,12 +59,12 @@ constraints:
     rationale: "Cost tracking is structurally present but silently goes empty when documentation alone asks for it (all-null numerics). A check makes it stick — the same pattern as wiring a license policy into CI. See AGENTS.md §4 and docs/cost-tracking.md."
 
   - id: license-policy
-    rule: "Every dependency (including dev-dependencies, over all features) must carry a permissive licence on the allow-list in deny.toml, enforced by `cargo deny check licenses` in CI. Exceptions are named per crate and explained."
+    rule: "Every normal and build dependency, over all features, must carry a permissive licence on the allow-list in deny.toml, enforced by `cargo deny check licenses` in CI. Each dev-dependency, with its own dependencies, has its licences reviewed in the DEC that adds it, because cargo-deny 0.19.9 does not cover dev-dependencies. Exceptions are named per crate and explained."
     severity: blocking
     paths: ["Cargo.toml", "fuzz/Cargo.toml", "deny.toml"]
     added_by: claude
     added_at: 2026-12-02
-    rationale: "DEC-001; mechanism in docs/license-policy.md. Takes effect once the crate-skeleton spec wires the job."
+    rationale: "DEC-001; mechanism in docs/license-policy.md. The dev-dependency carve-out holds until the deny gate also checks a manifest copy with dev-dependencies promoted to normal dependencies, shown red (SPEC-001 verify finding; question dev-dependency-licence-coverage)."
 
   - id: zero-runtime-dependencies
     rule: "The `[dependencies]` table of the main crate stays empty. Dev-dependencies are allowed only for tests, fuzzing and benchmarks, each recorded in its own DEC when first added."
