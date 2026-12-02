@@ -9,7 +9,7 @@ Cycle prompts live in `prompts/SPEC-002-<cycle>.md`.
 
 - [x] **design** — completed 2026-12-02
 - [x] **build** — PR #15, ~4.20M tokens (verify-corrected), rework 0.80M, cost-correction 1.33M, total recorded 6.33M, 2026-12-02
-- [ ] **verify** — prompt: pending (waiting on build)
+- [~] **verify** — prompt: `prompts/SPEC-002-verify.md`; round 1: PUNCH LIST (3 items, HANDOFF-007), ~3,709,797 tokens (floor), 2026-12-02
 - [ ] **ship** — prompt: pending (waiting on verify)
 
 Markers: `[ ]` not started · `[~]` in progress · `[x]` complete · `[?]` blocked (one-line reason).
