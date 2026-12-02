@@ -92,11 +92,11 @@ cost:
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 165000
+      tokens_total: 636437
       estimated_usd: null
-      duration_minutes: 3
+      duration_minutes: 1
       recorded_at: 2026-12-02
-      notes: "Rework round after the verify punch list. Floor: summed from the transcript (new messages after the verify re-sum) before this commit and push."
+      notes: "Rework round after the verify punch list. Transcript total after the rework push (4,833,316, 38 messages, 22:35:51 to 22:36:21 UTC for the rework messages) minus the verify re-sum 4,196,879; excludes this cost-correction follow-up."
   totals:
     tokens_total: 0
     estimated_usd: 0
