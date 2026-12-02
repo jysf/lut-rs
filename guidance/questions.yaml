@@ -100,7 +100,7 @@ questions:
       (DEC-001). No new superseding DEC: DEC-001 left this open for exactly this spec.
 
   - id: provenance-adobe-cube-spec-unread
-    question: "What terms does the Adobe Cube LUT Specification 1.0 state, and is the CC BY-NC-SA 3.0 claim in the brief and DEC-005/DEC-009 correct?"
+    question: "What terms does the Adobe Cube LUT Specification 1.0 state, and is the CC BY-NC-SA 3.0 claim in the brief correct?"
     priority: high
     status: open
     raised_by: claude-sonnet-5-5
@@ -135,7 +135,7 @@ questions:
     notes: |
       Not a contradiction: the CLF v3.0 page (10 Sep 2025) footer reads "Distributed under
       CC BY 4.0", so DEC-009 holds for that document. But the SMPTE standard (read as PDF)
-      is marked "Copyright 2026 SMPTE, All Rights Reserved" with interpolation in Annex A
+      is marked "© SMPTE 2026 – All Rights Reserved" with interpolation in Annex A
       (informative), A.4 trilinear and A.5 tetrahedral, and the CLF page says the SMPTE
       standard will supersede the specification. The ledger records both; facts only are
       used from either. Architect to decide whether DEC-009 or the brief should say

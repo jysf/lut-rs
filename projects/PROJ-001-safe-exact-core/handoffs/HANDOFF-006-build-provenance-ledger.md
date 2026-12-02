@@ -50,13 +50,13 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: transcript
-  tokens_total: 3750000            # floor, see notes
+  tokens_total: 4196879            # first build session; rework is in notes
   estimated_usd: null
-  duration_minutes: 40
+  duration_minutes: 6
   branch: feat/spec-002-provenance-ledger
   pr: 15
   completed_at: 2026-12-02
-  notes: "Floor: summed from the build subagent transcript (deduped by message.id) before the final commit and push; list rates for the model were not available to the agent, so estimated_usd is null. The caller re-sums after the PR."
+  notes: "Verify-corrected re-sum of the build transcript (34 messages, 22:21:04 to 22:26:33 UTC); estimated_usd null as list rates were not available. Rework round after the punch list: about 165,000 tokens, about 3 minutes, a floor summed before the rework commit; recorded as a second build session in the spec."
   synced_at: null
 ---
 
@@ -161,9 +161,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Cost self-report
 
-- **Tokens (total):** about 3,750,000 (a floor; see `notes` in the front-matter)
+- **Tokens (total):** 4,196,879 (verify-corrected re-sum); the rework round added about 165,000 (floor)
 - **Estimated USD:** null (list rates for the running model were not available to the agent)
-- **Duration (minutes):** about 40
+- **Duration (minutes):** 6 (rework about 3 more)
 - **Source of the number:** transcript of the build subagent, each message.id counted once
 
 ### Drift and new artifacts
