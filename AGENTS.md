@@ -164,17 +164,23 @@ in `justfile`) so a template update never clobbers your commands. For
 template/workflow commands (`status`, `new-spec`, …) see `justfile`.
 
 ```bash
-# Target commands. The crate-skeleton spec (STAGE-001) wires them into app.just;
-# until then the recipes in app.just are stubs.
-cargo fetch                                         # install (no runtime deps; dev tools only)
-cargo watch -x test                                 # dev (optional)
-cargo test                                          # test
-cargo test <name>                                   # test a single test
-cargo fmt --check && cargo clippy --all-targets -- -D warnings   # lint
-cargo check --no-default-features --target wasm32-unknown-unknown  # typecheck (no_std / wasm32)
-cargo build --release                               # build
-cargo deny check licenses                           # licence policy (DEC-001)
+just install       # cargo fetch --locked (no runtime deps; resolves the lockfile)
+just build         # cargo build --locked --release
+just test          # cargo test --locked
+just lint          # ./ci/gates.sh fmt, then clippy (-D warnings, deny-level panic lints)
+just typecheck     # ./ci/gates.sh nostd (thumbv7m-none-eabi), then wasm-build
+just deny          # cargo deny check licenses bans sources (DEC-001)
+just gates         # every CI gate: ./ci/gates.sh all
+just gates-selftest  # shows each gate red against a deliberate violation (DEC-012)
+cargo test <name>  # a single test
 ```
+
+Every CI gate is one case of `ci/gates.sh <gate>` (fmt, clippy, test, msrv, nostd,
+wasm-build, wasm-test, deny, zero-deps); the workflow jobs, the recipes above and the
+self-test all call it. `wasm-test` needs `wasmtime` and the `wasm32-wasip1` target,
+`nostd` needs `thumbv7m-none-eabi`, `msrv` needs the `1.90.0` toolchain and `deny`
+needs `cargo-deny`; the self-test prints `SKIP <case>` for a missing one unless
+`REQUIRE_ALL=1`. Put the rustup toolchain's `bin` before Homebrew's in `PATH`.
 
 ---
 

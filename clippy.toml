@@ -1,0 +1,5 @@
+# Test code may use the constructs that library code is forbidden to use.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true

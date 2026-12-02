@@ -10,6 +10,8 @@ the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
 
 ### Added
 
+- Crate skeleton (`no_std + alloc`, no dependencies, `forbid(unsafe_code)`, deny-level panic lints) and CI gates in `ci/gates.sh`, each shown red by `ci/gates-selftest.sh` (SPEC-001).
+
 ### Changed
 
 ### Fixed

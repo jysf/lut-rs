@@ -56,7 +56,7 @@ documents its numerics so output is bit-identical on every supported platform.
 
 - Design: `docs/brief/lut-rs-technical-brief.md` (decisions in `decisions/` and specs take precedence where they differ), `docs/architecture.md`.
 - Commands and conventions: `AGENTS.md` sections 5, 6 and 11.
-- Tests: `cargo test` (the crate-skeleton spec wires `just test`).
+- Tests: `just test` (or `cargo test`). CI gates: `just gates`; each gate shown red: `just gates-selftest`.
 
 Status: pre-release. The first release (v0.1) is PROJ-001, `projects/PROJ-001-safe-exact-core/`.
 

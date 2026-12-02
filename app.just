@@ -10,29 +10,43 @@
 #   - These should mirror the "Commands (exact)" block in AGENTS.md §6 — that
 #     section documents them for humans; these make them runnable.
 #
-# Replace the stubs below with your real commands (delete the ones you don't
-# need). Each stub just prints a reminder until you fill it in.
+# Gate commands live in ci/gates.sh (one definition per CI gate, DEC-012); the
+# recipes below call cargo directly or that script, never a copy of its commands.
 
-# Install dependencies
+# Fetch dependencies (there are none at runtime; this resolves the lockfile)
 install:
-    @echo "TODO: define 'install' in app.just (e.g. npm ci / uv sync)" && exit 1
+    cargo fetch --locked
 
-# Run the app locally (dev server / watch)
+# A library has no dev server; run the tests instead
 dev:
-    @echo "TODO: define 'dev' in app.just (e.g. npm run dev)" && exit 1
+    @echo "lut-rs is a library and has no dev server. Run 'just test'."
 
-# Build the app / produce the release artifact
+# Build the library (release)
 build:
-    @echo "TODO: define 'build' in app.just (e.g. npm run build)" && exit 1
+    cargo build --locked --release
 
-# Run the app's test suite (distinct from `just template-selftest`)
+# Run the crate's test suite (distinct from `just template-selftest`)
 test:
-    @echo "TODO: define 'test' in app.just (e.g. npm test)" && exit 1
+    cargo test --locked
 
-# Lint / format check
+# Format check and clippy with the deny-level panic lints
 lint:
-    @echo "TODO: define 'lint' in app.just (e.g. npm run lint)" && exit 1
+    ./ci/gates.sh fmt
+    ./ci/gates.sh clippy
 
-# Type check
+# Type check: no_std on bare metal, and wasm32 for the browser
 typecheck:
-    @echo "TODO: define 'typecheck' in app.just (e.g. npm run typecheck)" && exit 1
+    ./ci/gates.sh nostd
+    ./ci/gates.sh wasm-build
+
+# Run every CI gate (needs the toolchains, targets, cargo-deny and wasmtime)
+gates:
+    ./ci/gates.sh all
+
+# Show every gate red against a deliberate violation (REQUIRE_ALL=1 fails on a skip)
+gates-selftest:
+    ./ci/gates-selftest.sh
+
+# Licence, ban and source policy over the dependency graph (cargo-deny)
+deny:
+    ./ci/gates.sh deny

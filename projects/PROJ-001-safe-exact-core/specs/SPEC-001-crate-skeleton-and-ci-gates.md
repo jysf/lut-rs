@@ -7,7 +7,7 @@
 task:
   id: SPEC-001
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -78,6 +78,42 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-02
       notes: "main-loop design cycle, not separately metered"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 10412069
+      estimated_usd: null
+      duration_minutes: 14
+      recorded_at: 2026-12-02
+      notes: "first build round; verify re-sum per docs/cost-tracking.md: input 151, cache creation 182057, cache read 10168851, output 61010; estimated_usd null because docs/cost-tracking.md lists no rates for this model"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 3758510
+      estimated_usd: null
+      duration_minutes: 7
+      recorded_at: 2026-12-02
+      notes: "rework round 1 after verify punch list (items 1 to 5); coordinator re-sum of this transcript 17:46:35 to 17:53:11 UTC per docs/cost-tracking.md: input 42, cache creation 204551, cache read 3540210, output 13707 (the earlier 949202 was a delta of a live total and is withdrawn); estimated_usd null, docs/cost-tracking.md lists no rates for this model"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 4557774
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2026-12-02
+      notes: "rework round 2 (verify round 2 punch list plus non-blocking items), re-summed per docs/cost-tracking.md for messages after 17:53:11 UTC up to the end of that round: input 48, cache creation 227168, cache read 4314728, output 15830, 21 messages. It contains 823724 tokens for four calls at 18:19:57 to 18:20:15 (a wake-up on a background notification, no rework) and 3734050 for the rework proper (about 18:23 to 18:31). duration_minutes counts active time only: 18:23:15 to 18:31:17 plus the short wake-up, not the 26-minute idle gap before it. Replaces an earlier 3181114 / 36 minutes, which was wrong; estimated_usd null, no rates in docs/cost-tracking.md"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 1406575
+      estimated_usd: null
+      duration_minutes: 1
+      recorded_at: 2026-12-02
+      notes: "rework round 3 (verify round 3 punch list: cost bookkeeping and the test-fails-nostd case). Messages after 18:40 UTC, one count per message.id, largest output: input 14, cache creation 236206, cache read 1163894, output 6461, 6 messages. Re-summed immediately before the final commit, so it excludes the commit, the push, the CI dispatch and wait and the final report; the sum of the four build entries equals the transcript total up to that point. duration_minutes is first to last message of this round; estimated_usd null, no rates in docs/cost-tracking.md"
   totals:
     tokens_total: 0
     estimated_usd: 0
@@ -138,22 +174,22 @@ Run on the author's machine against real tools, not recalled. The build agent re
   - `wasm-build`: `cargo build --locked --target wasm32-unknown-unknown --release`.
   - `wasm-test`: `cargo test --locked --target wasm32-wasip1` with `CARGO_TARGET_WASM32_WASIP1_RUNNER=wasmtime`.
   - `deny`: `cargo deny check licenses bans sources`.
-  - `zero-deps`: `cargo tree --locked -e normal --prefix none` must print exactly one line starting `lut-rs `.
+  - `zero-deps`: `cargo tree --locked --all-features --target all -e normal --prefix none` must print exactly one line starting `lut-rs ` (so an optional or target-specific dependency cannot hide).
 - **New flags / options:** `REQUIRE_ALL=1` makes the self-test fail instead of skip when a tool or target is absent (default: unset, skip with a printed `SKIP` line).
 
 ## Acceptance Criteria
 
-- [ ] `Cargo.toml` declares edition 2024, `rust-version = "1.90"`, `license = "MIT OR Apache-2.0"`, an empty `[dependencies]`, `publish = false`, and features `default = []`, `std = []`.
-- [ ] `src/lib.rs` is `#![no_std]` with `#![forbid(unsafe_code)]`; the `std` feature only adds `extern crate std`.
-- [ ] `./ci/gates.sh <gate>` passes on a clean checkout for every gate on a machine with the tools, and CI runs each as its own job.
-- [ ] Every violation listed under Failing Tests makes its gate fail, and its control passes; `just gates-selftest` is green, and in CI with `REQUIRE_ALL=1` no case is skipped.
-- [ ] The `msrv` gate fails if the running compiler is not exactly 1.90.0.
-- [ ] `zero-deps` passes with an empty `[dependencies]` and fails with any normal dependency.
-- [ ] `deny` fails for a disallowed root licence; whether it also covers dev-dependencies is determined and recorded (the answer, and any configuration needed, goes in `deny.toml` comments and in the answered question `dev-dependency-licence-coverage`).
-- [ ] The wasm32 test canary runs under wasmtime on `wasm32-wasip1` in CI and passes on host, MSRV and wasm32; changing its expected bits fails it.
-- [ ] `just build`, `just test`, `just lint` and `just typecheck` run and pass locally; `just --list` shows `gates`, `gates-selftest`, `deny`.
-- [ ] `ci.yml` keeps the `cost-data` job unchanged, scopes `permissions: contents: read`, pins every third-party action by full commit SHA, and passes `--locked` to cargo.
-- [ ] DEC-012's confidence is revisited: if wasmtime or wasip1 fail the probe, supersede it with a new DEC rather than editing silently.
+- [x] `Cargo.toml` declares edition 2024, `rust-version = "1.90"`, `license = "MIT OR Apache-2.0"`, an empty `[dependencies]`, `publish = false`, and features `default = []`, `std = []`.
+- [x] `src/lib.rs` is `#![no_std]` with `#![forbid(unsafe_code)]`; the `std` feature only adds `extern crate std`.
+- [x] `./ci/gates.sh <gate>` passes on a clean checkout for every gate on a machine with the tools, and CI runs each as its own job.
+- [x] Every violation listed under Failing Tests makes its gate fail, and its control passes; `just gates-selftest` is green, and in CI with `REQUIRE_ALL=1` no case is skipped.
+- [x] The `msrv` gate fails if the running compiler is not exactly 1.90.0.
+- [x] `zero-deps` passes with an empty `[dependencies]` and fails with any normal dependency.
+- [x] `deny` fails for a disallowed root licence; whether it also covers dev-dependencies is determined and recorded (the answer, and any configuration needed, goes in `deny.toml` comments and in the answered question `dev-dependency-licence-coverage`).
+- [x] The wasm32 test canary runs under wasmtime on `wasm32-wasip1` in CI and passes on host, MSRV and wasm32; changing its expected bits fails it.
+- [x] `just build`, `just test`, `just lint` and `just typecheck` run and pass locally; `just --list` shows `gates`, `gates-selftest`, `deny`.
+- [x] `ci.yml` keeps the `cost-data` job unchanged, scopes `permissions: contents: read`, pins every third-party action by full commit SHA, and passes `--locked` to cargo.
+- [x] DEC-012's confidence is revisited: if wasmtime or wasip1 fail the probe, supersede it with a new DEC rather than editing silently.
 
 ## Failing Tests
 
@@ -167,13 +203,18 @@ Written first; they fail until the corresponding gate and files exist.
   - `lint-panic`: `pub fn f() { panic!("p") }` — `clippy` fails.
   - `lint-arithmetic`: `pub fn f(a: u32, b: u32) -> u32 { a + b }` — `clippy` fails.
   - `format`: an unformatted function body — `fmt` fails.
-  - `zero-deps`: a path dependency under `[dependencies]` on a tiny crate created in the temporary copy — `zero-deps` fails.
+  - `zero-deps`: a path dependency under `[dependencies]` on a tiny crate created in the temporary copy — `zero-deps` fails. `zero-deps-optional` (the same crate as `optional = true`) and `zero-deps-target` (under `[target.'cfg(target_arch = "wasm32")'.dependencies]`) also fail it.
+  - `lint-cast`: `pub fn f(x: u32) -> u8 { x as u8 }` — `clippy` fails (a warn-level lint, so only `-D warnings` makes it fail).
+  - `test-fails`: a `tests/` file with `assert_eq!(1, 2)` — `test` fails; `test-fails-std`: the same behind `#[cfg(feature = "std")]`, so only the gate's `--features std` run can fail on it.
+  - `lint-tests-target`: a non-test helper `fn sum(a: u32, b: u32) -> u32 { a + b }` in a `tests/` file — `clippy` fails, which only happens under `--all-targets` (`#[test]` functions are exempt from the arithmetic lint).
   - `licence`: `license = "GPL-3.0-only"` in `Cargo.toml` — `deny` fails.
   - `msrv`: `rust-version = "1.99"` — `msrv` fails.
-  - `nostd`: `use std::vec::Vec;` in `src/lib.rs` — `nostd` fails.
-  - `wasm-build`: `#[cfg(target_arch = "wasm32")] compile_error!("x");` — `wasm-build` fails.
+  - `nostd`: an unconditional `extern crate std;` in `src/lib.rs` — `nostd` fails with E0463 on `thumbv7m-none-eabi` (the host accepts it, so the case also proves the gate checks bare metal).
+  - `wasm-build`: `#[cfg(all(target_arch = "wasm32", target_os = "unknown"))] compile_error!("x");` — `wasm-build` fails (pinned to the browser target; wasm32-wasip1 does not trip it).
   - `wasm-test`: change the expected bits in `tests/platform_canary.rs` — `wasm-test` fails.
-  - Each case first runs its gate on the unmodified copy and requires exit 0 (the control). Cases whose tool or target is missing print `SKIP <case>` unless `REQUIRE_ALL=1`, in which case they fail.
+  - `test-fails-nostd`: the mirror image, a failing test behind `#[cfg(not(feature = "std"))]`, so only the gate's default and `--no-default-features` runs can fail on it.
+  - `msrv-wrong-compiler`: `MSRV_TOOLCHAIN=stable` — `msrv` fails with `expected rustc 1.90.0`.
+  - There are 21 cases. Each case first runs its gate on the unmodified copy and requires exit 0 (the control), runs in a directory with a neutral name (`case-<n>`), and must fail with the gate's own message (for `zero-deps`, `expected exactly one line`), so a pattern cannot match a path. Cases whose tool or target is missing print `SKIP <case>` unless `REQUIRE_ALL=1`, in which case they fail.
 - **`tests/crate_metadata.rs`**
   - `license_is_dual` — asserts `env!("CARGO_PKG_LICENSE") == "MIT OR Apache-2.0"`.
   - `msrv_is_1_90` — asserts `env!("CARGO_PKG_RUST_VERSION") == "1.90"`.

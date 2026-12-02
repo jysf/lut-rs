@@ -1,0 +1,239 @@
+#!/bin/sh
+# Shows every CI gate red (DEC-009, DEC-012).
+#
+# For each case: copy the repository (without .git, target/ or .claude/) to a
+# temporary directory, run the gate on the untouched copy (the control, which must
+# pass), apply one deliberate violation, and run the gate again (which must fail,
+# and for the stated reason). A case whose tool or target is missing prints
+# "SKIP <case>" unless REQUIRE_ALL=1, in which case it counts as a failure.
+#
+# POSIX sh: no bashisms, and command output is captured to files before it is
+# inspected rather than piped.
+
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+REQUIRE_ALL=${REQUIRE_ALL:-}
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-selftest.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+trap 'exit 1' INT TERM HUP
+
+VIOLATION_ENV=
+casen=0
+passed=0
+failed=0
+skipped=0
+
+# Print the reason a gate cannot run here, or nothing when it can.
+missing_prereq() {
+    case $1 in
+        msrv)
+            if command -v rustup >/dev/null 2>&1 &&
+                rustup which --toolchain "${MSRV_TOOLCHAIN:-1.90.0}" rustc >/dev/null 2>&1; then
+                return 0
+            fi
+            echo "toolchain ${MSRV_TOOLCHAIN:-1.90.0} not installed"
+            ;;
+        nostd) need_target thumbv7m-none-eabi ;;
+        wasm-build) need_target wasm32-unknown-unknown ;;
+        wasm-test)
+            need_target wasm32-wasip1
+            command -v wasmtime >/dev/null 2>&1 || echo "wasmtime not installed"
+            ;;
+        deny) cargo deny --version >/dev/null 2>&1 || echo "cargo-deny not installed" ;;
+        *) return 0 ;;
+    esac
+}
+
+need_target() {
+    libdir=$(cd "$ROOT" && rustc --print target-libdir --target "$1" 2>/dev/null) || libdir=
+    if [ -z "$libdir" ] || [ ! -d "$libdir" ]; then
+        echo "target $1 not installed"
+    fi
+}
+
+fresh_copy() {
+    mkdir "$WORK/$1"
+    # Two steps through a file, so a failing first tar fails the case under set -e
+    # (in a pipeline only the last command's status counts).
+    (cd "$ROOT" && tar -cf "$WORK/$1.tar" --exclude=.git --exclude=target --exclude=.claude .)
+    (cd "$WORK/$1" && tar -xf "$WORK/$1.tar")
+}
+
+# run_case <id> <gate> <expected-failure-pattern> <setup-function>
+run_case() {
+    id=$1
+    gate=$2
+    pattern=$3
+    setup=$4
+
+    reason=$(missing_prereq "$gate")
+    if [ -n "$reason" ]; then
+        if [ -n "$REQUIRE_ALL" ]; then
+            echo "FAIL $id: $reason (REQUIRE_ALL=1)"
+            failed=$((failed + 1))
+        else
+            echo "SKIP $id ($reason)"
+            skipped=$((skipped + 1))
+        fi
+        return 0
+    fi
+
+    # A neutral directory name: the case id (and so the gate name) must not appear
+    # in any path an error message echoes, or a pattern could match the path.
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
+
+    if ! (cd "$dir" && sh ci/gates.sh "$gate") >"$dir.control.log" 2>&1; then
+        echo "FAIL $id: control did not pass on the unmodified copy"
+        sed -n '1,40p' "$dir.control.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+
+    if ! (cd "$dir" && "$setup"); then
+        echo "FAIL $id: could not apply the violation"
+        failed=$((failed + 1))
+        return 0
+    fi
+
+    # shellcheck disable=SC2086 # VIOLATION_ENV is one NAME=value word, or empty
+    if (cd "$dir" && env $VIOLATION_ENV sh ci/gates.sh "$gate") >"$dir.violation.log" 2>&1; then
+        echo "FAIL $id: gate '$gate' passed on the violation"
+        failed=$((failed + 1))
+        return 0
+    fi
+    if ! grep -Eqi "$pattern" "$dir.violation.log"; then
+        echo "FAIL $id: gate '$gate' failed, but not for the expected reason ($pattern)"
+        sed -n '1,40p' "$dir.violation.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+append_lib() {
+    printf '\n%s\n' "$1" >>src/lib.rs
+}
+
+# Replace the whole line of Cargo.toml that starts with $1 by $2.
+set_manifest_line() {
+    sed "s/^$1.*/$2/" Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+}
+
+v_lint_unsafe() { append_lib 'pub fn f() { unsafe { core::hint::unreachable_unchecked() } }'; }
+v_lint_unwrap() { append_lib 'pub fn f(x: Option<u32>) -> u32 { x.unwrap() }'; }
+v_lint_expect() { append_lib 'pub fn f(x: Option<u32>) -> u32 { x.expect("e") }'; }
+v_lint_indexing() { append_lib 'pub fn f(x: &[u32]) -> u32 { x[0] }'; }
+v_lint_panic() { append_lib 'pub fn f() { panic!("p") }'; }
+v_lint_cast() { append_lib 'pub fn f(x: u32) -> u8 { x as u8 }'; }
+v_lint_arithmetic() { append_lib 'pub fn f(a: u32, b: u32) -> u32 { a + b }'; }
+v_format() { append_lib 'pub fn  f( )   ->u32{let x=1;x}'; }
+
+# A tiny path crate inside the copy, then a lockfile refresh so the gate fails on the
+# dependency itself and not on a stale lock (the gates pass --locked).
+add_tiny_crate() {
+    mkdir tiny
+    printf '[package]\nname = "tiny"\nversion = "0.0.0"\nedition = "2024"\n' >tiny/Cargo.toml
+    mkdir tiny/src
+    : >tiny/src/lib.rs
+}
+
+refresh_lock() {
+    cargo generate-lockfile --offline >/dev/null 2>&1
+}
+
+v_zero_deps() {
+    add_tiny_crate
+    awk '{ print } /^\[dependencies\]$/ { print "tiny = { path = \"tiny\" }" }' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    refresh_lock
+}
+
+# Only reachable behind a feature: `cargo tree` needs --all-features to see it.
+v_zero_deps_optional() {
+    add_tiny_crate
+    awk '{ print } /^\[dependencies\]$/ { print "tiny = { path = \"tiny\", optional = true }" }' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    refresh_lock
+}
+
+# Only reachable on one target: `cargo tree` needs --target all to see it.
+v_zero_deps_target() {
+    add_tiny_crate
+    printf '\n[target.%s.dependencies]\ntiny = { path = "tiny" }\n' "'cfg(target_arch = \"wasm32\")'" >>Cargo.toml
+    refresh_lock
+}
+
+v_licence() { set_manifest_line 'license = ' 'license = "GPL-3.0-only"'; }
+v_msrv() { set_manifest_line 'rust-version = ' 'rust-version = "1.99"'; }
+# Accepted on the host, rejected on a bare-metal target (E0463): only the
+# --target flag lets the gate tell the difference.
+v_nostd() { append_lib 'extern crate std;'; }
+# Pinned to the browser target: wasm32-wasip1 has target_os = "wasi" and must not fail it.
+v_wasm_build() { append_lib '#[cfg(all(target_arch = "wasm32", target_os = "unknown"))] compile_error!("x");'; }
+
+# A failing test: only a gate that really runs the tests can fail on it.
+v_failing_test() {
+    printf '#[test]\nfn deliberately_failing() {\n    assert_eq!(1, 2);\n}\n' >tests/deliberate_failure.rs
+}
+
+# The same, but only compiled with the std feature, so only the gate's
+# `--features std` run can fail on it.
+v_failing_test_std() {
+    printf '#[cfg(feature = "std")]\n#[test]\nfn deliberately_failing_with_std() {\n    assert_eq!(1, 2);\n}\n' >tests/deliberate_failure_std.rs
+}
+
+# The mirror image: compiled only without the std feature, so only the gate's default
+# and `--no-default-features` runs can fail on it.
+v_failing_test_nostd() {
+    printf '#[cfg(not(feature = "std"))]\n#[test]\nfn deliberately_failing_without_std() {\n    assert_eq!(1, 2);\n}\n' >tests/deliberate_failure_nostd.rs
+}
+
+# An arithmetic lint (denied; a helper fn, because #[test] fns themselves are exempt)
+# that lives only in an integration-test target: it is linted only under `clippy --all-targets`.
+v_lint_tests_target() {
+    printf 'fn sum(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[test]\nfn uses_sum() {\n    assert_eq!(sum(1, 1), 2);\n}\n' >tests/deliberate_lint.rs
+}
+
+v_wasm_test() {
+    sed 's/0x3E99_999A/0x3E99_9999/' tests/platform_canary.rs >tests/platform_canary.rs.new
+    mv tests/platform_canary.rs.new tests/platform_canary.rs
+}
+
+# No source change: the violation is the environment (see VIOLATION_ENV below).
+v_none() { :; }
+
+run_case lint-unsafe clippy 'unsafe.code' v_lint_unsafe
+run_case lint-unwrap clippy 'unwrap.used' v_lint_unwrap
+run_case lint-expect clippy 'expect.used' v_lint_expect
+run_case lint-indexing clippy 'indexing.slicing' v_lint_indexing
+run_case lint-panic clippy 'clippy::panic' v_lint_panic
+run_case lint-arithmetic clippy 'arithmetic.side.effects' v_lint_arithmetic
+# A warn-level lint only fails because of -D warnings.
+run_case lint-cast clippy 'cast.possible.truncation' v_lint_cast
+run_case lint-tests-target clippy 'arithmetic.side.effects' v_lint_tests_target
+run_case format fmt 'Diff in' v_format
+run_case test-fails test 'deliberately_failing' v_failing_test
+run_case test-fails-std test 'deliberately_failing_with_std' v_failing_test_std
+run_case test-fails-nostd test 'deliberately_failing_without_std' v_failing_test_nostd
+run_case zero-deps zero-deps 'expected exactly one line' v_zero_deps
+run_case zero-deps-optional zero-deps 'expected exactly one line' v_zero_deps_optional
+run_case zero-deps-target zero-deps 'expected exactly one line' v_zero_deps_target
+run_case licence deny 'GPL-3.0' v_licence
+run_case msrv msrv '1\.99' v_msrv
+run_case nostd nostd 'E0463' v_nostd
+run_case wasm-build wasm-build 'error: x' v_wasm_build
+run_case wasm-test wasm-test 'failed to run main module' v_wasm_test
+
+# The gate pins its own compiler and asserts it is exactly 1.90.0; pointing it at
+# another toolchain must fail it. The control runs without the override.
+VIOLATION_ENV='MSRV_TOOLCHAIN=stable'
+run_case msrv-wrong-compiler msrv 'expected rustc 1\.90\.0' v_none
+VIOLATION_ENV=
+
+echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"
+[ "$failed" -eq 0 ]
