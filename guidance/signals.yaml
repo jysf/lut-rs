@@ -110,3 +110,38 @@ signals:
     last_touched: 2026-06-12
     raised_by: claude
     notes: "No auto-action. Revisit at each project close: are the fresh-session, verify, and one-PR-per-spec habits still holding?"
+
+  # --- SPEC-001 ship (lut-rs) -------------------------------------------------
+  - id: cost-sum-after-final-commit
+    type: process-debt
+    summary: "Cost entries summed before the final commit are floors; build and verify prompts should say to sum after the last commit or label a floor."
+    evidence: "SPEC-001: build rounds 1 to 3 and verify rounds 1 to 4 were all recorded as floors and re-summed"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-02
+    last_touched: 2026-12-02
+    raised_by: claude
+    notes: "Edit projects/_templates/prompts/cost-snippet.md at STAGE-001 close."
+  - id: deny-gate-dev-dependencies
+    type: risk
+    summary: "cargo-deny 0.19.9 does not check dev-dependencies, so the deny gate cannot see lut-cube or ocio."
+    evidence: "SPEC-001 build finding, DEC-001 amendment"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-02
+    last_touched: 2026-12-02
+    raised_by: claude
+    notes: "Add a manifest-copy dev-dependency check to the deny gate before the first dev-dependency lands (SPEC-004 or SPEC-005)."
+  - id: dec-012-confidence
+    type: process-debt
+    summary: "DEC-012 confidence is 0.7; raise it now that the wasm32-wasip1 and thumbv7m jobs ran green."
+    evidence: "SPEC-001 verify round 4, CI run 46944735650"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-02
+    last_touched: 2026-12-02
+    raised_by: claude
+    notes: "Also pin the cost-data checkout by SHA."

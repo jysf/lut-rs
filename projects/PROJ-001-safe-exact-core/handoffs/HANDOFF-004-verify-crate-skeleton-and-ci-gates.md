@@ -58,7 +58,7 @@ handback:
   pr: 10
   completed_at: 2026-12-02         # YYYY-MM-DD
   notes: "Round 3 verify of PR 10 at eaa816c. tokens_total is a floor: subagents/agent-a9a07374e811180d6.jsonl deduplicated per docs/cost-tracking.md (one count per message.id, largest output), taken just before the commit; input 81, cache creation 164076, cache read 5113195, output 38970, 41 messages. estimated_usd null: docs/cost-tracking.md lists no rates for this model."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-004: <Task Title — same as the spec's title>

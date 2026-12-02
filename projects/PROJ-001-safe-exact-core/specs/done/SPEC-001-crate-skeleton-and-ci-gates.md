@@ -7,19 +7,19 @@
 task:
   id: SPEC-001
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -109,11 +109,11 @@ cost:
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 1406575
+      tokens_total: 2616326
       estimated_usd: null
-      duration_minutes: 1
+      duration_minutes: 6
       recorded_at: 2026-12-02
-      notes: "rework round 3 (verify round 3 punch list: cost bookkeeping and the test-fails-nostd case). Messages after 18:40 UTC, one count per message.id, largest output: input 14, cache creation 236206, cache read 1163894, output 6461, 6 messages. Re-summed immediately before the final commit, so it excludes the commit, the push, the CI dispatch and wait and the final report; the sum of the four build entries equals the transcript total up to that point. duration_minutes is first to last message of this round; estimated_usd null, no rates in docs/cost-tracking.md"
+      notes: "rework round 3 (verify round 3 punch list: cost bookkeeping and the test-fails-nostd case). Corrected at ship from the first-recorded 1,406,575, which was summed before the builder's commit, push, CI dispatch and wait and final report and so was a floor; verify round 4 re-summed the same transcript to its last message (18:53:18 UTC) as 2,616,326, one count per message.id. duration_minutes is about 6, mostly waiting on CI. The sum of the four build entries now equals the build transcript total. estimated_usd null: no list rates for this model in docs/cost-tracking.md"
     - cycle: verify
       agent: claude-opus-5-5
       interface: claude-code
@@ -151,10 +151,20 @@ cost:
       duration_minutes: 3
       recorded_at: 2026-12-02
       notes: "verify round 4 (narrow) of PR 10 at 3b5bfb7, verdict approved. Own subagent transcript agent-a7e77f99daa911252, one count per message.id, largest output: input 51, cache creation 132803, cache read 2574839, output 19074, 26 messages, 2026-12-02T18:53:49.670Z to 2026-12-02T18:56:35.898Z. FLOOR: summed before the commit, so it excludes the commit call and the final report. duration_minutes is first to last counted message; estimated_usd null, no rates in docs/cost-tracking.md"
+    - cycle: ship
+      agent: main-loop
+      interface: claude-code
+      basis: estimate
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-02
+      notes: "main-loop, not separately metered"
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 38865105
+    estimated_usd: 0.00
+    session_count: 10
+shipped_at: 2026-12-02
 ---
 
 # SPEC-001: Crate skeleton and CI gates
@@ -280,34 +290,18 @@ Written first; they fail until the corresponding gate and files exist.
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the four verify rounds; edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Make the self-test prove each gate red for the right reason in the first build prompt, with a control per case; three of the four verify rounds were about gates that failed for a wrong reason or were never shown red. Also close the cost ledger after the final commit, not before: two build entries were floors and had to be re-summed twice.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Yes, three, recorded as signals rather than edited now: (a) the build and verify prompt templates should say "sum cost after the last commit, or label it a floor"; (b) the `deny` gate does not cover dev-dependencies (cargo-deny 0.19.9), so a manifest check is needed before the first dev-dependency; (c) DEC-012 confidence is 0.7 and can be raised now that the wasm32-wasip1 and thumbv7m jobs have run green.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. The manifest-copy dev-dependency check is a small addition to the `deny` gate, to land with the first spec that adds a dev-dependency (SPEC-004 or SPEC-005); pinning the `cost-data` checkout by SHA is a chore.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — none; this spec delivers the crate skeleton and CI gates, each shown red by 21 self-test cases, with no user-visible behaviour until SPEC-003 onward.

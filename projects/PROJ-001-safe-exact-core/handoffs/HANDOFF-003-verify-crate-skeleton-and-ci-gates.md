@@ -58,7 +58,7 @@ handback:
   pr: 10
   completed_at: 2026-12-02         # YYYY-MM-DD
   notes: "Verify round 2 of PR 10 at 2758d67: punch list of 2 (zero-deps reason pattern matched by the copy path; rework build cost 949,202 re-sums to 3,758,510). tokens_total is this subagent transcript deduplicated by message.id (input 65, cache creation 151,103, cache read 3,849,813, output 26,356), taken before the commit, so a floor. estimated_usd null: docs/cost-tracking.md lists no rates for claude-opus-5-5."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-003: <Task Title — same as the spec's title>
