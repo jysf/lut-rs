@@ -20,6 +20,7 @@ metadata:
     owner: jysf
     contacts:
       - "github.com/jysf/lut-rs/issues"
+      - "318431+jysf@users.noreply.github.com"
 
 spec:
   stack:
