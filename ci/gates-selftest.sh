@@ -19,6 +19,7 @@ trap 'rm -rf "$WORK"' EXIT
 trap 'exit 1' INT TERM HUP
 
 VIOLATION_ENV=
+casen=0
 passed=0
 failed=0
 skipped=0
@@ -78,8 +79,11 @@ run_case() {
         return 0
     fi
 
-    fresh_copy "$id"
-    dir=$WORK/$id
+    # A neutral directory name: the case id (and so the gate name) must not appear
+    # in any path an error message echoes, or a pattern could match the path.
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
 
     if ! (cd "$dir" && sh ci/gates.sh "$gate") >"$dir.control.log" 2>&1; then
         echo "FAIL $id: control did not pass on the unmodified copy"
@@ -169,7 +173,25 @@ v_msrv() { set_manifest_line 'rust-version = ' 'rust-version = "1.99"'; }
 # Accepted on the host, rejected on a bare-metal target (E0463): only the
 # --target flag lets the gate tell the difference.
 v_nostd() { append_lib 'extern crate std;'; }
-v_wasm_build() { append_lib '#[cfg(target_arch = "wasm32")] compile_error!("x");'; }
+# Pinned to the browser target: wasm32-wasip1 has target_os = "wasi" and must not fail it.
+v_wasm_build() { append_lib '#[cfg(all(target_arch = "wasm32", target_os = "unknown"))] compile_error!("x");'; }
+
+# A failing test: only a gate that really runs the tests can fail on it.
+v_failing_test() {
+    printf '#[test]\nfn deliberately_failing() {\n    assert_eq!(1, 2);\n}\n' >tests/deliberate_failure.rs
+}
+
+# The same, but only compiled with the std feature, so only the gate's
+# `--features std` run can fail on it.
+v_failing_test_std() {
+    printf '#[cfg(feature = "std")]\n#[test]\nfn deliberately_failing_with_std() {\n    assert_eq!(1, 2);\n}\n' >tests/deliberate_failure_std.rs
+}
+
+# An arithmetic lint (denied; a helper fn, because #[test] fns themselves are exempt)
+# that lives only in an integration-test target: it is linted only under `clippy --all-targets`.
+v_lint_tests_target() {
+    printf 'fn sum(a: u32, b: u32) -> u32 {\n    a + b\n}\n\n#[test]\nfn uses_sum() {\n    assert_eq!(sum(1, 1), 2);\n}\n' >tests/deliberate_lint.rs
+}
 
 v_wasm_test() {
     sed 's/0x3E99_999A/0x3E99_9999/' tests/platform_canary.rs >tests/platform_canary.rs.new
@@ -187,10 +209,13 @@ run_case lint-panic clippy 'clippy::panic' v_lint_panic
 run_case lint-arithmetic clippy 'arithmetic.side.effects' v_lint_arithmetic
 # A warn-level lint only fails because of -D warnings.
 run_case lint-cast clippy 'cast.possible.truncation' v_lint_cast
+run_case lint-tests-target clippy 'arithmetic.side.effects' v_lint_tests_target
 run_case format fmt 'Diff in' v_format
-run_case zero-deps zero-deps 'zero-deps' v_zero_deps
-run_case zero-deps-optional zero-deps 'zero-deps' v_zero_deps_optional
-run_case zero-deps-target zero-deps 'zero-deps' v_zero_deps_target
+run_case test-fails test 'deliberately_failing' v_failing_test
+run_case test-fails-std test 'deliberately_failing_with_std' v_failing_test_std
+run_case zero-deps zero-deps 'expected exactly one line' v_zero_deps
+run_case zero-deps-optional zero-deps 'expected exactly one line' v_zero_deps_optional
+run_case zero-deps-target zero-deps 'expected exactly one line' v_zero_deps_target
 run_case licence deny 'GPL-3.0' v_licence
 run_case msrv msrv '1\.99' v_msrv
 run_case nostd nostd 'E0463' v_nostd

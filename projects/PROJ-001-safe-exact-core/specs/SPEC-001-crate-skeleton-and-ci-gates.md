@@ -91,11 +91,20 @@ cost:
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 949202
+      tokens_total: 3758510
       estimated_usd: null
-      duration_minutes: 3
+      duration_minutes: 7
       recorded_at: 2026-12-02
-      notes: "rework after verify punch list (items 1 to 5): this transcript total minus the 10,412,069 of the first round; a floor taken before the final commit; estimated_usd null, no rates in docs/cost-tracking.md"
+      notes: "rework round 1 after verify punch list (items 1 to 5); coordinator re-sum of this transcript 17:46:35 to 17:53:11 UTC per docs/cost-tracking.md: input 42, cache creation 204551, cache read 3540210, output 13707 (the earlier 949202 was a delta of a live total and is withdrawn); estimated_usd null, docs/cost-tracking.md lists no rates for this model"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 3181114
+      estimated_usd: null
+      duration_minutes: 36
+      recorded_at: 2026-12-02
+      notes: "rework round 2 (verify round 2 punch list, plus non-blocking items); messages after 17:53:11 UTC, one count per message.id, largest output: input 36, cache creation 219197, cache read 2952446, output 9435. MEASURED BEFORE THE FINAL COMMIT, so the last few calls are not included; duration is wall clock including waits on long self-test runs; estimated_usd null, no rates in docs/cost-tracking.md"
   totals:
     tokens_total: 0
     estimated_usd: 0
@@ -187,12 +196,15 @@ Written first; they fail until the corresponding gate and files exist.
   - `format`: an unformatted function body — `fmt` fails.
   - `zero-deps`: a path dependency under `[dependencies]` on a tiny crate created in the temporary copy — `zero-deps` fails. `zero-deps-optional` (the same crate as `optional = true`) and `zero-deps-target` (under `[target.'cfg(target_arch = "wasm32")'.dependencies]`) also fail it.
   - `lint-cast`: `pub fn f(x: u32) -> u8 { x as u8 }` — `clippy` fails (a warn-level lint, so only `-D warnings` makes it fail).
+  - `test-fails`: a `tests/` file with `assert_eq!(1, 2)` — `test` fails; `test-fails-std`: the same behind `#[cfg(feature = "std")]`, so only the gate's `--features std` run can fail on it.
+  - `lint-tests-target`: a non-test helper `fn sum(a: u32, b: u32) -> u32 { a + b }` in a `tests/` file — `clippy` fails, which only happens under `--all-targets` (`#[test]` functions are exempt from the arithmetic lint).
   - `licence`: `license = "GPL-3.0-only"` in `Cargo.toml` — `deny` fails.
   - `msrv`: `rust-version = "1.99"` — `msrv` fails.
   - `nostd`: an unconditional `extern crate std;` in `src/lib.rs` — `nostd` fails with E0463 on `thumbv7m-none-eabi` (the host accepts it, so the case also proves the gate checks bare metal).
-  - `wasm-build`: `#[cfg(target_arch = "wasm32")] compile_error!("x");` — `wasm-build` fails.
+  - `wasm-build`: `#[cfg(all(target_arch = "wasm32", target_os = "unknown"))] compile_error!("x");` — `wasm-build` fails (pinned to the browser target; wasm32-wasip1 does not trip it).
   - `wasm-test`: change the expected bits in `tests/platform_canary.rs` — `wasm-test` fails.
-  - Each case first runs its gate on the unmodified copy and requires exit 0 (the control). Cases whose tool or target is missing print `SKIP <case>` unless `REQUIRE_ALL=1`, in which case they fail.
+  - `msrv-wrong-compiler`: `MSRV_TOOLCHAIN=stable` — `msrv` fails with `expected rustc 1.90.0`.
+  - There are 20 cases. Each case first runs its gate on the unmodified copy and requires exit 0 (the control), runs in a directory with a neutral name (`case-<n>`), and must fail with the gate's own message (for `zero-deps`, `expected exactly one line`), so a pattern cannot match a path. Cases whose tool or target is missing print `SKIP <case>` unless `REQUIRE_ALL=1`, in which case they fail.
 - **`tests/crate_metadata.rs`**
   - `license_is_dual` — asserts `env!("CARGO_PKG_LICENSE") == "MIT OR Apache-2.0"`.
   - `msrv_is_1_90` — asserts `env!("CARGO_PKG_RUST_VERSION") == "1.90"`.

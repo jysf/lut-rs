@@ -30,8 +30,9 @@ gate_msrv() {
     # proxies, `cargo +<toolchain>` and `rustup run` pick the wrong compiler.
     if command -v rustup >/dev/null 2>&1; then
         rustc_path=$(rustup which --toolchain "$toolchain" rustc)
+        # PATH is already exported by the caller's environment, so this assignment
+        # reaches cargo and the rustc it spawns (shown by the msrv red cases).
         PATH=$(dirname "$rustc_path"):$PATH
-        export PATH
     fi
     version=$(rustc --version)
     printf 'rustc: %s\n' "$version"

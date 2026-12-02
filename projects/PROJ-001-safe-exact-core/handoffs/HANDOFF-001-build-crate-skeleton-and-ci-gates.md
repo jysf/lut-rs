@@ -57,7 +57,7 @@ handback:
   branch: feat/spec-001-crate-skeleton-and-ci-gates
   pr: 10
   completed_at: 2026-12-02        # YYYY-MM-DD
-  notes: "tokens_total is the verify-corrected transcript re-sum for the first build round (one count per message.id, largest output, input 151 + cache creation 182,057 + cache read 10,168,851 + output 61,010). estimated_usd is null: docs/cost-tracking.md gives no list rates for this model. A rework round followed verify; its own figures are in the spec cost.sessions."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total is the verify-corrected transcript re-sum for the first build round (one count per message.id, largest output, input 151 + cache creation 182,057 + cache read 10,168,851 + output 61,010). estimated_usd is null: docs/cost-tracking.md gives no list rates for this model. Rework rounds followed verify; each has its own session in the spec cost.sessions (this front-matter stays the first round)."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: 2026-12-02
 ---
 
@@ -166,7 +166,11 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Rework after verify (punch list items 1 to 5)
 
-Gates and self-test strengthened: `zero-deps` now uses `--all-features --target all` (new red cases `zero-deps-optional`, `zero-deps-target`); the `nostd` violation is an unconditional `extern crate std;` matched on `E0463`; the `wasm-test` red case matches only wasmtime's `failed to run main module`; new `lint-cast` case shows `-D warnings` failing; lint patterns match lint names; `fresh_copy` no longer hides a failing `tar`. Each of items 2 to 4 was proved by temporarily weakening the gate (no `--target`, host `cargo test`, no `-D warnings`) and seeing the self-test go red, then restoring it. Rework cost is its own session in the spec.
+Gates and self-test strengthened: `zero-deps` now uses `--all-features --target all` (new red cases `zero-deps-optional`, `zero-deps-target`); the `nostd` violation is an unconditional `extern crate std;` matched on `E0463`; the `wasm-test` red case matches only wasmtime's `failed to run main module`; new `lint-cast` case shows `-D warnings` failing; lint patterns match lint names; `fresh_copy` no longer hides a failing `tar`. Each of items 2 to 4 was proved by temporarily weakening the gate (no `--target`, host `cargo test`, no `-D warnings`) and seeing the self-test go red, then restoring it. Rework round 1 cost: tokens_total 3758510 (input 42, cache creation 204,551, cache read 3,540,210, output 13,707), duration_minutes 7, basis transcript; the earlier 949,202 was a live-total delta and is withdrawn.
+
+### Rework round 2 (verify round 2 punch list, plus non-blocking items)
+
+`zero-deps` red cases now match the gate's own message (`expected exactly one line`) and run in neutral `case-<n>` directories (shown red by making the lockfile refresh a no-op); new red cases `test-fails`, `test-fails-std`, `lint-tests-target`; `wasm-build` violation pinned to `wasm32-unknown-unknown`; the redundant `export PATH` in the msrv gate removed (the msrv red cases stay green). 20 cases in all. Cost for this round: tokens_total 3181114 (input 36, cache creation 219197, cache read 2952446, output 9435), duration_minutes 36 (wall clock), basis transcript, measured before the final commit; details in the spec cost.sessions.
 
 ### Drift and new artifacts
 
