@@ -79,6 +79,15 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-02
       notes: "main-loop design cycle, not separately metered"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 3000000
+      estimated_usd: null
+      duration_minutes: 40
+      recorded_at: 2026-12-02
+      notes: "Floor: transcript sum before final commit; estimated_usd null as list rates were not available to the agent"
   totals:
     tokens_total: 0
     estimated_usd: 0

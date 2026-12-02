@@ -456,13 +456,15 @@ affine transforms baked into a 3D LUT are reproduced exactly by both interpolati
 
 ## Provenance
 
+The maintained copy is `docs/provenance.md`; this table is the starting point it was built from.
+
 | Algorithm or fact | Source | Terms |
 |---|---|---|
 | `.cube` format facts | Adobe *Cube LUT Specification* 1.0 (2013) | CC BY-NC-SA 3.0 document; facts only; its text, illustrations and Annex B sample code are not used |
 | Resolve extensions (`*_INPUT_RANGE`, shaper, video-range flags) | Resolve developer documentation (via a secondary copy until the official text is checked) | Facts only |
 | Trilinear and tetrahedral interpolation | ACES *Common LUT Format* specification, Appendix A | CC BY 4.0 |
-| Tetrahedral background | Luxen, arXiv:2610.00203 (2026) | Cited as background |
-| Interpolation size trade-offs | Vandenberg & Andriani, SMPTE Motion Imaging Journal 129(2), 2020 | Cited as background |
+| Tetrahedral background | Luxen, arXiv:2610.00203 (2026), *Implementation Note 2: Approximating a Smooth Three-Dimensional Function on a Coarse Lattice* | Cited as background |
+| Interpolation size trade-offs | Vandenberg & Andriani, SMPTE Motion Imaging Journal 129(2), 2020, *A Review of 3D-LUT Performance in 10-bit and 12-bit HDR BT.2100 PQ* (conference version: *A survey on 3D-LUT performance in 10-bit and 12-bit HDR BT.2100 PQ*, SMPTE 2018) | Cited as background |
 | Hald CLUT layout | Hald CLUT description by Eskil Steenberg | Facts only |
 | binary16 conversion | IEEE 754-2019 | Standard |
 

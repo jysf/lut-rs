@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-02
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-002
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: transcript
+  tokens_total: 3000000            # floor, see notes
+  estimated_usd: null
+  duration_minutes: 40
+  branch: feat/spec-002-provenance-ledger
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-02
+  notes: "Floor: summed from the build subagent transcript (deduped by message.id) before the final commit and push; list rates for the model were not available to the agent, so estimated_usd is null. The caller re-sums after the PR."
+  synced_at: null
 ---
 
 # HANDOFF-006: Provenance ledger
@@ -155,49 +154,42 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-002-provenance-ledger`; PR number in the PR list (see the spec timeline)
+- **Completed at:** 2026-12-02
+- **All acceptance criteria met?** Partly. Tests and gates pass and rows P-01 to P-12 exist, but P-01 is `unverified` (the spec expected `verified`) because the Adobe PDF could not be reached. See Deviations.
+- **For `verify`:** n/a
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** about 3,000,000 (a floor; see `notes` in the front-matter)
+- **Estimated USD:** null (list rates for the running model were not available to the agent)
+- **Duration (minutes):** about 40
+- **Source of the number:** transcript of the build subagent, each message.id counted once
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - P-01 is `unverified`: the Adobe-hosted PDF returned HTTP 404 and the web archive could not be fetched; the terms (CC BY-NC-SA 3.0) are unconfirmed.
+  - P-02 `unverified` rather than `secondary`: the only copy named (a Blackmagic forum thread) returned HTTP 403 and was seen only in a search summary.
+  - P-08 and P-09 `unverified`: only the IEEE catalogue page was read.
+  - P-03 and P-04 are `verified` against the CLF v3.0 page and the SMPTE ST 2136-1:2026 PDF text (headings and notices read, not the formulas).
+  - `minimal_valid_ledger_passes`: the spec says "three-row" but also "all twelve required ids"; I built a twelve-row compact ledger.
+  - I added one rule and red test beyond the spec (`vandenberg-journal`, P-06 must name the journal), to enforce an acceptance criterion; and a malformed-input test.
+  - The prompt says to append the build session to `cost.sessions`; AGENTS.md says leave that to `handback-sync`. I followed the prompt; `handback-sync` may double it, so check before running it.
+- **Contradictions with DEC-009 or the brief:** none found. The CLF v3.0 page footer reads "Distributed under CC BY 4.0", so DEC-009 holds for that document. The SMPTE ST 2136-1:2026 PDF is marked all rights reserved (facts only). Recorded as a low-priority note in `guidance/questions.yaml` (`provenance-clf-terms-note`); the Luxen and Vandenberg titles match DEC-009. The journal page gives DOI 10.5594/JMI.2020.2965022; a search summary gave a different DOI.
+- **Follow-up work identified:** a person with the Adobe PDF, the Resolve documentation and IEEE 754-2019 should finish P-01, P-02, P-08, P-09 (three questions added).
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The "three-row" versus "twelve ids" minimal ledger, and the prompt versus AGENTS.md on who writes `cost.sessions`.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run `cargo fmt` and clippy before the first gates run; they failed on formatting and a collapsible `if`.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — fidelity
