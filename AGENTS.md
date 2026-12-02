@@ -8,10 +8,10 @@ Instructions for any AI agent working in this repository. Read this file first, 
 
 ## 1. Repo Overview
 
-- **Repo (the app):** [REPLACE: My App]
-- **Purpose:** [REPLACE: one sentence]
-- **Primary stakeholders:** [REPLACE]
-- **Active project:** [REPLACE: PROJ-001 — MVP]
+- **Repo (the app):** lut-rs
+- **Purpose:** A small, pure-Rust library for `.cube` colour lookup tables: read, write, build, evaluate and apply 1D and 3D LUTs with documented, bit-identical numerics.
+- **Primary stakeholders:** Developers embedding LUT processing in desktop and mobile apps, batch and server pipelines, browser/wasm builds, and other crates.
+- **Active project:** PROJ-001 — safe-exact-core (v0.1)
 
 See `.repo-context.yaml` for structured metadata.
 
@@ -142,14 +142,16 @@ Reports aggregate cost by cycle, by interface, by spec, and by stage.
 
 Replace this section with your actual stack. Be specific about versions.
 
-- **Language:** [REPLACE]
-- **Runtime:** [REPLACE]
-- **Framework:** [REPLACE]
-- **Database:** [REPLACE]
-- **Testing:** [REPLACE]
-- **Linter / Formatter:** [REPLACE]
-- **Hosting:** [REPLACE]
-- **CI:** [REPLACE]
+- **Language:** Rust, edition 2024, MSRV 1.90 (DEC-002)
+- **Runtime:** `no_std + alloc`; optional `std` feature for `io` helpers; `wasm32-unknown-unknown` supported
+- **Framework:** none; `[dependencies]` stays empty (DEC-001)
+- **Database:** none
+- **Testing:** built-in test harness; oracle comparisons (ffmpeg, OpenColorIO) in a pinned CI container; cargo-fuzz in `fuzz/` (DEC-009, DEC-010)
+- **Linter / Formatter:** `cargo fmt`, `cargo clippy` with deny-level panic lints; `#![forbid(unsafe_code)]` (DEC-003)
+- **Hosting:** crates.io (library)
+- **CI:** GitHub Actions: template gates (cost-data, validate, decisions-index) plus MSRV, `no_std`, wasm32, licence-policy (`cargo deny`) and oracle jobs, wired by the crate-skeleton spec
+
+Licence: `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`). Technical brief: `docs/brief/lut-rs-technical-brief.md` (decisions and specs take precedence where they differ).
 
 ---
 
@@ -162,13 +164,16 @@ in `justfile`) so a template update never clobbers your commands. For
 template/workflow commands (`status`, `new-spec`, …) see `justfile`.
 
 ```bash
-[REPLACE: install command]
-[REPLACE: dev command]
-[REPLACE: test command]
-[REPLACE: test single file command]
-[REPLACE: lint command]
-[REPLACE: typecheck command]
-[REPLACE: build command]
+# Target commands. The crate-skeleton spec (STAGE-001) wires them into app.just;
+# until then the recipes in app.just are stubs.
+cargo fetch                                         # install (no runtime deps; dev tools only)
+cargo watch -x test                                 # dev (optional)
+cargo test                                          # test
+cargo test <name>                                   # test a single test
+cargo fmt --check && cargo clippy --all-targets -- -D warnings   # lint
+cargo check --no-default-features --target wasm32-unknown-unknown  # typecheck (no_std / wasm32)
+cargo build --release                               # build
+cargo deny check licenses                           # licence policy (DEC-001)
 ```
 
 ---
@@ -213,7 +218,11 @@ template/workflow commands (`status`, `new-spec`, …) see `justfile`.
 │   │   └── handoffs/
 │   └── PROJ-002-<slug>/
 │       └── (same structure)
-└── src/                               # [REPLACE]
+├── src/                               # the crate (model/, parse/, write.rs, eval/, apply/, gpu.rs)
+├── tests/                             # integration tests; tests/corpus/ test LUTs + NOTICE
+├── oracle/                            # pinned container + comparison scripts (CI only)
+├── fuzz/                              # cargo-fuzz targets (separate crate)
+└── benches/                           # throughput benchmarks
 ```
 
 ---
@@ -454,11 +463,13 @@ spec. DECs are stable repo-level records; specs come and go.
 
 ## 11. Coding Conventions
 
-- **Naming:** [REPLACE]
-- **File organization:** [REPLACE]
-- **Imports:** [REPLACE]
-- **Error handling:** [REPLACE]
-- **Logging:** [REPLACE]
+- **Naming:** Rust API guidelines; types `UpperCamelCase`, functions `snake_case`; LUT/colour terms as in the glossary.
+- **File organization:** one concept per module as in `docs/architecture.md`; no module grows past what one reader can hold.
+- **Imports:** `core`/`alloc` only in library code (no `std::`); no wildcard imports.
+- **Error handling:** typed errors with position; never panic on untrusted input; limits before allocation (DEC-003, DEC-005).
+- **Logging:** none; the library has no I/O. Warnings are returned as values.
+- **Numerics:** follow DEC-006; no `floor`/`round`/`trunc`/`mul_add`/transcendentals on evaluation, writing or conversion paths.
+- **Public content:** everything committed is public-friendly (DEC-011).
 - **Comments:** Explain *why*, not *what*.
 - **No dead code.** Delete, don't comment out.
 - **Ship the reader with the field.** A field, column, flag, event or
@@ -496,8 +507,8 @@ spec. DECs are stable repo-level records; specs come and go.
 ## 12. Testing Conventions
 
 - Every new function gets at least one test.
-- Test file naming: [REPLACE]
-- Coverage expectations: [REPLACE]
+- Test file naming: unit tests in `#[cfg(test)] mod tests` beside the code; integration tests in `tests/<area>.rs`; fixtures in `tests/corpus/`.
+- Coverage expectations: assert behaviour, not exit codes; every reader-behaviour row has a fixture; every oracle comparison is shown red (DEC-009).
 - Must test: happy path, error cases, edge cases from acceptance criteria.
 - Need not test: third-party internals, framework behavior.
 - **TDD:** Tests live in the spec's `## Failing Tests` section, written
@@ -543,7 +554,7 @@ spec. DECs are stable repo-level records; specs come and go.
   (frame, design, build, verify, ship) opens its own PR, titled
   `<cycle>(SPEC-NNN): <title>`. A PR may *mention* other specs (what this
   one unblocks, what it split out); it advances only one.
-- **Commits:** [REPLACE: e.g., Conventional Commits]
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `design:`).
 - **PR description: generate it, don't type it.**
   `gh pr create --title "<cycle>(SPEC-NNN): <title>" --body "$(just pr-body SPEC-NNN <cycle>)"`
   fills project, stage, spec, the spec's handoffs (with their cycles), the DECs the spec references, the DECs
@@ -617,7 +628,17 @@ fresh Claude session or subagent, or another tool) via `HANDOFF-*`. Five rules k
 
 ## 14. Domain Glossary
 
-- **[REPLACE: Term]** — [REPLACE: Definition]
+- **`.cube`** — text LUT format defined by Adobe's Cube LUT Specification 1.0 (2013); Resolve adds extensions.
+- **1D LUT / 3D LUT** — per-channel curves, or an `N x N x N` lattice of RGB values (red fastest).
+- **Shaper** — a Resolve 1D LUT applied before the 3D table in the same file.
+- **Domain** — the per-channel input range a table covers; input outside it is clamped.
+- **Encoding** — what the numbers mean (colour primaries and transfer function); metadata only, never converted.
+- **Trilinear / tetrahedral** — the two interpolation methods; tetrahedral splits each cell into six tetrahedra.
+- **Cell** — the lattice cube containing an input; `i` is its lower index and `f` the fractions inside it.
+- **Oracle** — an independent tool whose output the crate is compared against; run, never read.
+- **Shown red** — an oracle comparison with a deliberate fault that must fail.
+- **Parity** — the GPU reproducing the CPU evaluation of the same LUT within a published tolerance.
+- **Strength** — blend between the input and the LUT output, 0 to 1.
 
 ---
 

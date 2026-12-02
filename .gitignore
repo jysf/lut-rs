@@ -35,3 +35,12 @@ coverage/
 tmp/
 temp/
 *.tmp
+
+# Rust
+target/
+fuzz/target/
+fuzz/artifacts/
+
+# Oracle tier-4 corpus: fetched by script, never committed (DEC-009)
+oracle/cache/
+tests/corpus/fetched/

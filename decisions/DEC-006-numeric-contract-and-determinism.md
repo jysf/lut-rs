@@ -1,0 +1,79 @@
+---
+insight:
+  id: DEC-006
+  type: decision
+  confidence: 0.8
+  audience:
+    - developer
+    - agent
+
+agent:
+  id: claude-sonnet-5-5
+  session_id: null
+
+project:
+  id: PROJ-001
+repo:
+  id: lut-rs
+
+created_at: 2026-12-02
+supersedes: null
+superseded_by: null
+status: accepted
+deciders: [jysf, claude]
+affected_scope:
+  - "src/eval/**"
+  - "src/apply/**"
+tags:
+  - numerics
+  - determinism
+  - interpolation
+  - tetrahedral
+  - integer-paths
+---
+
+# DEC-006: Numeric contract: domain mapping, interpolation, integer paths and determinism
+
+## Decision
+
+Evaluation, apply and bake paths follow the numeric contract in the technical brief, with these decisions added.
+
+- **Domain mapping.** `t = (x - lo) / (hi - lo)`, clamped to [0, 1]; NaN maps to 0.
+- **Cell selection.** `s = t * (N - 1)`; `i = min(s as u32, N - 2)` (the saturating cast is the floor because `s >= 0`); `f = s - i as f32`.
+- **Trilinear.** Linear along red, then green, then blue.
+- **Tetrahedral.** Six tetrahedra picked by the ordering of the fractions; the exact case table and operation order follow ACES CLF Appendix A and are fixed in the tetrahedral spec, with ties resolved by one documented rule.
+- **Strength.** `out = in + s * (lut(in) - in)`, `s` clamped to [0, 1], NaN treated as 0.
+- **Integer paths.** `v / max` to `f32`, evaluate, blend, clamp to [0, max], then round half up (`(x + 0.5) as u32` on a non-negative value, which equals half away from zero). The `u8` and `u16` results equal `apply_f32` followed by the same quantisation, bit for bit.
+- **`bake` node coordinates.** Node `k` of `N` is `lo + (hi - lo) * (k as f32 / (N - 1) as f32)`, with the first and last nodes set exactly to `lo` and `hi`.
+- **Node exactness.** Results at exact grid nodes are exact only when `s` computes to an integer; otherwise they are within a bound measured by the evaluation specs.
+- **Determinism.** Only IEEE-754 basic operations (`+ - * /`), comparisons and conversions on evaluation, writing and conversion paths. No transcendental functions, no `mul_add`, no reliance on NaN payloads, and no `f32::floor`/`round`/`trunc` (unavailable in `core`). Output is bit-identical on x86_64, aarch64 and wasm32.
+
+## Context
+
+The crate's main promise is exact, reproducible numerics that a shader can match. `s = t * (N - 1)` is a rounded product: with domain [0, 1], `fl(fl(k / (N - 1)) * (N - 1)) != k` for 127 of the (N, k) pairs with N <= 65 (for example N = 14, k = 7 gives 7.0000005), so unqualified claims of exactness at nodes or an identity within 1 ULP at every size are not supportable. The rounding rule and the `bake` coordinate formula are open items in the brief.
+
+## Alternatives Considered
+
+- **Use `mul_add` for the interpolation**
+  - Why rejected: it is correctly rounded but changes the last bit and complicates matching a shader; it stays off unless a spec adopts it everywhere.
+- **Round half to even for integer outputs**
+  - Why rejected: no benefit for pixel data, and it needs more code on `no_std`.
+- **Promise exactness at every grid node**
+  - Why rejected: shown false above; a measured bound is honest.
+- **Chosen: the contract above**
+
+## Consequences
+
+- **Positive:** one numeric path to verify; the contract is implementable without `std`; GPU and CPU references can follow the same steps.
+- **Negative:** no `mul_add` and no FMA-friendly rewriting; the node bound has to be measured first; half-up rounding is not the IEEE default.
+- **Neutral:** the tetrahedral case table and the node-bound values are filled in by their specs.
+
+## Validation
+
+Oracle agreement within the tolerances in DEC-009, `u16` bit-equal to `f32` then quantise, and bit-identical output across x86_64, aarch64 and wasm32 in CI. Revisit if any platform differs by even one bit, which is treated as a bug.
+
+## References
+
+- Related specs: trilinear, tetrahedral, apply paths (STAGE-003); table types (STAGE-001)
+- Related decisions: DEC-002, DEC-004, DEC-008, DEC-009
+- External docs: ACES Common LUT Format specification, Appendix A

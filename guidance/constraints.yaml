@@ -26,14 +26,6 @@ constraints:
     added_at: 2026-04-19
     rationale: "Baseline security hygiene."
 
-  - id: no-auth-changes-without-approval
-    rule: "Do not modify authentication or authorization logic without human approval. If a spec requires auth changes, stop and request review."
-    severity: blocking
-    paths: ["src/auth/**", "src/middleware/auth*"]
-    added_by: human
-    added_at: 2026-04-19
-    rationale: "Auth touches security and compliance; changes need human eyes."
-
   - id: test-before-implementation
     rule: "Failing tests are written as part of the spec during design. Implementation makes those tests pass. Do not skip this order."
     severity: blocking
@@ -45,7 +37,7 @@ constraints:
   - id: no-new-top-level-deps-without-decision
     rule: "Do not add a new top-level RUNTIME dependency (package.json, pyproject.toml, etc.) without first emitting a DEC-XXX file justifying the choice. Exception (DEC-004 rule 4): a build cycle MAY add a clearly-trivial DEV-only dependency (types packages, test utilities — never a runtime dep) AND author its DEC in the same pass, with no stop-and-ask, so a non-interactive sub-agent isn't driven to a workaround."
     severity: warning
-    paths: ["package.json", "pyproject.toml", "Cargo.toml", "go.mod"]
+    paths: ["Cargo.toml", "fuzz/Cargo.toml"]
     added_by: claude
     added_at: 2026-04-19
     rationale: "Dependencies are forever — force deliberation on runtime choices. But a hard stop-and-ask on a trivial dev/types dep drives a non-interactive build sub-agent to a workaround review must undo (DEC-004 rule 4, e.g. the @types/node stub). Sanctioning the dev-only + DEC-in-one-pass path keeps the constraint's teeth for real (runtime) deps while unblocking delegated build."
@@ -67,9 +59,57 @@ constraints:
     rationale: "Cost tracking is structurally present but silently goes empty when documentation alone asks for it (all-null numerics). A check makes it stick — the same pattern as wiring a license policy into CI. See AGENTS.md §4 and docs/cost-tracking.md."
 
   - id: license-policy
-    rule: "If this project pulls in third-party dependencies, define an allowed-license policy (typically permissive-only: MIT / Apache-2.0 / BSD / ISC / Zlib) and enforce it in CI with your ecosystem's tool — cargo-deny (Rust), pip-licenses / pip-audit (Python), license-checker (Node), go-licenses (Go). Any dependency outside the policy fails the build unless explicitly excepted."
-    severity: advisory
-    paths: ["**"]
+    rule: "Every dependency (including dev-dependencies, over all features) must carry a permissive licence on the allow-list in deny.toml, enforced by `cargo deny check licenses` in CI. Exceptions are named per crate and explained."
+    severity: blocking
+    paths: ["Cargo.toml", "fuzz/Cargo.toml", "deny.toml"]
     added_by: claude
-    added_at: 2026-06-17
-    rationale: "A copyleft (GPL/AGPL) dependency can silently relicense a statically-linked binary, and license drift is invisible until an audit. Make the policy mechanical. The tool is per-language — see docs/license-policy.md (includes a Rust cargo-deny worked example)."
+    added_at: 2026-12-02
+    rationale: "DEC-001; mechanism in docs/license-policy.md. Takes effect once the crate-skeleton spec wires the job."
+
+  - id: zero-runtime-dependencies
+    rule: "The `[dependencies]` table of the main crate stays empty. Dev-dependencies are allowed only for tests, fuzzing and benchmarks, each recorded in its own DEC when first added."
+    severity: blocking
+    paths: ["Cargo.toml"]
+    added_by: claude
+    added_at: 2026-12-02
+    rationale: "DEC-001. The release gate checks `cargo tree` for zero runtime dependencies."
+
+  - id: no-unsafe-no-panics
+    rule: "No `unsafe` code, and no panicking paths (`unwrap`, `expect`, indexing, `panic!`, unchecked arithmetic) in library code. Untrusted input returns typed errors, and sizes are checked before any allocation."
+    severity: blocking
+    paths: ["src/**"]
+    added_by: claude
+    added_at: 2026-12-02
+    rationale: "DEC-003. Enforced by `#![forbid(unsafe_code)]` and deny-level clippy lints."
+
+  - id: numeric-contract-operations
+    rule: "Evaluation, writing and conversion paths use only IEEE-754 basic operations, comparisons and conversions: no transcendental functions, no `mul_add`, no `f32::floor`/`round`/`trunc`, and no reliance on NaN payloads."
+    severity: blocking
+    paths: ["src/eval/**", "src/apply/**", "src/write.rs", "src/gpu.rs"]
+    added_by: claude
+    added_at: 2026-12-02
+    rationale: "DEC-006 (bit-identical output across x86_64, aarch64 and wasm32) and DEC-002 (`no_std`)."
+
+  - id: oracles-shown-red
+    rule: "Every oracle comparison ships with a deliberate fault that must fail and a control that must pass."
+    severity: warning
+    paths: ["oracle/**", "tests/**"]
+    added_by: claude
+    added_at: 2026-12-02
+    rationale: "DEC-009. A comparison that cannot fail proves nothing."
+
+  - id: provenance-and-clean-room
+    rule: "Record the published, non-copyleft source and terms of every algorithm or format fact in docs/provenance.md. Never read copyleft implementations for anything that ships; external tools may be run as oracles, never read or linked."
+    severity: blocking
+    paths: ["src/**", "docs/provenance.md", "oracle/**"]
+    added_by: claude
+    added_at: 2026-12-02
+    rationale: "DEC-009."
+
+  - id: public-friendly-content
+    rule: "Everything committed is public-friendly: technical and forward-looking, with no business plans, product names, customer lists, pricing or notes on features kept elsewhere. Describe downstream uses generically."
+    severity: blocking
+    paths: ["**"]
+    added_by: human
+    added_at: 2026-12-02
+    rationale: "DEC-011. The repository is public from the first commit."
