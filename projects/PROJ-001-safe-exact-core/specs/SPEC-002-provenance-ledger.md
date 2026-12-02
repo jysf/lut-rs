@@ -83,7 +83,7 @@ cost:
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 3000000
+      tokens_total: 3750000
       estimated_usd: null
       duration_minutes: 40
       recorded_at: 2026-12-02

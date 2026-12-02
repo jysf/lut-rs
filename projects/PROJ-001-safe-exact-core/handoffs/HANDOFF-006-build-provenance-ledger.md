@@ -50,11 +50,11 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: transcript
-  tokens_total: 3000000            # floor, see notes
+  tokens_total: 3750000            # floor, see notes
   estimated_usd: null
   duration_minutes: 40
   branch: feat/spec-002-provenance-ledger
-  pr: null
+  pr: 15
   completed_at: 2026-12-02
   notes: "Floor: summed from the build subagent transcript (deduped by message.id) before the final commit and push; list rates for the model were not available to the agent, so estimated_usd is null. The caller re-sums after the PR."
   synced_at: null
@@ -154,14 +154,14 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-002-provenance-ledger`; PR number in the PR list (see the spec timeline)
+- **Branch / PR:** `feat/spec-002-provenance-ledger`; PR #15
 - **Completed at:** 2026-12-02
 - **All acceptance criteria met?** Partly. Tests and gates pass and rows P-01 to P-12 exist, but P-01 is `unverified` (the spec expected `verified`) because the Adobe PDF could not be reached. See Deviations.
 - **For `verify`:** n/a
 
 ### Cost self-report
 
-- **Tokens (total):** about 3,000,000 (a floor; see `notes` in the front-matter)
+- **Tokens (total):** about 3,750,000 (a floor; see `notes` in the front-matter)
 - **Estimated USD:** null (list rates for the running model were not available to the agent)
 - **Duration (minutes):** about 40
 - **Source of the number:** transcript of the build subagent, each message.id counted once
