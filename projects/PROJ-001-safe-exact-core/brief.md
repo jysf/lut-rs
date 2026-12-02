@@ -117,7 +117,7 @@ Proposed spec backlog, to be confirmed when each stage is framed:
 
 | Stage | Specs (brief IDs) |
 |---|---|
-| STAGE-001 | crate skeleton (LUT-S); table types and construction (LUT-008a); oracle harness and corpus (LUT-000) |
+| STAGE-001 | crate skeleton (LUT-S); provenance ledger; table types and construction (LUT-008a); oracle harness and corpus (LUT-000) |
 | STAGE-002 | Adobe parser (LUT-001); Resolve dialect (LUT-002); error taxonomy, fixtures, fuzzing (LUT-003); writer (LUT-004); encoding metadata (LUT-008b) |
 | STAGE-003 | trilinear (LUT-005); tetrahedral (LUT-006); apply paths and strength (LUT-007) |
 | STAGE-004 | GPU export (LUT-009); benchmarks (LUT-010); v0.1 release spec |
