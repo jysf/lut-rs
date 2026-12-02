@@ -45,5 +45,6 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
 
 - `f32::floor`, `round`, `trunc` and `mul_add` do not exist in `core`; use the cast-based idioms from DEC-006.
 - `str::parse::<f32>` accepts `nan`, `inf`, `+`, `5.` and `007`; use the crate's own number grammar (DEC-005).
-- `lut-cube` shows a `non-standard` licence on crates.io (its repo is MIT): `deny.toml` needs a `clarify` entry before it can be a dev-dependency.
+- `cargo deny` did not flag a GPL path crate used as a *dev*-dependency (it did as a runtime one); verify dev-dependency licence coverage before relying on the gate for dev-deps (see `guidance/questions.yaml`).
+- On the author's machine Homebrew `rustc` precedes the rustup proxies in `PATH`, so `cargo +1.90.0` fails and `rustup run` can pick the wrong compiler; put `~/.cargo/bin` (or the toolchain's own `bin`) first. `rust-toolchain.toml` and the gate script handle this in CI.
 - Check size limits before allocating, and use checked arithmetic for `size^3 * 3`.

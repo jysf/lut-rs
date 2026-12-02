@@ -98,7 +98,7 @@ The crate skeleton comes first because the `justfile` recipes (`build`, `test`, 
 
 Ordered. Run `just frame-stage STAGE-001` to turn each line into a spec at `cycle: frame`.
 
-- [ ] SPEC-001 (frame) [M] Crate skeleton and CI gates: `Cargo.toml`, `deny.toml` (with the `lut-cube` `licenses.clarify` entry), `rust-toolchain`, `clippy.toml`, lints, `app.just` recipes wired, extension of `.github/workflows/ci.yml` (MSRV, `no_std`, wasm32 and licence-policy jobs, each shown red), and the choice of wasm32 test runner
+- [ ] SPEC-001 (frame) [M] Crate skeleton and CI gates: `Cargo.toml`, `deny.toml`, `rust-toolchain`, `clippy.toml`, lints, `app.just` recipes wired, extension of `.github/workflows/ci.yml` (MSRV, `no_std`, wasm32 and licence-policy jobs, each shown red), and the choice of wasm32 test runner
 - [ ] SPEC-002 (frame) [S] Provenance ledger: `docs/provenance.md` with source and terms for every algorithm and format fact; re-check the CLF CC BY 4.0 licence and Vandenberg and Andriani (SMPTE MIJ 129(2), 2020); cite Luxen as background by its real title; mark the Resolve copy secondary
 - [ ] SPEC-003 (frame) [M] Table types and construction: `Domain`, `Lut1d`, `Lut3d`, `identity`, `bake`, `from_table`, table access, `Send + Sync`, and the error types they need (`src/error.rs`: `SizeError`, `TableError`)
 - [ ] SPEC-004 (frame) [M] Oracle container and comparison scripts: pinned ffmpeg and OCIO, max/p99 error output, identity at zero error, deliberate fault red, default-interpolation findings recorded
@@ -114,7 +114,7 @@ and on the scripts.
 ## Design Notes
 
 - Order matters: skeleton, then the provenance ledger (the constraint `provenance-and-clean-room` and DEC-009 point at it, and corpus tier 3 attribution depends on it), then table types, then the oracle container, then the corpus. The corpus needs the constructors (tier 1) and the comparison scripts (tier 2 sidecars).
-- DECs expected by this stage's design: zero runtime dependencies and the dev-dependency policy, licence layout and `cargo-deny` (including a `licenses.clarify` entry for `lut-cube`, whose crates.io licence field is "non-standard" while its repository licence is MIT), toolchain and versioning (MSRV 1.90, edition 2024, semver), the lint set, the public data model and its invariants, and the oracle policy with provenance and corpus licensing.
+- DECs expected by this stage's design: zero runtime dependencies and the dev-dependency policy, licence layout and `cargo-deny` (with a `licenses.clarify` entry for `lut-cube` only if the spec that adds it finds one is needed), toolchain and versioning (MSRV 1.90, edition 2024, semver), the lint set, the public data model and its invariants, and the oracle policy with provenance and corpus licensing.
 - `.repo-context.yaml` still has placeholders (`repo.id: my-app`, `scheme: calver`); the design session updates it to `lut-rs` and `semver`.
 - `no_std` constraint: `f32::floor`, `round`, `trunc` and `mul_add` are unavailable in `core`, so table and index code uses the cast-based idioms from the numeric contract.
 

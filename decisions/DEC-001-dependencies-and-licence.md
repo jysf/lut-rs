@@ -56,7 +56,7 @@ The crate competes on being small and embeddable, including in closed-source pro
 
 - **Positive:** `cargo tree` stays trivially auditable; no transitive licence risk; the release gate "zero runtime dependencies" is mechanical.
 - **Negative:** parsing, f16 conversion and any float formatting are written and verified in-crate.
-- **Neutral:** `lut-cube` publishes its licence on crates.io as `non-standard` (a licence file) while its repository licence is MIT, so `deny.toml` needs a `[[licenses.clarify]]` entry for it before it can be allowed. Dev-dependencies are still checked by `cargo deny` because it evaluates all features and all kinds.
+- **Neutral:** `cargo deny` is the licence gate. Design-time probes (cargo-deny 0.19.9, see SPEC-001) found that it did not flag a GPL-3.0 path crate used as a dev-dependency, although it did flag the same crate as a runtime dependency and flagged a GPL root package; and that `lut-cube` 0.3.1 (crates.io licence field `non-standard`, repository licence MIT) passed as a normal dependency without any `clarify` entry. Whether dev-dependencies are covered by the gate, and whether `lut-cube` needs a clarify entry, are therefore settled by the spec that first adds a dev-dependency, not assumed here.
 
 ## Validation
 

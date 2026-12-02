@@ -7,9 +7,9 @@
 task:
   id: SPEC-001
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
-  priority: medium                 # critical | high | medium | low
+  priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
@@ -37,8 +37,8 @@ handoff:
   created_at: null
 
 references:
-  decisions: [DEC-001, DEC-002, DEC-003]                    # [DEC-NNN, DEC-MMM]
-  constraints: [zero-runtime-dependencies, no-unsafe-no-panics, license-policy]                  # [constraint-id-1, constraint-id-2]
+  decisions: [DEC-001, DEC-002, DEC-003, DEC-009, DEC-012]                    # [DEC-NNN, DEC-MMM]
+  constraints: [zero-runtime-dependencies, no-unsafe-no-panics, license-policy, oracles-shown-red, no-new-top-level-deps-without-decision, public-friendly-content]                  # [constraint-id-1, constraint-id-2]
   related_specs: []                # [SPEC-NNN]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
@@ -69,7 +69,15 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: null
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-02
+      notes: "main-loop design cycle, not separately metered"
   totals:
     tokens_total: 0
     estimated_usd: 0
@@ -78,66 +86,117 @@ cost:
 
 # SPEC-001: Crate skeleton and CI gates
 
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-001]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
-
 ## Context
 
-First spec of STAGE-001 (PROJ-001). Every later spec needs a crate to land in, and the `app.just` recipes (`build`, `test`, `lint`, `typecheck`) are still stubs. The release gate requires `no_std`, `wasm32-unknown-unknown`, MSRV and zero-runtime-dependency checks, so the jobs that enforce DEC-001 to DEC-003 must exist from the start.
+First spec of STAGE-001 (PROJ-001); SPEC-003 and SPEC-004 wait on it. Every later spec needs a crate to land in, and the `app.just` recipes (`build`, `test`, `lint`, `typecheck`) are still stubs. The release gate requires `no_std`, `wasm32-unknown-unknown`, MSRV and zero-runtime-dependency checks, so the jobs that enforce DEC-001 to DEC-003 must exist from the start and must be shown red (DEC-009, DEC-012).
 
 ## Goal
 
-A publishable, empty-but-valid `lut-rs` crate whose CI enforces the dependency, licence, MSRV, `no_std`, wasm32 and panic-lint rules, with each job shown red against a deliberate violation. Scope: `Cargo.toml` (`MIT OR Apache-2.0`, `rust-version = "1.90"`, empty `[dependencies]`), `deny.toml` including the `lut-cube` `licenses.clarify` entry, `rust-toolchain`, `clippy.toml`, the lint set, `app.just` recipes, the `.github/workflows/ci.yml` extension, and the choice of wasm32 test runner.
+A publishable-in-shape (`publish = false` until the release spec) but empty `lut-rs` crate whose CI enforces the dependency, licence, MSRV, `no_std`, wasm32 and panic-lint rules. Each gate is one case of `ci/gates.sh`, and `ci/gates-selftest.sh` shows each red against a deliberate violation after a passing control.
+
+## Verified at design time (AGENTS.md §12 probe)
+
+Run on the author's machine against real tools, not recalled. The build agent re-checks the items marked *unprobed* first.
+
+- **Toolchains.** rustup has `1.90.0` (the MSRV), `stable` (1.100.1 on 2026-12-02), and `nightly`. Homebrew `rustc`/`cargo` come first in `PATH`; `cargo +1.90.0` fails ("no such command") and `rustup run stable cargo build --target wasm32-unknown-unknown` failed with E0463. Putting the toolchain's own `bin` first (`PATH=~/.rustup/toolchains/<tc>/bin:$PATH`) works. In CI use rustup directly.
+- **Lints on cargo 1.90.0.** With `[lints.clippy] unwrap_used, expect_used, indexing_slicing, panic, arithmetic_side_effects = "deny"` and `[lints.rust] unsafe_code = "forbid"`, `cargo clippy --all-targets -- -D warnings` passes on a clean `#![no_std]` crate and rejects each violation: `x.unwrap()` ("used `unwrap()` on an `Option` value"), `x.expect("e")`, `x[0]` ("indexing may panic"), `panic!` ("`panic` should not be present in production code"), `a + b` ("arithmetic operation that can potentially result in unexpected side-effects") and an `unsafe` block ("usage of an `unsafe` block"). `indexing`/`panic` hit the `lib test` target too, so test code needs `clippy.toml` keys `allow-unwrap-in-tests`, `allow-expect-in-tests`, `allow-indexing-slicing-in-tests`, `allow-panic-in-tests` (accepted by clippy 1.90).
+- **no_std floats.** Under `#![no_std]`, `x.floor()` fails to compile (E0599) on 1.90.0 and 1.99.1; so does `round`, `trunc` and `mul_add` (DEC-006).
+- **Zero dependencies.** `cargo tree -e normal --prefix none` on a crate with an empty `[dependencies]` prints exactly one line, `lut-rs v0.0.0 (<path>)`; adding a path dependency under `[dependencies]` adds a second line.
+- **cargo-deny 0.19.9.** `cargo deny check licenses bans sources` passes a clean crate with an allow-list of `MIT`, `Apache-2.0`, `BSD-3-Clause` (unused allowances only warn, silenced by `unused-allowed-license = "allow"`). Changing the root package licence to `GPL-3.0-only` exits 4; a GPL-3.0 path crate under `[dependencies]` exits 4. A GPL-3.0 path crate under `[dev-dependencies]` exits 0 (not flagged), and `lut-cube` 0.3.1 as a normal or dev dependency also exits 0 with no `clarify` entry. DEC-001 and the question `dev-dependency-licence-coverage` record this.
+- **MSRV.** With `rust-version = "1.99"` cargo 1.90.0 refuses to build ("requires rustc 1.99").
+- **wasm32-unknown-unknown.** Builds a `#![no_std]` crate on stable 1.100.1 with the target installed.
+- **Float canary.** In IEEE f32, `0.1f32 + 0.2f32` has bits `0x3E99999A`.
+- **Unprobed.** `wasm32-wasip1` and `thumbv7m-none-eabi` are not installed locally and wasmtime is not on the machine, so running tests under wasmtime (DEC-012) and the `no_std` bare-metal check are first verified in CI; GitHub Action commit SHAs are looked up at build time.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- **Files to read:** `AGENTS.md` (sections 5, 6, 11), `decisions/DEC-001`, `DEC-002`, `DEC-003`, `DEC-009`, `DEC-012`, `docs/license-policy.md` (cargo-deny worked example), `guidance/toolchain-brief.md`, `guidance/constraints.yaml`, `.github/workflows/ci.yml` (keep the existing `cost-data` job exactly as is), `app.just` and `justfile` (recipe names).
+- **External tools:** rustup toolchains `1.90.0` and `stable`; targets `wasm32-unknown-unknown`, `wasm32-wasip1`, `thumbv7m-none-eabi`; `cargo-deny` 0.19.x; `wasmtime` (CI only).
 
 ## Outputs
 
-What the implementer will produce.
-
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+- **Files created:**
+  - `Cargo.toml`: package `lut-rs`, version `0.0.0`, `publish = false`, edition `2024`, `rust-version = "1.90"`, `license = "MIT OR Apache-2.0"`, description, `repository`, empty `[dependencies]`, `[features] default = []` and `std = []`, `[lints.rust] unsafe_code = "forbid"`, and `[lints.clippy]` with the five deny lints plus `cast_possible_truncation`, `cast_sign_loss` and `cast_possible_wrap` at `warn` (so `-D warnings` turns an unexplained cast into a failure that needs a reasoned `#[allow]`).
+  - `Cargo.lock` (committed; every CI cargo call uses `--locked`).
+  - `src/lib.rs`: `#![no_std]`, `#![forbid(unsafe_code)]`, `extern crate alloc;`, `#[cfg(feature = "std")] extern crate std;`, crate-level docs stating the zero-dependency, `no_std + alloc` and numeric-contract-pending status. No public items.
+  - `rust-toolchain.toml`: channel `stable`, components `rustfmt` and `clippy`, targets `wasm32-unknown-unknown`.
+  - `clippy.toml` with the four `allow-*-in-tests` keys.
+  - `deny.toml`: `[graph] all-features = true`; `[licenses]` allow-list from `docs/license-policy.md`, `confidence-threshold = 0.9`, `unused-allowed-license = "allow"`; `[bans] multiple-versions = "deny"`, `wildcards = "deny"`; `[sources]` unknown registry and git denied. No `clarify` entries.
+  - `ci/gates.sh`: one POSIX `sh` script with cases `fmt`, `clippy`, `test`, `msrv`, `nostd`, `wasm-build`, `wasm-test`, `deny`, `zero-deps`; each prints what it ran and exits non-zero on failure.
+  - `ci/gates-selftest.sh`: for each case, a passing control then a deliberate violation applied to a temporary copy; see Failing Tests.
+  - `tests/crate_metadata.rs`, `tests/platform_canary.rs`.
+- **Files modified:**
+  - `app.just`: `install`, `build`, `test`, `lint`, `typecheck` call cargo and `ci/gates.sh`; `dev` prints that a library has no dev server and points at `just test`; new `gates` (all gates), `gates-selftest` and `deny` recipes.
+  - `.github/workflows/ci.yml`: add one job per gate calling `./ci/gates.sh <gate>`, a `gates-selftest` job with `REQUIRE_ALL=1`, `permissions: contents: read`, third-party actions pinned by full commit SHA with the version in a comment. Leave `cost-data` untouched.
+  - `AGENTS.md` section 6: replace the target-commands note with the real recipe names.
+- **Gate commands (the contract for `ci/gates.sh`):**
+  - `fmt`: `cargo fmt --check`.
+  - `clippy`: `cargo clippy --locked --all-targets -- -D warnings`.
+  - `test`: `cargo test --locked` and `cargo test --locked --no-default-features` and `--features std`.
+  - `msrv`: assert `rustc --version` starts with `rustc 1.90.0`, then `cargo build --locked` and `cargo test --locked` on that toolchain.
+  - `nostd`: `cargo check --locked --no-default-features --target thumbv7m-none-eabi`.
+  - `wasm-build`: `cargo build --locked --target wasm32-unknown-unknown --release`.
+  - `wasm-test`: `cargo test --locked --target wasm32-wasip1` with `CARGO_TARGET_WASM32_WASIP1_RUNNER=wasmtime`.
+  - `deny`: `cargo deny check licenses bans sources`.
+  - `zero-deps`: `cargo tree --locked -e normal --prefix none` must print exactly one line starting `lut-rs `.
+- **New flags / options:** `REQUIRE_ALL=1` makes the self-test fail instead of skip when a tool or target is absent (default: unset, skip with a printed `SKIP` line).
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] `Cargo.toml` declares edition 2024, `rust-version = "1.90"`, `license = "MIT OR Apache-2.0"`, an empty `[dependencies]`, `publish = false`, and features `default = []`, `std = []`.
+- [ ] `src/lib.rs` is `#![no_std]` with `#![forbid(unsafe_code)]`; the `std` feature only adds `extern crate std`.
+- [ ] `./ci/gates.sh <gate>` passes on a clean checkout for every gate on a machine with the tools, and CI runs each as its own job.
+- [ ] Every violation listed under Failing Tests makes its gate fail, and its control passes; `just gates-selftest` is green, and in CI with `REQUIRE_ALL=1` no case is skipped.
+- [ ] The `msrv` gate fails if the running compiler is not exactly 1.90.0.
+- [ ] `zero-deps` passes with an empty `[dependencies]` and fails with any normal dependency.
+- [ ] `deny` fails for a disallowed root licence; whether it also covers dev-dependencies is determined and recorded (the answer, and any configuration needed, goes in `deny.toml` comments and in the answered question `dev-dependency-licence-coverage`).
+- [ ] The wasm32 test canary runs under wasmtime on `wasm32-wasip1` in CI and passes on host, MSRV and wasm32; changing its expected bits fails it.
+- [ ] `just build`, `just test`, `just lint` and `just typecheck` run and pass locally; `just --list` shows `gates`, `gates-selftest`, `deny`.
+- [ ] `ci.yml` keeps the `cost-data` job unchanged, scopes `permissions: contents: read`, pins every third-party action by full commit SHA, and passes `--locked` to cargo.
+- [ ] DEC-012's confidence is revisited: if wasmtime or wasip1 fail the probe, supersede it with a new DEC rather than editing silently.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Written first; they fail until the corresponding gate and files exist.
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- **`ci/gates-selftest.sh`** (case id: violation applied to a temporary copy of the repo, gate expected to fail)
+  - `lint-unsafe`: add `unsafe { core::hint::unreachable_unchecked() }` to `src/lib.rs` — `clippy` fails.
+  - `lint-unwrap`: `pub fn f(x: Option<u32>) -> u32 { x.unwrap() }` — `clippy` fails.
+  - `lint-expect`: same with `.expect("e")` — `clippy` fails.
+  - `lint-indexing`: `pub fn f(x: &[u32]) -> u32 { x[0] }` — `clippy` fails.
+  - `lint-panic`: `pub fn f() { panic!("p") }` — `clippy` fails.
+  - `lint-arithmetic`: `pub fn f(a: u32, b: u32) -> u32 { a + b }` — `clippy` fails.
+  - `format`: an unformatted function body — `fmt` fails.
+  - `zero-deps`: a path dependency under `[dependencies]` on a tiny crate created in the temporary copy — `zero-deps` fails.
+  - `licence`: `license = "GPL-3.0-only"` in `Cargo.toml` — `deny` fails.
+  - `msrv`: `rust-version = "1.99"` — `msrv` fails.
+  - `nostd`: `use std::vec::Vec;` in `src/lib.rs` — `nostd` fails.
+  - `wasm-build`: `#[cfg(target_arch = "wasm32")] compile_error!("x");` — `wasm-build` fails.
+  - `wasm-test`: change the expected bits in `tests/platform_canary.rs` — `wasm-test` fails.
+  - Each case first runs its gate on the unmodified copy and requires exit 0 (the control). Cases whose tool or target is missing print `SKIP <case>` unless `REQUIRE_ALL=1`, in which case they fail.
+- **`tests/crate_metadata.rs`**
+  - `license_is_dual` — asserts `env!("CARGO_PKG_LICENSE") == "MIT OR Apache-2.0"`.
+  - `msrv_is_1_90` — asserts `env!("CARGO_PKG_RUST_VERSION") == "1.90"`.
+- **`tests/platform_canary.rs`**
+  - `f32_sum_bits_are_identical_everywhere` — asserts `(core::hint::black_box(0.1f32) + core::hint::black_box(0.2f32)).to_bits() == 0x3E99_999A`.
+  - `f32_division_bits_are_identical_everywhere` — asserts `(core::hint::black_box(1.0f32) / core::hint::black_box(3.0f32)).to_bits() == 0x3EAA_AAAB`.
 
 ## Non-Goals
 
 - No library functionality: types, parsing and evaluation belong to later specs.
-- No dev-dependencies beyond those the CI jobs themselves need; each later dev-dependency gets its own DEC.
+- No dev-dependencies; the self-test and canary use only the standard toolchain, `sh` and the tools the CI jobs install.
 - No fuzz, benchmark or oracle jobs (they ship with the specs that add that code).
+- No `clarify` entry for any crate (none is needed until a crate that needs one is added).
+- No publishing: `publish = false` stays until the release spec.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- Probe first: confirm `wasm32-wasip1`, `thumbv7m-none-eabi` and wasmtime work in CI before building the self-test around them, and tell the architect at once if they do not (DEC-012 is at 0.7 for that reason).
+- On the author's machine put the toolchain's `bin` first in `PATH`; do not rely on `cargo +toolchain`.
+- Resolve GitHub Action commit SHAs by looking them up at build time; do not copy a SHA from memory.
+- Keep `ci/*.sh` POSIX `sh`, with no `head` pipelines under `set -e -o pipefail`-style shells and no bashisms; capture command output to a variable before inspecting it.
+- The self-test must copy the repository without `.git` and `target/` and delete the copy on exit.
+- Public-friendly content: file comments and docs describe the crate generically (DEC-011).
 
 ---
 

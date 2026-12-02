@@ -79,3 +79,14 @@ questions:
     assigned_to: null
     notes: |
       Clamp only in v0.1; reconsider in v0.2 if a real use appears.
+
+  - id: dev-dependency-licence-coverage
+    question: "How does the cargo-deny gate cover dev-dependencies (a GPL path crate as a dev-dependency was not flagged), and does lut-cube need a licenses.clarify entry?"
+    priority: high
+    status: open
+    raised_by: claude
+    raised_at: 2026-12-02
+    assigned_to: null
+    notes: |
+      Found by the SPEC-001 design probes. Resolve in SPEC-001 build for the gate itself and
+      again in the spec that first adds a dev-dependency (DEC-001).
