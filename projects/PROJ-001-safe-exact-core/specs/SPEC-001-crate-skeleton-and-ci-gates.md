@@ -114,6 +114,43 @@ cost:
       duration_minutes: 1
       recorded_at: 2026-12-02
       notes: "rework round 3 (verify round 3 punch list: cost bookkeeping and the test-fails-nostd case). Messages after 18:40 UTC, one count per message.id, largest output: input 14, cache creation 236206, cache read 1163894, output 6461, 6 messages. Re-summed immediately before the final commit, so it excludes the commit, the push, the CI dispatch and wait and the final report; the sum of the four build entries equals the transcript total up to that point. duration_minutes is first to last message of this round; estimated_usd null, no rates in docs/cost-tracking.md"
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 5450000
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2026-12-02
+      notes: "transcript subagents/agent-a2c7ad45909f6722e.jsonl, deduplicated by message.id with max output per message: floor 4951042 at 17:41 UTC (input 79, cache creation 161774, cache read 4754299, output 34890; model claude-opus-5-5) plus about 0.5M for the final commit calls; re-sum after the session for the exact figure. estimated_usd null: list rates for this model unknown to the reviewer, price from the components"
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 4027337
+      estimated_usd: null
+      duration_minutes: 10
+      recorded_at: 2026-12-02
+      notes: "verify round 2 (punch list), transcript subagents/agent-a8e99ff65123b5138.jsonl deduplicated by message.id: input 65, cache creation 151,103, cache read 3,849,813, output 26,356; taken before the commit, so a floor; estimated_usd null, no rates for this model in docs/cost-tracking.md"
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 5316322
+      estimated_usd: null
+      duration_minutes: 11
+      recorded_at: 2026-12-02
+      handoff: HANDOFF-004
+      notes: "verify round 3 (fresh reviewer, PR 10 at eaa816c), verdict punch-list; a floor taken just before the commit, subagents/agent-a9a07374e811180d6.jsonl deduplicated per docs/cost-tracking.md: input 81, cache creation 164076, cache read 5113195, output 38970, 41 messages; estimated_usd null, no rates for this model in docs/cost-tracking.md"
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 2726767
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-02
+      notes: "verify round 4 (narrow) of PR 10 at 3b5bfb7, verdict approved. Own subagent transcript agent-a7e77f99daa911252, one count per message.id, largest output: input 51, cache creation 132803, cache read 2574839, output 19074, 26 messages, 2026-12-02T18:53:49.670Z to 2026-12-02T18:56:35.898Z. FLOOR: summed before the commit, so it excludes the commit call and the final report. duration_minutes is first to last counted message; estimated_usd null, no rates in docs/cost-tracking.md"
   totals:
     tokens_total: 0
     estimated_usd: 0
