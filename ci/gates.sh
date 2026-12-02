@@ -47,8 +47,10 @@ gate_msrv() {
 }
 
 gate_zero_deps() {
-    printf '+ cargo tree --locked -e normal --prefix none\n'
-    tree=$(cargo tree --locked -e normal --prefix none)
+    # All features and all targets, so an optional or target-specific dependency
+    # cannot hide from the check.
+    printf '+ cargo tree --locked --all-features --target all -e normal --prefix none\n'
+    tree=$(cargo tree --locked --all-features --target all -e normal --prefix none)
     printf '%s\n' "$tree"
     lines=$(printf '%s\n' "$tree" | wc -l)
     case $tree in

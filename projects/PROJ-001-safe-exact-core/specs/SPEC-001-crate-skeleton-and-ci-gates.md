@@ -82,11 +82,20 @@ cost:
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 8344000
+      tokens_total: 10412069
       estimated_usd: null
-      duration_minutes: 20
+      duration_minutes: 14
       recorded_at: 2026-12-02
-      notes: "subagent transcript measured per docs/cost-tracking.md, a floor taken before the final commit; estimated_usd left null because the model's list rates are not known to the implementer (do not invent)"
+      notes: "first build round; verify re-sum per docs/cost-tracking.md: input 151, cache creation 182057, cache read 10168851, output 61010; estimated_usd null because docs/cost-tracking.md lists no rates for this model"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 949202
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-02
+      notes: "rework after verify punch list (items 1 to 5): this transcript total minus the 10,412,069 of the first round; a floor taken before the final commit; estimated_usd null, no rates in docs/cost-tracking.md"
   totals:
     tokens_total: 0
     estimated_usd: 0
@@ -147,7 +156,7 @@ Run on the author's machine against real tools, not recalled. The build agent re
   - `wasm-build`: `cargo build --locked --target wasm32-unknown-unknown --release`.
   - `wasm-test`: `cargo test --locked --target wasm32-wasip1` with `CARGO_TARGET_WASM32_WASIP1_RUNNER=wasmtime`.
   - `deny`: `cargo deny check licenses bans sources`.
-  - `zero-deps`: `cargo tree --locked -e normal --prefix none` must print exactly one line starting `lut-rs `.
+  - `zero-deps`: `cargo tree --locked --all-features --target all -e normal --prefix none` must print exactly one line starting `lut-rs ` (so an optional or target-specific dependency cannot hide).
 - **New flags / options:** `REQUIRE_ALL=1` makes the self-test fail instead of skip when a tool or target is absent (default: unset, skip with a printed `SKIP` line).
 
 ## Acceptance Criteria
@@ -176,10 +185,11 @@ Written first; they fail until the corresponding gate and files exist.
   - `lint-panic`: `pub fn f() { panic!("p") }` — `clippy` fails.
   - `lint-arithmetic`: `pub fn f(a: u32, b: u32) -> u32 { a + b }` — `clippy` fails.
   - `format`: an unformatted function body — `fmt` fails.
-  - `zero-deps`: a path dependency under `[dependencies]` on a tiny crate created in the temporary copy — `zero-deps` fails.
+  - `zero-deps`: a path dependency under `[dependencies]` on a tiny crate created in the temporary copy — `zero-deps` fails. `zero-deps-optional` (the same crate as `optional = true`) and `zero-deps-target` (under `[target.'cfg(target_arch = "wasm32")'.dependencies]`) also fail it.
+  - `lint-cast`: `pub fn f(x: u32) -> u8 { x as u8 }` — `clippy` fails (a warn-level lint, so only `-D warnings` makes it fail).
   - `licence`: `license = "GPL-3.0-only"` in `Cargo.toml` — `deny` fails.
   - `msrv`: `rust-version = "1.99"` — `msrv` fails.
-  - `nostd`: `use std::vec::Vec;` in `src/lib.rs` — `nostd` fails.
+  - `nostd`: an unconditional `extern crate std;` in `src/lib.rs` — `nostd` fails with E0463 on `thumbv7m-none-eabi` (the host accepts it, so the case also proves the gate checks bare metal).
   - `wasm-build`: `#[cfg(target_arch = "wasm32")] compile_error!("x");` — `wasm-build` fails.
   - `wasm-test`: change the expected bits in `tests/platform_canary.rs` — `wasm-test` fails.
   - Each case first runs its gate on the unmodified copy and requires exit 0 (the control). Cases whose tool or target is missing print `SKIP <case>` unless `REQUIRE_ALL=1`, in which case they fail.

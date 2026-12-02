@@ -53,8 +53,10 @@ need_target() {
 
 fresh_copy() {
     mkdir "$WORK/$1"
-    (cd "$ROOT" && tar -cf - --exclude=.git --exclude=target --exclude=.claude .) |
-        (cd "$WORK/$1" && tar -xf -)
+    # Two steps through a file, so a failing first tar fails the case under set -e
+    # (in a pipeline only the last command's status counts).
+    (cd "$ROOT" && tar -cf "$WORK/$1.tar" --exclude=.git --exclude=target --exclude=.claude .)
+    (cd "$WORK/$1" && tar -xf "$WORK/$1.tar")
 }
 
 # run_case <id> <gate> <expected-failure-pattern> <setup-function>
@@ -123,23 +125,50 @@ v_lint_unwrap() { append_lib 'pub fn f(x: Option<u32>) -> u32 { x.unwrap() }'; }
 v_lint_expect() { append_lib 'pub fn f(x: Option<u32>) -> u32 { x.expect("e") }'; }
 v_lint_indexing() { append_lib 'pub fn f(x: &[u32]) -> u32 { x[0] }'; }
 v_lint_panic() { append_lib 'pub fn f() { panic!("p") }'; }
+v_lint_cast() { append_lib 'pub fn f(x: u32) -> u8 { x as u8 }'; }
 v_lint_arithmetic() { append_lib 'pub fn f(a: u32, b: u32) -> u32 { a + b }'; }
 v_format() { append_lib 'pub fn  f( )   ->u32{let x=1;x}'; }
 
-v_zero_deps() {
+# A tiny path crate inside the copy, then a lockfile refresh so the gate fails on the
+# dependency itself and not on a stale lock (the gates pass --locked).
+add_tiny_crate() {
     mkdir tiny
     printf '[package]\nname = "tiny"\nversion = "0.0.0"\nedition = "2024"\n' >tiny/Cargo.toml
     mkdir tiny/src
     : >tiny/src/lib.rs
+}
+
+refresh_lock() {
+    cargo generate-lockfile --offline >/dev/null 2>&1
+}
+
+v_zero_deps() {
+    add_tiny_crate
     awk '{ print } /^\[dependencies\]$/ { print "tiny = { path = \"tiny\" }" }' Cargo.toml >Cargo.toml.new
     mv Cargo.toml.new Cargo.toml
-    # Refresh the lockfile so the gate fails on the dependency, not on a stale lock.
-    cargo generate-lockfile --offline >/dev/null 2>&1
+    refresh_lock
+}
+
+# Only reachable behind a feature: `cargo tree` needs --all-features to see it.
+v_zero_deps_optional() {
+    add_tiny_crate
+    awk '{ print } /^\[dependencies\]$/ { print "tiny = { path = \"tiny\", optional = true }" }' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    refresh_lock
+}
+
+# Only reachable on one target: `cargo tree` needs --target all to see it.
+v_zero_deps_target() {
+    add_tiny_crate
+    printf '\n[target.%s.dependencies]\ntiny = { path = "tiny" }\n' "'cfg(target_arch = \"wasm32\")'" >>Cargo.toml
+    refresh_lock
 }
 
 v_licence() { set_manifest_line 'license = ' 'license = "GPL-3.0-only"'; }
 v_msrv() { set_manifest_line 'rust-version = ' 'rust-version = "1.99"'; }
-v_nostd() { append_lib 'use std::vec::Vec;'; }
+# Accepted on the host, rejected on a bare-metal target (E0463): only the
+# --target flag lets the gate tell the difference.
+v_nostd() { append_lib 'extern crate std;'; }
 v_wasm_build() { append_lib '#[cfg(target_arch = "wasm32")] compile_error!("x");'; }
 
 v_wasm_test() {
@@ -150,19 +179,23 @@ v_wasm_test() {
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
-run_case lint-unsafe clippy 'unsafe' v_lint_unsafe
-run_case lint-unwrap clippy 'unwrap' v_lint_unwrap
-run_case lint-expect clippy 'expect' v_lint_expect
-run_case lint-indexing clippy 'indexing' v_lint_indexing
-run_case lint-panic clippy 'panic' v_lint_panic
-run_case lint-arithmetic clippy 'arithmetic' v_lint_arithmetic
+run_case lint-unsafe clippy 'unsafe.code' v_lint_unsafe
+run_case lint-unwrap clippy 'unwrap.used' v_lint_unwrap
+run_case lint-expect clippy 'expect.used' v_lint_expect
+run_case lint-indexing clippy 'indexing.slicing' v_lint_indexing
+run_case lint-panic clippy 'clippy::panic' v_lint_panic
+run_case lint-arithmetic clippy 'arithmetic.side.effects' v_lint_arithmetic
+# A warn-level lint only fails because of -D warnings.
+run_case lint-cast clippy 'cast.possible.truncation' v_lint_cast
 run_case format fmt 'Diff in' v_format
 run_case zero-deps zero-deps 'zero-deps' v_zero_deps
+run_case zero-deps-optional zero-deps 'zero-deps' v_zero_deps_optional
+run_case zero-deps-target zero-deps 'zero-deps' v_zero_deps_target
 run_case licence deny 'GPL-3.0' v_licence
 run_case msrv msrv '1\.99' v_msrv
-run_case nostd nostd 'unresolved|E0432|E0433' v_nostd
+run_case nostd nostd 'E0463' v_nostd
 run_case wasm-build wasm-build 'error: x' v_wasm_build
-run_case wasm-test wasm-test 'f32_sum_bits|assert_failed' v_wasm_test
+run_case wasm-test wasm-test 'failed to run main module' v_wasm_test
 
 # The gate pins its own compiler and asserts it is exactly 1.90.0; pointing it at
 # another toolchain must fail it. The control runs without the override.

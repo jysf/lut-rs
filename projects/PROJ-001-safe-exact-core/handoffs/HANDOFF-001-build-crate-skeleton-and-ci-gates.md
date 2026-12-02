@@ -51,13 +51,13 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 8344000              # REAL combined count — what cost-audit reads
+  tokens_total: 10412069             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 20
+  duration_minutes: 14
   branch: feat/spec-001-crate-skeleton-and-ci-gates
   pr: 10
   completed_at: 2026-12-02        # YYYY-MM-DD
-  notes: "tokens_total is a transcript measurement (deduplicated by message.id, largest output_tokens, input + cache creation + cache read + output) taken just before the final commit, so a floor, with a small allowance added for the last few calls. estimated_usd is null because the list rates of this model are not known to the implementer; the orchestrator should price it from the components in the build notes."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total is the verify-corrected transcript re-sum for the first build round (one count per message.id, largest output, input 151 + cache creation 182,057 + cache read 10,168,851 + output 61,010). estimated_usd is null: docs/cost-tracking.md gives no list rates for this model. A rework round followed verify; its own figures are in the spec cost.sessions."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: 2026-12-02
 ---
 
@@ -159,10 +159,14 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Cost self-report
 
-- **Tokens (total):** 8344000 (basis: transcript; components at measurement: input 93+, cache creation about 160k, cache reads about 6.0M+, output about 45k+)
-- **Estimated USD:** null (list rates of the model not known to the implementer)
-- **Duration (minutes):** 20
+- **Tokens (total):** 10412069 (basis: transcript, re-summed by verify: input 151, cache creation 182,057, cache read 10,168,851, output 61,010; model claude-sonnet-5-5)
+- **Estimated USD:** null (docs/cost-tracking.md lists no rates for this model)
+- **Duration (minutes):** 14
 - **Source of the number:** harness transcript, measured per docs/cost-tracking.md
+
+### Rework after verify (punch list items 1 to 5)
+
+Gates and self-test strengthened: `zero-deps` now uses `--all-features --target all` (new red cases `zero-deps-optional`, `zero-deps-target`); the `nostd` violation is an unconditional `extern crate std;` matched on `E0463`; the `wasm-test` red case matches only wasmtime's `failed to run main module`; new `lint-cast` case shows `-D warnings` failing; lint patterns match lint names; `fresh_copy` no longer hides a failing `tar`. Each of items 2 to 4 was proved by temporarily weakening the gate (no `--target`, host `cargo test`, no `-D warnings`) and seeing the self-test go red, then restoring it. Rework cost is its own session in the spec.
 
 ### Drift and new artifacts
 
