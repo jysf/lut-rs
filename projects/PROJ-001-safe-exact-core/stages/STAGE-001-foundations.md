@@ -103,8 +103,9 @@ Ordered. Run `just frame-stage STAGE-001` to turn each line into a spec at `cycl
 - [x] SPEC-003 (shipped) [M] Table types and construction: `Domain`, `Lut1d`, `Lut3d`, `identity`, `bake`, `from_table`, table access, `Send + Sync`, and the error types they need (`src/error.rs`: `SizeError`, `TableError`)
 - [x] SPEC-004 (shipped) [M] Oracle container and comparison scripts: pinned ffmpeg and OCIO, max/p99 error output, identity at zero error, deliberate fault red, default-interpolation findings recorded
 - [ ] SPEC-005 (build) [M] Test corpus: tiers 1 to 3 with `NOTICE`, tier-4 fetch script, sidecars recording generating commands
+- [ ] SPEC-006 (build) [M] Native oracle mode: the pinned oracle run natively (checksummed ffmpeg build and hashed OCIO wheel in a cache directory) on a developer host and in CI, container optional; builds after SPEC-005
 
-**Count:** 0 shipped / 5 active / 0 pending
+**Count:** 0 shipped / 6 active / 0 pending
 
 Rescope note: the brief's single oracle-harness spec (LUT-000) covered the container,
 scripts, red/control tests and all four corpus tiers, which is complexity L. It is split
