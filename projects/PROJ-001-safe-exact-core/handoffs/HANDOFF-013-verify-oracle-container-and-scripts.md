@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 3462201       # REAL combined count — what cost-audit reads
+  tokens_total: 3766876       # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 6
   branch: verify/spec-004
   pr: 24
   completed_at: 2026-12-03         # YYYY-MM-DD
-  notes: "Floor: summed from this verify subagent's transcript (message.id deduplicated, largest output_tokens per id; input 57, output 25752, cache creation 145167, cache read 3291225) before the handback commit. estimated_usd null: rates not applied. Reviewed PR 24 at dc9335e; container self-test run locally on linux/aarch64 (48 cases ok), CI oracle job green on x86_64."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (31 messages, each message.id counted once at its largest output), replacing the 3,462,201 floor. estimated_usd null: rates not applied. Reviewed PR 24 at dc9335e; container self-test 48 ok on linux/aarch64, CI oracle job green on x86_64."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-013: <Task Title — same as the spec's title>
