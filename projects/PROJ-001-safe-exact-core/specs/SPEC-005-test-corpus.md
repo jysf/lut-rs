@@ -69,11 +69,59 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 15000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-015
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 41446740
+      estimated_usd: null
+      duration_minutes: 37
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete build subagent transcript (140 messages before the rework turn, each message.id counted once at its largest output), replacing the 39,852,271 floor. The rework turn after verify round 1 (10,368,024) is recorded as a second build session in the spec; this handback.tokens_total is the first build session only. estimated_usd null: list rates were not available."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 10368024
+      estimated_usd: null
+      duration_minutes: 10
+      recorded_at: 2026-12-03
+      notes: "Rework after verify round 1 (PR 30). Re-summed by the orchestrator from the complete builder transcript: 24 unique message ids after the round 1 verdict, each counted once at its largest output, replacing the 9,475,626 the builder reported. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-017
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 9636982
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (55 messages, each message.id counted once at its largest output), replacing the 8,487,253 floor. Reviewed merged PR 29 at fea208f; verdict punch list. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-018
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 6207583
+      estimated_usd: null
+      duration_minutes: 8
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (46 messages, each message.id counted once at its largest output), replacing the 5,683,748 floor. Reviewed rework PR 30 at 241a252; verdict approved. estimated_usd null: rates not applied."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 67659329
+    estimated_usd: 0.00
+    session_count: 5
 ---
 
 # SPEC-005: Test corpus

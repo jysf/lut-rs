@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: transcript
-  tokens_total: 39852271
+  tokens_total: 41446740
   estimated_usd: null
   duration_minutes: 37
   branch: feat/spec-005-test-corpus
   pr: 29
   completed_at: 2026-12-03
-  notes: "Summed from the agent transcript (each message.id once, largest output_tokens) after the last push and the green CI run, before the final commit that records this number; a small floor. estimated_usd is null because the list rates of claude-sonnet-5-5 are not known to the build agent; the orchestrator can price it from the same transcript."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator from the complete build subagent transcript (140 messages before the rework turn, each message.id counted once at its largest output), replacing the 39,852,271 floor. The rework turn after verify round 1 (10,368,024) is recorded as a second build session in the spec; this handback.tokens_total is the first build session only. estimated_usd null: list rates were not available."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-015: Test corpus
