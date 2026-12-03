@@ -56,7 +56,7 @@ handback:
   branch: feat/spec-002-provenance-ledger
   pr: 15
   completed_at: 2026-12-02
-  notes: "Verify-corrected re-sum of the build transcript (34 messages, 22:21:04 to 22:26:33 UTC); estimated_usd null as list rates were not available. Rework round after the punch list: 636,437 tokens, about 1 minute (22:35:51 to 22:36:21 UTC), summed after the rework push and excluding the later cost-correction follow-up; recorded as a second build session in the spec."
+  notes: "Verify-corrected re-sum of the build transcript (34 messages, 22:21:04 to 22:26:33 UTC); estimated_usd null as list rates were not available. The rework turn (798,728 tokens, about 1 minute) and the cost-correction turn (1,331,012 tokens, about 1 minute) are recorded as the second and third build sessions in the spec; this handback.tokens_total is the first build session only."
   synced_at: null
 ---
 
@@ -161,7 +161,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Cost self-report
 
-- **Tokens (total):** 4,196,879 (verify-corrected re-sum); the rework round added 636,437
+- **Tokens (total):** 4,196,879 (verify-corrected re-sum); the rework round added 798,728 and the cost-correction turn 1,331,012 (second and third build sessions in the spec)
 - **Estimated USD:** null (list rates for the running model were not available to the agent)
 - **Duration (minutes):** 6 (rework about 1 more)
 - **Source of the number:** transcript of the build subagent, each message.id counted once

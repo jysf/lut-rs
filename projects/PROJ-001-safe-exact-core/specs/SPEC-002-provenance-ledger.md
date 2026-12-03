@@ -92,15 +92,24 @@ cost:
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 636437
+      tokens_total: 798728
       estimated_usd: null
       duration_minutes: 1
       recorded_at: 2026-12-02
-      notes: "Rework round after the verify punch list. Transcript total after the rework push (4,833,316, 38 messages, 22:35:51 to 22:36:21 UTC for the rework messages) minus the verify re-sum 4,196,879; excludes this cost-correction follow-up."
+      notes: "Rework round after the verify punch list: 5 messages, 22:35:51 to 22:36:21 UTC. Transcript total after the rework push was 4,995,607 over 39 messages, minus the verify re-sum 4,196,879."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 1331012
+      estimated_usd: null
+      duration_minutes: 1
+      recorded_at: 2026-12-02
+      notes: "Cost-correction turn: 8 messages, 22:53:14 to 22:53:59 UTC, each message.id counted once. Excludes the later correction turns that record this entry."
   totals:
-    tokens_total: 0
+    tokens_total: 6326619
     estimated_usd: 0
-    session_count: 0
+    session_count: 4
 ---
 
 # SPEC-002: Provenance ledger
