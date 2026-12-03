@@ -47,6 +47,11 @@ gates:
 gates-selftest:
     ./ci/gates-selftest.sh
 
+# Build the pinned oracle container and run its self-test inside it (SPEC-004, DEC-009).
+# ORACLE_HOST=1 runs on the host's own ffmpeg and OCIO for development only.
+oracle-selftest:
+    ./oracle/run.sh selftest
+
 # Licence, ban and source policy over the dependency graph (cargo-deny)
 deny:
     ./ci/gates.sh deny

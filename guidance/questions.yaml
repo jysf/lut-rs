@@ -39,6 +39,33 @@ questions:
       oracle container spec. (ffmpeg's default lut3d interpolation is tetrahedral on 9.0.2.)
       Design probe 2026-12-03 (OCIO 2.6.0 wheel, macOS): INTERP_DEFAULT = trilinear,
       INTERP_BEST = tetrahedral. SPEC-004 re-measures on the pinned container versions.
+      SPEC-004 build 2026-12-03, pinned container (OCIO 2.6.0, linux/aarch64): INTERP_DEFAULT
+      equals INTERP_LINEAR (trilinear) and INTERP_BEST equals INTERP_TETRAHEDRAL, as in the
+      probe; ffmpeg 9.0.2 lut3d with no interp equals tetrahedral. Self-test cases
+      ocio_default_is_linear, ocio_best_is_tetrahedral, ffmpeg_default_is_tetrahedral;
+      details in oracle/FINDINGS.md. The architect closes this.
+
+  - id: identity-baseline
+    question: "DEC-009's 99.9% exact for ffmpeg u16 and its implied identity-at-zero-error do not hold for an identity LUT in either tool; what tolerances replace them, and for lut1d beyond linear?"
+    priority: high
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      Measured by SPEC-004 build in the pinned container (ffmpeg 9.0.2, OCIO 2.6.0, linux/aarch64;
+      commands in oracle/FINDINGS.md, reproduce with `oracle/run.sh selftest baselines`).
+      OCIO f32 identity: max error 0 (linear) and 5.96e-8 (tetrahedral), sizes 2, 17, 33 and 1D.
+      ffmpeg lut3d u16 identity, 256x256 random pixels: max 1 code at sizes 2, 17, 33; exact
+      fraction 0.9922 (trilinear), 0.9675 (tetrahedral, size 2), 0.9784 (size 17), 0.9789 (size 33).
+      All tetrahedral fractions are below DEC-009's 99.9%; the self-test case
+      ffmpeg_exact_fraction_finding asserts it. The macOS build of the same version gave 0.981.
+      ffmpeg lut1d: linear is 1 code and 0.9922 exact at sizes 2, 17, 33 but 0.9265 at size 1024
+      (below the spec's 0.97); cosine, cubic and spline are not identities on an identity table
+      (cubic max 607 codes at size 17, spline 304, cosine 432; at size 1024: 10, 5, 7 codes);
+      nearest is not an identity. The spec asked for "both interpolations" for 1D and a 0.97 bound;
+      the self-test asserts it only for linear at sizes 17 and 33 and pins the failures as findings.
+      The bound was not loosened. DEC-009 was not edited.
 
   - id: throughput-target
     question: "Is 50 megapixels/s for tetrahedral u16 RGB reachable under forbid(unsafe_code) and the indexing lints, and what regression gate is stable on shared CI runners?"
