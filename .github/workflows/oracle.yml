@@ -67,6 +67,10 @@ jobs:
           ./oracle/run.sh selftest baselines
           echo "::endgroup::"
 
+      # What was built, as recorded by native.sh (tarball checksum, flags, compiler, linked libraries).
+      - name: Print the build manifest
+        run: cat ~/.cache/lut-rs-oracle/ffmpeg-*/MANIFEST
+
       # Tier-2 bytes are the container's. Natively the three files known to differ on another
       # build (tests/corpus/README.md) are informational (CORPUS_ASSUME_HOST); the container job
       # is the strict one.
