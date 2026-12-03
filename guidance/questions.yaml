@@ -196,6 +196,8 @@ questions:
       DEC-009 and the brief list identities at 2, 17, 33 and 65 as committed. SPEC-005
       commits 2, 17 and 33 (about 1 MB at 33) and produces 65 in memory (the generator and
       oracle.py gen-identity both make any size). Recommended: keep it generated.
+      SPEC-005 build: kept generated. identity_65_in_memory builds it and asserts it is over the 4 MiB
+      corpus budget; the manifest header names it.
 
 
   - id: native-oracle-dec
@@ -211,3 +213,73 @@ questions:
       passes on that build. Identical rebuilds in one directory are byte-identical; a different build
       directory changes the binary. The container job on ubuntu-latest took 2 min 48 s. See SPEC-006.
       The build writes the DEC as `proposed`; it does not edit DEC-009.
+
+  - id: corpus-brief-vs-dec005-rows
+    question: "The brief's reader table and DEC-005 differ on two rows: a mix of DOMAIN_* and *_INPUT_RANGE (brief: strict accepts the form matching the dialect; DEC-005: strict error, lenient warning) and keyword case (brief: open; DEC-005: lenient any case with a warning, strict upper case). Which text should the reader specs follow, and should the brief's table be updated?"
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      SPEC-005 build. DEC-005 says the decisions take precedence over the brief where they differ, so
+      tests/corpus/tier1/MANIFEST.tsv records DEC-005 for domain_and_range.cube and keyword_case.cube and
+      starts each note with OPEN:. Nothing was edited in the brief or in DEC-005.
+
+  - id: corpus-ocio-accept-reject
+    question: "OpenColorIO 2.6.0 disagrees with DEC-005 and the brief on 14 of the minimal reader files; which of those rows should the STAGE-002 accept/reject comparison with OCIO cover, and which are known divergences?"
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      Observed with ociochecklut on 2026-12-03 (see the ocio and note columns of the manifest).
+      OCIO accepts where the brief says error: a repeated LUT_3D_SIZE, a reversed domain, nan, inf and
+      hexadecimal tokens, 1e38, invalid UTF-8 in a comment, and a 1D file with one row too many (it
+      ignores the extra row). OCIO rejects where the brief says lenient accepts with a warning: a
+      trailing comment, an unknown keyword, a keyword after data, a leading BOM, a lone CR, and a mix
+      of DOMAIN_* and *_INPUT_RANGE. Its own maximum 3D size is 129, below the specification's 256,
+      so no OCIO comparison is possible above that. DEC-005 already says disagreements are triaged,
+      not assumed to be our bugs; this records the list.
+
+  - id: corpus-line-length-terminator
+    question: "Does the 250-byte line limit count the line terminator, so that a 250-byte line plus LF (or CRLF) is over the limit?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      The brief says lines are "at most 250 bytes" and the Adobe text is not read (provenance P-01 is
+      unverified). tests/corpus/tier1/long_line_250.cube (250 bytes before the LF, accept) and
+      long_line.cube (251, accept with warning) assume the terminator is not counted. If it is, the
+      boundary files shift by one or two bytes.
+
+  - id: corpus-resolve-3d-only-identical
+    question: "OCIO's resolve_cube writer, run without a shaper, writes a 3D-only file byte-identical to its iridas_cube file, with no Resolve keyword; is that file an Adobe-dialect or a Resolve-dialect fixture for the reader specs?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      tests/corpus/tier2/iridas_acescg_to_srgb_17.cube and resolve_3d_acescg_to_srgb_17.cube have the
+      same sha256. By DEC-005's keyword rule both are Adobe-dialect (no dialect keyword). For a
+      transform with no channel crosstalk the same writer wrote a 1D file instead. Only the shaper
+      variant (resolve_shaper_3d_17.cube) carries a Resolve keyword (LUT_1D_INPUT_RANGE, with a range
+      that is not 0 to 1). See tests/corpus/README.md.
+
+  - id: corpus-tier3-authorship
+    question: "The two tier-3 files rest on a repository-level CC0 dedication by each repository's owner; is that enough for files whose authorship cannot be checked, or should tier 3 stay empty until a file states its own author?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      Read on 2026-12-03 at pinned commits (provenance P-13 and P-14): each root LICENSE is the standard
+      CC0 1.0 Universal text and nothing in either repository marks a file as different. Neither file
+      names an author (one header says it was exported by a photo editor's LUT plugin). The spec's
+      rule is met; whether the residual doubt is acceptable is a judgement for the architect. Removing
+      a file means deleting it, its NOTICE entry and its ledger row.

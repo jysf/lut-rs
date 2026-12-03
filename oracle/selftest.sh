@@ -222,8 +222,40 @@ write_f32 "$T/edge-b.f32" "0.5 if i == 0 else 0.0" 200
 cmp_case compare_max_abs_at_bound 0 ok "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.5
 cmp_case compare_min_exact_at_bound 0 ok "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.995
 [ "$(field exact)" = 0.995 ] || fail "compare_min_exact_at_bound: exact=$(field exact), wanted 0.995"
-cmp_case compare_max_abs_just_over 1 max_abs "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.4999
-cmp_case compare_min_exact_just_over 1 min_exact "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.9951
+# Just over the bound by the smallest step a double can take (0.5 and 0.995 are the values
+# above): an added slack of any size, down to 1e-16, turns these two cases green, and the
+# slack mutants below show that they then fail the self-test (SPEC-005, from SPEC-004 verify).
+cmp_case compare_max_abs_just_over 1 max_abs "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.49999999999999994
+cmp_case compare_min_exact_just_over 1 min_exact "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.9950000000000001
+# The OCIO bound is 1e-6 for the identity checks and 1e-5 for node faults, so the slack that
+# matters is 1e-6 on a bound of 1e-6. One error of exactly the f32 below 1e-6 (9.99999997e-7) and
+# one of the next f32 up (1.00000011e-6, just over): the first passes at 1e-6, the second fails
+# at 1e-6 and passes at its own value.
+write_f32 "$T/ocio-below.f32" "__import__('struct').unpack('<f', __import__('struct').pack('<I', 0x358637BD))[0] if i == 0 else 0.0" 200
+write_f32 "$T/ocio-over.f32" "__import__('struct').unpack('<f', __import__('struct').pack('<I', 0x358637BE))[0] if i == 0 else 0.0" 200
+cmp_case compare_max_abs_1e6_below 0 ok "$T/p99-a.f32" "$T/ocio-below.f32" --kind f32 --max-abs 1e-6
+cmp_case compare_max_abs_1e6_just_over 1 max_abs "$T/p99-a.f32" "$T/ocio-over.f32" --kind f32 --max-abs 1e-6
+cmp_case compare_max_abs_1e6_at_bound 0 ok "$T/p99-a.f32" "$T/ocio-over.f32" --kind f32 --max-abs 1.0000001111620804e-06
+
+# Slack mutants: the comparison with an added slack must make a just-over case give the wrong
+# answer (exit 0 where the real code exits 1), so the case has teeth at that margin. Each mutant
+# is a sed edit of a copy of oracle.py; a text comparison first proves the edit applied.
+mutant_survives() {
+    name=$1 expr=$2
+    shift 2
+    sed "$expr" "$here/oracle.py" >"$T/mutant.py"
+    if [ "$(cat "$here/oracle.py")" = "$(cat "$T/mutant.py")" ]; then fail "$name: the mutant edit did not apply"; fi
+    rc=0
+    "$PY" "$T/mutant.py" compare "$@" >/dev/null 2>"$T/stderr" || rc=$?
+    [ "$rc" -eq 0 ] || fail "$name: the mutant still exits $rc; the just-over case cannot see this slack"
+    pass "$name (mutant exits 0 where the case wants 1)"
+}
+mutant_survives mutant_max_abs_slack_1e-5 's/max_err > args.max_abs:/max_err > args.max_abs + 1e-5:/' \
+    "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.49999999999999994
+mutant_survives mutant_max_abs_slack_1e-6_at_1e-6 's/max_err > args.max_abs:/max_err > args.max_abs + 1e-6:/' \
+    "$T/p99-a.f32" "$T/ocio-over.f32" --kind f32 --max-abs 1e-6
+mutant_survives mutant_min_exact_slack_1e-5 's/exact < args.min_exact:/exact < args.min_exact - 1e-5:/' \
+    "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.9950000000000001
 # Kind and bound must agree.
 expect_exit compare_wrong_bound_for_kind 2 compare "$T/p99-a.f32" "$T/p99-a.f32" --kind f32 --max-codes 1
 pass compare_wrong_bound_for_kind

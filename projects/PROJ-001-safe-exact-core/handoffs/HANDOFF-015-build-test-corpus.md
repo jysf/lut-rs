@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-005
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  status: completed
+  agent: claude-sonnet-5-5
+  verdict: null
+  basis: transcript
+  tokens_total: 39852271
+  estimated_usd: null
+  duration_minutes: 37
+  branch: feat/spec-005-test-corpus
+  pr: 29
+  completed_at: 2026-12-03
+  notes: "Summed from the agent transcript (each message.id once, largest output_tokens) after the last push and the green CI run, before the final commit that records this number; a small floor. estimated_usd is null because the list rates of claude-sonnet-5-5 are not known to the build agent; the orchestrator can price it from the same transcript."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -150,10 +149,19 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-005-test-corpus`, PR number in the `handback.pr` field above.
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** Yes, with one limit stated here: `oracle/run.sh exec` was run in host mode locally and in the pinned container only by the oracle job on this PR (Docker was not started locally, as instructed).
+- **Checks run (all green):** `cargo test --locked` on the host and on 1.90.0 (inside `just gates`), `just gates` (fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny, zero-deps), `tests/corpus/regen_tier2.sh --check` and `--selftest`, `tests/corpus/fetch_selftest.sh`, `oracle/run.sh selftest` (with `ORACLE_HOST=1`), `just validate`.
+- **`tests/corpus.rs` on WASI:** gated off with `#![cfg(not(target_os = "wasi"))]`; the wasm32-wasip1 run builds it and runs 0 tests. DEC-012 says the wasm32 run executes the test binaries; this one is an empty binary there by design (it reads files).
+- **Tier-3 files (2) and how each licence was confirmed:**
+  - `tier3/green_to_white.cube`, from `cybars69/lut-s` at commit `8a99c70f07b010394a2947697c4a3cb7724d0084`: read the repository's `LICENSE` at that commit (standard CC0 1.0 Universal legal code, sha256 `a2010f34...0499`) and its root listing (that file, `LICENSE` and two LUTs; nothing marks a file as different).
+  - `tier3/gyroflow_legal_to_full.cube`, from `IRCGraphic/D-Cinelike-and-Normal-Blockbuster-LUTs` at commit `1e210c0ee822fb85ca2e4c570d27be2f60539e13`: read its `LICENSE` (the same text, same sha256), its `README.md` (no licensing statement, no per-file exception) and its listing. The other LUTs in that repository (about 7 MB each) were not taken.
+  - Neither file names an author (open question `corpus-tier3-authorship`). The two other sources named in the spec (the free packs marked no redistribution) were not touched. Ledger rows P-13 and P-14.
+- **macOS versus Linux tier-2 bytes:** not equal for three of five files. The first oracle run on this PR (linux x86_64 container) re-baked the five files: `iridas_srgb_to_g22_17` and `resolve_1d_srgb_to_g22_17` matched the host's bytes; `iridas_acescg_to_srgb_17`, `resolve_3d_acescg_to_srgb_17` and `resolve_shaper_3d_17` differed (204 and 848 rows, by 1e-6 in the last printed digit). Per the spec the committed bytes are now the container's: the workflow keeps the fresh files as an artifact and `regen_tier2.sh --adopt` wrote them in; the host `--check` prints `INFO` for those three and does not fail. The macOS host run twice gave identical bytes. A local aarch64 Linux container was not run.
+- **What `resolve_cube` wrote without a shaper:** for a transform with channel crosstalk (ACEScg to sRGB texture) a file with only `LUT_3D_SIZE 17` and the rows, **byte-identical to the `iridas_cube` file** for the same command (equal sha256). For a transform without crosstalk (sRGB texture to gamma 2.2) it wrote a 1D file (`LUT_1D_SIZE 17`, rows). No `LUT_*_INPUT_RANGE` or `DOMAIN_*` line in either case. With `--shaperspace ACEScct --shapersize 1024` it wrote `LUT_1D_SIZE 1024`, `LUT_1D_INPUT_RANGE -0.006917 222.860901`, `LUT_3D_SIZE 17`, shaper rows then 3D rows. It refuses a shaper space when the input-to-shaper conversion has crosstalk. Question `corpus-resolve-3d-only-identical`.
+- **Rows where OCIO disagreed with the expected lenient outcome (14 of 54 files, each with a note):** OCIO accepts, expected error: `domain_min_ge_max` (reversed domain), `keyword_repeated`, `comment_invalid_utf8`, `number_nan`, `number_inf`, `number_hex`, `number_too_large` (1e38 kept), `rows_1d_wrong` (extra 1D row ignored). OCIO rejects, expected accept with warning: `comment_trailing`, `keyword_unknown`, `keyword_after_data`, `bom`, `lone_cr`, `domain_and_range`. OCIO's own maximum 3D size is 129. Question `corpus-ocio-accept-reject`.
+- **Brief versus DEC-005:** two rows differ (DOMAIN/INPUT_RANGE mix, keyword case); the manifest records DEC-005 with an `OPEN:` note. Question `corpus-brief-vs-dec005-rows`. No DEC was edited.
 
 ### Cost self-report
 
@@ -161,38 +169,35 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** see `handback.tokens_total` above: 271 input, 395,091 cache creation, 39,280,099 cache read and 176,810 output tokens over 136 messages, from the agent's own transcript (each `message.id` once, largest `output_tokens`), measured after the last push and the green CI run and before the final commit that records it. A small floor. Two CI rounds (the first oracle run failed on the container's different tier-2 bytes) are included.
+- **Estimated USD:** null; the list rates of the model that ran (`claude-sonnet-5-5`) are not known to the build agent.
+- **Duration (minutes):** about 37 of wall time, from the transcript's first timestamp.
+- **Source of the number:** the session transcript under the agent's `subagents/` directory (`basis: transcript`).
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none. The `exec` mode of `oracle/run.sh` is small tooling, not a decision.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `oracle/run.sh` gained an `exec <command> [args]` mode (host and container). The spec's Outputs do not list the file, but "runs `ociochecklut` ... via `oracle/run.sh`" and the tier-2 bake are impossible without it: `run.sh` could only run `oracle.py` subcommands. SPEC-006 also edits `run.sh`; expect a small merge there.
+  - `tier1_manifest_complete`: "every reader-row name appears once" and "two files for rows that depend on a pair" conflict. Resolved as: the brief's row name appears exactly once (the primary file), and variants use `<row> / <variant>`; the DEC-005 additions use `DEC-005 / ...`; synthetic files use `Synthetic / ...`.
+  - "Record the row as `open`" conflicts with "`lenient`/`strict` use only the three allowed values". Resolved as: the DEC-005 outcome in the columns and a note starting `OPEN:`.
+  - 54 tier-1 files, not "about twenty": 21 row files, 12 variants and controls (including the 250-byte at-the-bound file), 12 DEC-005 number-grammar and text-field files, 9 synthetic. Identities are named `identity_2.cube`, `identity_17.cube`, `identity_33.cube`, `identity_1d_2.cube`, `identity_1d_17.cube`.
+  - Tier 2 has five files (the committed bytes are the container's): an Adobe in-range file, an Adobe out-of-range file, a Resolve 3D-only file (identical bytes to the Adobe one), a Resolve 1D-only file and a Resolve shaper file (171 KB).
+  - Extras beyond the Outputs: `regen_tier2.sh --selftest` (the failing test for `--check`, also run by the workflow), a brief-table check (`brief_table_matches_row_list`), a `tier3: none` rule in the `NOTICE` test, `identity_65_in_memory`, provenance row P-15 (the OCIO built-in configuration), and the `oracle/selftest.sh` slack mutants run inside the self-test (the self-test itself shows each tightened margin red against a sed-edited copy of `oracle.py`) plus three `1e-6` cases.
+  - Workflow: also triggers on `tests/corpus/**`, keeps the container's freshly baked tier-2 files as an artifact (`actions/upload-artifact`, pinned by commit SHA, v7.0.2) and runs the later corpus steps even if the byte check fails. `regen_tier2.sh` gained `--adopt DIR`, a host-informational mode and `CORPUS_*` variables.
+- **Selftest margins:** `compare_max_abs_just_over` now uses `0.49999999999999994` (one double below 0.5) and `compare_min_exact_just_over` `0.9950000000000001` (one double above 0.995). Run for real against `oracle/oracle.py` with the comparison edited to add slack: `+1e-5` on max_abs, `+1e-6` on max_abs and `-1e-5` on min_exact each failed the self-test at the just-over case (the old 1e-4 margins would not have caught 1e-5). The `1e-6`-on-`1e-6` case is also shown red by `compare_max_abs_1e6_just_over` against an error one f32 above 1e-6.
+- **Follow-up work identified:** the STAGE-002 tests that the real writer reproduces the tier-1 bytes and that the reader meets the manifest's expected outcomes; settling the five questions above; if the container run shows other digits, regenerate tier 2 from it.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Three internal conflicts (see Deviations): "appears once" against "two files for pair rows", "record as open" against the three allowed values, and that `oracle/run.sh` could not run a tool at all although the spec says to run `ociochecklut` through it. The spec also never said where the tool's failure modes (a "could not be located" message versus a real rejection, or a build-time error that is not a parse error) must be told apart; the first run of `observe_ocio.sh` hit both.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — SPEC-006 (native oracle mode) changes `oracle/run.sh` and `selftest.sh` too; the handoff said to keep SPEC-005's margins but did not warn that `run.sh` is shared. DEC-012's wasm run is a decision that this spec has to carve out of (gating the file off on WASI); it is listed only in the acceptance criteria, not in the handoff's decisions.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the tool over a small sample of the reader files before writing the manifest rules, since OCIO disagreed on 14 of them and the divergence rule (a note is required) then shaped the checks; and keep the large red-case list in `tests/corpus.rs` smaller by building the damaged copies from one helper.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?** — one word from the fixed vocabulary:
+   — actionability
