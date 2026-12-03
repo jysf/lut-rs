@@ -379,24 +379,34 @@ STUB
     pass native_no_silent_fallback
 }
 
-# stub_python MINOR: a python3 that reports 3.MINOR whatever it is asked.
+# stub_python DIR NAME MINOR: DIR/NAME, a python that reports 3.MINOR whatever it is asked.
 stub_python() {
-    mkdir -p "$T/bin-py$1"
-    cat >"$T/bin-py$1/python3" <<STUB
+    mkdir -p "$1"
+    cat >"$1/$2" <<STUB
 #!/bin/sh
-echo "3 $1"
+echo "3 $3"
 STUB
-    chmod +x "$T/bin-py$1/python3"
+    chmod +x "$1/$2"
+}
+
+# python_tag_with DIR: run `native.sh python-tag` with DIR first on a PATH that has no python of
+# its own (the standard tools only), so the stubs in DIR are the only interpreters.
+python_tag_with() {
+    make_limited_bin "$T/bin-nopy"
+    rm -f "$T/bin-nopy/python3"
+    rm -f "$T/out"
+    RC=0
+    PATH="$1:$T/bin-nopy" sh "$native" python-tag >"$T/out" 2>&1 || RC=$?
 }
 
 case_native_unsupported_python_red() {
-    # Controls: every supported minor passes and names its tag.
+    n=0
+    # Controls: every supported minor as `python3` passes and names its tag.
     for minor in $NATIVE_PYTHON_MINORS; do
         m=${minor#3.}
-        stub_python "$m"
-        rm -f "$T/out"
-        RC=0
-        PATH="$T/bin-py$m:$REAL_PATH" sh "$native" python-tag >"$T/out" 2>&1 || RC=$?
+        n=$((n + 1))
+        stub_python "$T/py$n" python3 "$m"
+        python_tag_with "$T/py$n"
         [ "$RC" -eq 0 ] || fail "native_unsupported_python_control $minor: exit $RC: $(cat "$T/out")"
         [ "$(cat "$T/out")" = "cp3$m" ] || fail "native_unsupported_python_control $minor: got $(cat "$T/out")"
     done
@@ -405,14 +415,32 @@ case_native_unsupported_python_red() {
     highest=${NATIVE_PYTHON_MINORS##* }
     for minor in 3.9 "3.$((${lowest#3.} - 1))" "3.$((${highest#3.} + 1))"; do
         m=${minor#3.}
-        stub_python "$m"
-        rm -f "$T/out"
-        RC=0
-        PATH="$T/bin-py$m:$REAL_PATH" sh "$native" python-tag >"$T/out" 2>&1 || RC=$?
+        n=$((n + 1))
+        stub_python "$T/py$n" python3 "$m"
+        python_tag_with "$T/py$n"
         want "native_unsupported_python_red $minor" 2 python_minor
         grep -q "$NATIVE_PYTHON_MINORS" "$T/out" || fail "native_unsupported_python_red $minor: supported minors not listed: $(cat "$T/out")"
         grep -q "$minor" "$T/out" || fail "native_unsupported_python_red $minor: the minor is not named: $(cat "$T/out")"
     done
+    # A newer default python3 (3.15, as on the macos-15 runner) with a supported python3.13 beside it:
+    # the supported one is used. A supported python3 is preferred over a supported python3.14.
+    stub_python "$T/pyfall" python3 15
+    stub_python "$T/pyfall" python3.13 13
+    python_tag_with "$T/pyfall"
+    [ "$RC" -eq 0 ] && [ "$(cat "$T/out")" = cp313 ] || fail "native_python_fallback: exit $RC, got $(cat "$T/out")"
+    stub_python "$T/pyprefer" python3 12
+    stub_python "$T/pyprefer" python3.14 14
+    python_tag_with "$T/pyprefer"
+    [ "$RC" -eq 0 ] && [ "$(cat "$T/out")" = cp312 ] || fail "native_python_prefers_python3: exit $RC, got $(cat "$T/out")"
+    # Red: a candidate that is also unsupported does not rescue it (python3.15 beside python3.15).
+    stub_python "$T/pynone" python3 15
+    stub_python "$T/pynone" python3.13 11
+    python_tag_with "$T/pynone"
+    want native_python_fallback_red 2 python_minor
+    # No python at all: a missing tool, not a python_minor.
+    mkdir -p "$T/emptydir"
+    python_tag_with "$T/emptydir"
+    want native_python_missing 2 missing_tool
     pass native_unsupported_python_red
 }
 

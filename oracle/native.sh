@@ -7,7 +7,7 @@
 #   oracle/native.sh provision [ffmpeg|venv]   build/install what is missing or fails `check`
 #   oracle/native.sh check [ffmpeg|venv]       verify the cache against the manifest and PINS
 #   oracle/native.sh paths                     print FFMPEG= and ORACLE_PYTHON= (no check)
-#   oracle/native.sh python-tag                the wheel tag of the running python3 (cp312, ...)
+#   oracle/native.sh python-tag                the wheel tag of the python it will use (cp312, ...)
 #   oracle/native.sh platform                  the platform key (macos_arm64, linux_x86_64, ...)
 #   oracle/native.sh wheel-key                 the PINS name of the wheel hash this host needs
 #   oracle/native.sh --help
@@ -99,19 +99,29 @@ platform() {
     esac
 }
 
-# pytag: sets PYMINOR (3.13) and PYTAG (cp313) for the python3 on PATH, or exit 2.
+# pytag: sets PYBIN (the python used) and PYTAG (cp313), or exit 2. `python3` is
+# used when its minor is supported. Otherwise the supported minors are tried newest first as
+# python3.14, python3.13, python3.12, because a runner or a developer machine can have a newer
+# default python3 than the pinned wheels cover (macos-15 had 3.15) next to older ones.
 pytag() {
     need python3
-    ver=$(python3 -c 'import sys; print(sys.version_info[0], sys.version_info[1])' 2>/dev/null) ||
-        die python_minor "python3 did not report its version" 2
-    major=${ver%% *}
-    minor=${ver##* }
-    PYMINOR=$major.$minor
-    case " $NATIVE_PYTHON_MINORS " in
-        *" $PYMINOR "*) ;;
-        *) die python_minor "python $PYMINOR is not supported; supported minors: $NATIVE_PYTHON_MINORS" 2 ;;
-    esac
-    PYTAG=cp$major$minor
+    PYBIN=
+    first=
+    for cand in python3 python3.14 python3.13 python3.12; do
+        command -v "$cand" >/dev/null 2>&1 || continue
+        ver=$("$cand" -c 'import sys; print(sys.version_info[0], sys.version_info[1])' 2>/dev/null) || continue
+        major=${ver%% *}
+        minor=${ver##* }
+        [ -n "$first" ] || first=$major.$minor
+        case " $NATIVE_PYTHON_MINORS " in
+            *" $major.$minor "*)
+                PYBIN=$cand
+                PYTAG=cp$major$minor
+                return 0
+                ;;
+        esac
+    done
+    die python_minor "python ${first:-3 (unknown)} is not supported; supported minors: $NATIVE_PYTHON_MINORS" 2
 }
 
 # wheelkey: sets WKEY (the PINS name) and WHASH (its value).
@@ -281,7 +291,7 @@ provision_venv() {
     rm -rf "$v"
     # shellcheck disable=SC2064
     trap "rm -rf '$v' '$cache/dl/wheel.part'" EXIT INT TERM
-    python3 -m venv "$v" >/dev/null 2>"$cache/venv.log" || die venv_failed "python3 -m venv failed" 2
+    "$PYBIN" -m venv "$v" >/dev/null 2>"$cache/venv.log" || die venv_failed "$PYBIN -m venv failed" 2
     req=$cache/dl/requirements-$PYTAG-$PLAT.txt
     echo "opencolorio==$OCIO_VERSION --hash=sha256:$WHASH" >"$req"
     pipflags="--disable-pip-version-check --no-cache-dir"
