@@ -283,3 +283,18 @@ questions:
       names an author (one header says it was exported by a photo editor's LUT plugin). The spec's
       rule is met; whether the residual doubt is acceptable is a judgement for the architect. Removing
       a file means deleting it, its NOTICE entry and its ledger row.
+
+  - id: native-oracle-dec
+    question: "DEC-009 says external oracles run in a pinned container in CI; native mode runs the same pinned versions from the same checksums but with the runner's own compiler and OS userland. Must the container job stay a required CI check, or may the native job replace it?"
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      DEC-013 (proposed) records the change. SPEC-006 keeps both jobs and makes neither a required
+      check. What only the container shows: the Debian 12 and gcc 12 reference build, tier-2 corpus
+      bytes (committed bytes are the container's), and that the self-test needs no network once built
+      (--network none). What only native shows: that a build from the tarball and the wheel works on
+      the runners and developer machines the project uses. Measured numbers: oracle/FINDINGS.md,
+      section "Native mode".

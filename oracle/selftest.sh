@@ -9,9 +9,13 @@
 #
 # Environment:
 #   ORACLE_PYTHON  python used for oracle.py (default python3); with ORACLE_HOST=1 it
-#                  must be a python that can import PyOpenColorIO
+#                  must be a python that can import PyOpenColorIO (native mode sets it to
+#                  the venv's python)
 #   ORACLE_HOST    1 = development on the host's own tools; skips the interpreter pin
-#                  check. The CI job never sets it.
+#                  check. The CI jobs never set it.
+#   ORACLE_MODE    set by oracle/run.sh: native checks the python minor against
+#                  NATIVE_PYTHON_MINORS, container (the default here, as inside the image)
+#                  requires exactly PYTHON_VERSION, host skips the check (SPEC-006).
 # Fixtures are generated into a temporary directory; none is committed.
 
 set -eu
@@ -180,13 +184,53 @@ sed 's/^FFMPEG_VERSION=.*/FFMPEG_VERSION=0.0.0/' "$here/PINS" >"$T/PINS.edited"
 if pins_ok "$T/PINS.edited"; then fail "pins_match: an edited ffmpeg pin was not detected (red case)"; fi
 sed 's/^OCIO_VERSION=.*/OCIO_VERSION=0.0.0/' "$here/PINS" >"$T/PINS.edited"
 if pins_ok "$T/PINS.edited"; then fail "pins_match: an edited OCIO pin was not detected (red case)"; fi
-if [ "${ORACLE_HOST:-}" != 1 ]; then
-    # shellcheck disable=SC1091
-    py_pin=$(. "$here/PINS" && printf '%s' "$PYTHON_VERSION")
+# The interpreter pin depends on the mode (SPEC-006). Container: exactly PYTHON_VERSION, because
+# the image's Python is the pinned one. Native: the machine's own Python, whose minor must be one
+# of NATIVE_PYTHON_MINORS (the minors that have a pinned OCIO wheel hash). Host: not checked.
+# run.sh sets ORACLE_MODE; the container's own `sh selftest.sh` has none, so it is the exact case.
+selftest_mode=${ORACLE_MODE:-container}
+if [ "${ORACLE_HOST:-}" = 1 ]; then selftest_mode=host; fi
+
+# py_pin_ok MODE VERSION: is python VERSION (3.12.3) acceptable in MODE? Says why not.
+py_pin_ok() {
+    (
+        # shellcheck disable=SC1091
+        . "$here/PINS"
+        case $1 in
+            native)
+                minor=${2%.*}
+                case " $NATIVE_PYTHON_MINORS " in
+                    *" $minor "*) exit 0 ;;
+                esac
+                echo "python minor $minor ($2) is not one of: $NATIVE_PYTHON_MINORS" >&2
+                exit 1
+                ;;
+            container)
+                [ "$2" = "$PYTHON_VERSION" ] && exit 0
+                echo "python $2, pinned $PYTHON_VERSION" >&2
+                exit 1
+                ;;
+        esac
+        exit 1
+    )
+}
+
+# The rule itself, shown red next to controls. 3.12.3 is the Ubuntu 24.04 runner's Python.
+py_pin_ok native 3.12.3 || fail "pins_match: native mode rejected python 3.12.3"
+py_pin_ok native 3.13.1 || fail "pins_match: native mode rejected python 3.13.1"
+py_pin_ok native 3.14.4 || fail "pins_match: native mode rejected python 3.14.4"
+if py_pin_ok native 3.11.9 2>"$T/stderr"; then fail "pins_match: native mode accepted python 3.11 (red case)"; fi
+grep -q "minor 3.11" "$T/stderr" || fail "pins_match: the native rejection does not name the minor: $(cat "$T/stderr")"
+if py_pin_ok native 3.15.0 2>/dev/null; then fail "pins_match: native mode accepted python 3.15 (red case)"; fi
+py_pin_ok container 3.12.12 || fail "pins_match: container mode rejected python 3.12.12"
+if py_pin_ok container 3.12.3 2>"$T/stderr"; then fail "pins_match: container mode accepted python 3.12.3 (red case)"; fi
+grep -q "pinned 3.12.12" "$T/stderr" || fail "pins_match: the container rejection does not name the pin: $(cat "$T/stderr")"
+
+if [ "$selftest_mode" != host ]; then
     py_run=$("$PY" -c 'import platform; print(platform.python_version())')
-    [ "$py_pin" = "$py_run" ] || fail "pins_match: python $py_run, pinned $py_pin"
+    py_pin_ok "$selftest_mode" "$py_run" || fail "pins_match: python $py_run in $selftest_mode mode"
 fi
-pass "pins_match (control and both edited-pin faults)"
+pass "pins_match (control and both edited-pin faults, python rule for $selftest_mode mode)"
 
 # ---------------------------------------------------------------- p99_definition
 

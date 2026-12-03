@@ -146,7 +146,7 @@ Replace this section with your actual stack. Be specific about versions.
 - **Runtime:** `no_std + alloc`; optional `std` feature for `io` helpers; `wasm32-unknown-unknown` supported
 - **Framework:** none; `[dependencies]` stays empty (DEC-001)
 - **Database:** none
-- **Testing:** built-in test harness; oracle comparisons (ffmpeg, OpenColorIO) in a pinned CI container; cargo-fuzz in `fuzz/` (DEC-009, DEC-010)
+- **Testing:** built-in test harness; oracle comparisons (ffmpeg, OpenColorIO) run natively from checksummed inputs (ffmpeg built from the pinned release tarball, the hashed OpenColorIO wheel, cached outside the repository; `oracle/run.sh`), with the pinned container as an option (`ORACLE_MODE=container`) and a CI job; cargo-fuzz in `fuzz/` (DEC-009, DEC-010, DEC-013)
 - **Linter / Formatter:** `cargo fmt`, `cargo clippy` with deny-level panic lints; `#![forbid(unsafe_code)]` (DEC-003)
 - **Hosting:** crates.io (library)
 - **CI:** GitHub Actions: template gates (cost-data, validate, decisions-index) plus MSRV, `no_std`, wasm32, licence-policy (`cargo deny`) and oracle jobs, wired by the crate-skeleton spec
@@ -226,7 +226,7 @@ needs `cargo-deny`; the self-test prints `SKIP <case>` for a missing one unless
 │       └── (same structure)
 ├── src/                               # the crate (model/, parse/, write.rs, eval/, apply/, gpu.rs)
 ├── tests/                             # integration tests; tests/corpus/ test LUTs + NOTICE
-├── oracle/                            # pinned container + comparison scripts (CI only)
+├── oracle/                            # native provisioning, pinned container, comparison scripts
 ├── fuzz/                              # cargo-fuzz targets (separate crate)
 └── benches/                           # throughput benchmarks
 ```
