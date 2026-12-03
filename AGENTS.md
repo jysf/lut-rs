@@ -755,6 +755,14 @@ Then:
   `value_link` + `cost.totals`, and frame the **impact** (the outcome / who's
   better off), not the output. See `guidance/recommended-tools.md`; opt out via
   `spec.accomplishments.enabled: false`.
+  **Quality bar (lut-rs):** a brag states delivered value, concisely. Title
+  says what shipped; impact is one sentence on who can now do what (or what is
+  now proven); the description may add one "Learned:" sentence. Leave out
+  process detail (verify-round counts, mutant counts, cost, PR numbers). Spec
+  work that has no user-visible effect (skeletons, ledgers, plumbing) usually
+  gets no brag of its own: write one at stage close instead. Draft the text
+  and show the user before calling `brag_add`; if it does not tell a story of
+  value, skip it. Fix a bad entry with `brag edit` or `brag delete <id> --yes`.
 - Commit.
 
 **Cutting a release?** A release is its own spec — scaffold it with
