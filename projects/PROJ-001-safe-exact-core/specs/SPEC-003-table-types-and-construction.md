@@ -93,13 +93,13 @@ cost:
       agent: claude-sonnet-5-5
       interface: other
       basis: transcript
-      tokens_total: 320622
+      tokens_total: 3181158
       estimated_usd: null
-      duration_minutes: 1
+      duration_minutes: 3
       recorded_at: 2026-12-02
-      notes: "Rework after verify round 1. A floor: summed from the same subagent transcript (messages 43 and 44, each id counted once) before the rework commit and push; the remaining steps of the turn are not included."
+      notes: "Rework after verify round 1. Re-summed by the round 2 reviewer from the complete builder transcript: messages 43 to 61, 19 unique ids, each counted once at its largest output, through the delivered report (about 2.5 minutes). Corrects the earlier floor of 320,622, which counted two messages."
   totals:
-    tokens_total: 5843666
+    tokens_total: 8704202
     estimated_usd: 0.00
     session_count: 3
 ---
