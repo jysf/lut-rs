@@ -37,6 +37,8 @@ questions:
     notes: |
       The harness always selects interpolation explicitly. Record the finding in the
       oracle container spec. (ffmpeg's default lut3d interpolation is tetrahedral on 9.0.2.)
+      Design probe 2026-12-03 (OCIO 2.6.0 wheel, macOS): INTERP_DEFAULT = trilinear,
+      INTERP_BEST = tetrahedral. SPEC-004 re-measures on the pinned container versions.
 
   - id: throughput-target
     question: "Is 50 megapixels/s for tetrahedral u16 RGB reachable under forbid(unsafe_code) and the indexing lints, and what regression gate is stable on shared CI runners?"
@@ -142,3 +144,16 @@ questions:
       "CLF v3.0" rather than CC BY 4.0 unqualified, and "Appendix A" is correct for the
       CLF page, "Annex A" for the standard. The Vandenberg journal page lists DOI
       10.5594/JMI.2020.2965022; a search summary gave 10.5594/JMI.2020.2975452 (unconfirmed).
+
+  - id: oracle-identity-baseline
+    question: "DEC-009 says ffmpeg same-interpolation u16 comparisons should be at least 99.9% exact; an identity LUT through ffmpeg 9.0.2 is only 98.0% to 99.2% exact (maximum 1 code). Which bound should the u16 row use?"
+    priority: high
+    status: open
+    raised_by: claude
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      Design probe for SPEC-004 (macOS arm64): 256x256 random rgb48le, identity cubes of
+      size 17 and 33, tetrahedral 0.980 to 0.981 exact, trilinear 0.992, max error 1 code.
+      OCIO f32 identity is 9e-8 to 1.3e-7, so the 1e-5 row is not at risk. The pinned
+      container re-measures both; the architect amends DEC-009 (not the build agent).
