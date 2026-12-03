@@ -106,10 +106,28 @@ cost:
       duration_minutes: 1
       recorded_at: 2026-12-02
       notes: "Cost-correction turn: 8 messages, 22:53:14 to 22:53:59 UTC, each message.id counted once. Excludes the later correction turns that record this entry."
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 3709797
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-02
+      notes: "Round 1, punch list. Floor: verify subagent transcript deduped by message.id, summed before the final commit; estimated_usd null, no list rates for the model"
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 2241946
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-02
+      notes: "Verify round 2 (HANDOFF-008), punch list. Floor: transcript summed before the final edits and commit; estimated_usd null as list rates were not available to the agent"
   totals:
-    tokens_total: 6326619
+    tokens_total: 12278362
     estimated_usd: 0
-    session_count: 4
+    session_count: 6
 ---
 
 # SPEC-002: Provenance ledger
