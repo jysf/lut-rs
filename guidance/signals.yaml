@@ -115,7 +115,7 @@ signals:
   - id: cost-sum-after-final-commit
     type: process-debt
     summary: "Cost entries summed before the final commit are floors; build and verify prompts should say to sum after the last commit or label a floor."
-    evidence: "SPEC-001: build rounds 1 to 3 and verify rounds 1 to 4 were all recorded as floors and re-summed. SPEC-002: build and rework figures re-summed twice. SPEC-003: rework turn recorded at 320,622, re-summed at 3,181,158 (ten times low)"
+    evidence: "SPEC-001: build rounds 1 to 3 and verify rounds 1 to 4 were all recorded as floors and re-summed. SPEC-002: build and rework figures re-summed twice. SPEC-003: rework turn recorded at 320,622, re-summed at 3,181,158 (ten times low). SPEC-004: first build turn 9,551,667 against 14,972,715 re-summed"
     bar: null
     status: open
     disposition_at: stage-close
@@ -167,3 +167,14 @@ signals:
     last_touched: 2026-12-03
     raised_by: claude
     notes: "Have handback-sync leave estimated_usd null when no session has a value, or add the list rates to docs/cost-tracking.md."
+  - id: value-independent-checks-limits
+    type: lesson
+    summary: "A self-test check that reads a printed line (a filter graph, an interpolation read back) closes output-equivalent mutants, but cannot catch a print that differs from what is passed to the tool; and a just-over case at 1e-4 does not catch an added slack of 1e-5."
+    evidence: "SPEC-004 verify round 2: mutants N3, N7, N17 (print differs from call) and N13, N15 (1e-5 slack) survive"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "At design, name the margin at which the just-over case must still fail, and where possible observe the tool's own parse (its verbose log) instead of a print."

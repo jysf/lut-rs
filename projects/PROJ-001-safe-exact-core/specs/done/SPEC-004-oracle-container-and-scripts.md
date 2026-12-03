@@ -7,19 +7,19 @@
 task:
   id: SPEC-004
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -118,10 +118,20 @@ cost:
       duration_minutes: 10
       recorded_at: 2026-12-03
       notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (32 messages, each message.id counted once at its largest output), replacing the 2,882,494 floor. estimated_usd null: rates not applied. Approved PR 24 at d4fad3f; container self-test 56 ok on linux/aarch64; oracle and CI workflows green at d4fad3f."
+    - cycle: ship
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "main-loop, not separately metered"
   totals:
     tokens_total: 26539620
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 6
+shipped_at: 2026-12-03
 ---
 
 # SPEC-004: Oracle container and comparison scripts
@@ -225,3 +235,22 @@ Run on 2026-12-03 on the author's Mac, with ffmpeg 9.0.2 (Homebrew) and OCIO 2.6
 - For the node-fault cases, generate the faulty LUT by editing the identity text, not by a second code path that could share a bug with the thing being checked.
 - Do not weaken a case to make it pass. If a bound in "Failing Tests" does not hold on the container's tools, stop, record the measurement in `guidance/questions.yaml` and the handback, and ask.
 - Branch `feat/spec-004-oracle-container`, one PR, description from `just pr-body SPEC-004 build`.
+
+## Reflection
+
+*Appended during **ship**. Drafted by the coordinator from the build handback and the two verify rounds; edit if you disagree.*
+
+1. **What would I do differently next time?**
+   — At design, for every check ask "can the check tell the right tool call from a wrong one that gives the same output?" Round 1 found six mutants that survived because the pinned tools' defaults give the same bytes as the explicit settings (interpolation never observable), two bound comparisons had no at-the-bound control, and a failed tool run could be hidden by a stale output file. The design probe did catch the larger error earlier: the frame promised "identity at zero error", and measuring showed neither tool does that.
+
+2. **Does any template, constraint, or decision need updating?**
+   — Recorded as signals, not edited now: (a) value-independent checks (a printed filter graph, an interpolation read back from the transform) close output-equivalent mutants, but a print that can differ from what is passed still survives, and a just-over case at 1e-4 does not catch an added slack of 1e-5; (b) a self-reported cost is a floor again: the first build turn was 9,551,667 against 14,972,715 re-summed. DEC-009's 99.9% exact bound for ffmpeg `u16` cannot hold even for an identity LUT; that and the 1D finding are open questions for the architect, not edited here.
+
+3. **Is there a follow-up spec I should write now before I forget?**
+   — No new spec. SPEC-005 reuses `oracle.py` and should tighten `compare_max_abs_just_over` and `compare_min_exact_just_over` to a margin near the representable limit, and may observe ffmpeg's own parse of `interp` instead of the printed graph. The architect decides the tolerances (`identity-baseline`, `oracle-identity-baseline`) before SPEC-004's numbers are used as release gates.
+
+4. **Where was the worst defect caught?** — verify (an ffmpeg failure could be masked by a stale output file of the right size; found by mutation, not by the build's own tests).
+
+5. **What can a user do now that they couldn't before?**
+   — none directly; this spec delivers a pinned container and a tool that applies a LUT through OCIO and ffmpeg with the interpolation named explicitly and prints maximum and p99 error, each comparison shown failing for its stated reason. It records what each tool's default interpolation is and how far from exact an identity LUT really comes out.
+
