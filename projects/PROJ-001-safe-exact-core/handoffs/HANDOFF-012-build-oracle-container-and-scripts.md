@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 9551667            # REAL combined count — what cost-audit reads
+  tokens_total: 14972715            # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 75
   branch: feat/spec-004-oracle-container
   pr: 24
   completed_at: 2026-12-03         # YYYY-MM-DD
-  notes: "Floor: summed from the live subagent transcript (message.id deduplicated; input 125, output 72350, cache creation 195469, cache read 9283723) before the final commit, push and CI wait. estimated_usd left null: rates not applied. Container built and self-tested locally on linux/aarch64 only; x86_64 is exercised only in CI."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator from the complete build subagent transcript (88 messages, each message.id counted once at its largest output, 14:19 to 14:47 UTC), replacing the 9,551,667 floor the builder took before its final commits and CI wait. The rework turn after verify round 1 (4,221,254 tokens) is recorded as the second build session. estimated_usd null: rates not applied. Container built and self-tested on linux/aarch64; x86_64 exercised in CI."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-012: Oracle container and comparison scripts

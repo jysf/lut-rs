@@ -69,11 +69,59 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 15000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-012
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 14972715
+      estimated_usd: null
+      duration_minutes: 75
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete build subagent transcript (88 messages, each message.id counted once at its largest output, 14:19 to 14:47 UTC), replacing the 9,551,667 floor the builder took before its final commits and CI wait. The rework turn after verify round 1 (4,221,254 tokens) is recorded as the second build session. estimated_usd null: rates not applied. Container built and self-tested on linux/aarch64; x86_64 exercised in CI."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4221254
+      estimated_usd: null
+      duration_minutes: 20
+      recorded_at: 2026-12-03
+      notes: "Rework after verify round 1. Re-summed by the orchestrator from the complete builder transcript: 18 unique message ids after 14:47 UTC, each counted once at its largest output, through the last delivered message. The builder's own figure for this turn was 3,948,171, taken before it answered a later request for its report."
+    - cycle: verify
+      handoff: HANDOFF-013
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3766876
+      estimated_usd: null
+      duration_minutes: 6
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (31 messages, each message.id counted once at its largest output), replacing the 3,462,201 floor. estimated_usd null: rates not applied. Reviewed PR 24 at dc9335e; container self-test 48 ok on linux/aarch64, CI oracle job green on x86_64."
+    - cycle: verify
+      handoff: HANDOFF-014
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3578775
+      estimated_usd: null
+      duration_minutes: 10
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (32 messages, each message.id counted once at its largest output), replacing the 2,882,494 floor. estimated_usd null: rates not applied. Approved PR 24 at d4fad3f; container self-test 56 ok on linux/aarch64; oracle and CI workflows green at d4fad3f."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 26539620
+    estimated_usd: 0.00
+    session_count: 5
 ---
 
 # SPEC-004: Oracle container and comparison scripts
