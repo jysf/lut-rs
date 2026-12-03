@@ -183,6 +183,16 @@ transcribes it via `just handback-sync`, it does not estimate it.
   - The `oracle` workflow runs `oracle/run.sh selftest` (build plus run, no network at run time).
 - **Follow-up work identified:** the architect should settle the ffmpeg exact-fraction and lut1d tolerances (`identity-baseline`) and close `ocio-default-interp`; SPEC-005 reuses `oracle.py`.
 
+### Rework round 1 (verify punch list, head dc9335e, reworked at be7dbf4)
+
+- Punch list 1 and 2: `compare_max_abs_at_bound` (max 0.5, `--max-abs 0.5`, exit 0) and `compare_min_exact_at_bound` (199 of 200 exact, `--min-exact 0.995`, exit 0), each with a just-over red (`compare_max_abs_just_over`, `compare_min_exact_just_over`). M4 and M6 now fail on the at-bound cases.
+- Punch list 3: `ocio_tool_failure` and `ffmpeg_tool_failure` (valid header, garbage data; ffmpeg with a stale output of the exact expected size) assert exit 2 and the tool's own message (`OCIO failed`, `ffmpeg failed`) and that the stale file is gone. `oracle.py` now deletes an existing output before running either tool.
+- Punch list 4: `ocio-eval` prints `ocio-interp=<name>` read back from the transform, `ffmpeg-apply` prints `ffmpeg-graph=<graph>`. Cases `ocio_interp_selected` (linear, tetrahedral, default, best) and `ffmpeg_interp_in_graph` (all five lut3d and all five lut1d names have `interp=<name>`, `omit` has none) do not depend on output values.
+- Punch list 5: the p99 comment no longer claims 0.99 * 200 is not 198.0; it says the integer form avoids resting the definition on float rounding.
+- Mutants after rework (host tools, reviewer's script): M1 caught, M2 survives (equivalent, as reviewed), M3 caught, M4 caught (`compare_max_abs_at_bound`), M5 caught, M6 caught (`compare_min_exact_at_bound`), M7 to M11 caught, M12 caught (`ffmpeg_interp_in_graph (lut3d tetrahedral)`), M13, M14 caught, M15 caught (`ocio_interp_selected (linear)`), M16 caught (`ocio_interp_selected (tetrahedral)`), M17 caught, M18 caught (`ffmpeg_tool_failure`, message `ffmpeg failed`).
+- Container self-test after rework: 56 `ok` lines, all cases passed (linux/aarch64); the `oracle` and CI workflows are green on be7dbf4.
+- Rework cost: 2,509,359 tokens (transcript, message.id deduplicated, input 26, output 9073, cache creation 235536, cache read 2264724), a floor as it was taken before this notes commit and its push. Not appended to `cost.sessions`.
+
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
