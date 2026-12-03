@@ -58,7 +58,7 @@ handback:
   pr: 19
   completed_at: 2026-12-02               # YYYY-MM-DD
   notes: "tokens_total is a FLOOR: summed from the build subagent transcript (25 unique message ids; input 49, cache creation 144574, cache read 2730758, output 32836) after the code commit and push but before the handback commit, PR creation and final steps, which add a small tail. estimated_usd is null because list rates for claude-sonnet-5-5 are not in the repo. duration_minutes is the first-to-last message span of that transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-009: Table types and construction

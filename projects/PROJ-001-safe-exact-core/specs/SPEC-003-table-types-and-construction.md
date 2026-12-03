@@ -79,10 +79,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-02
       notes: "main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-009
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 2908217
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-02
+      notes: "tokens_total is a FLOOR: summed from the build subagent transcript (25 unique message ids; input 49, cache creation 144574, cache read 2730758, output 32836) after the code commit and push but before the handback commit, PR creation and final steps, which add a small tail. estimated_usd is null because list rates for claude-sonnet-5-5 are not in the repo. duration_minutes is the first-to-last message span of that transcript."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 2908217
+    estimated_usd: 0.00
+    session_count: 2
 ---
 
 # SPEC-003: Table types and construction
