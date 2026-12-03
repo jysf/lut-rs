@@ -50,13 +50,13 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: transcript
-  tokens_total: 25674629
+  tokens_total: 39852271
   estimated_usd: null
-  duration_minutes: 30
+  duration_minutes: 37
   branch: feat/spec-005-test-corpus
   pr: 29
   completed_at: 2026-12-03
-  notes: "A floor: summed from the agent transcript (each message.id once, largest output_tokens) before the final commit, push and CI wait. estimated_usd is null because the list rates of claude-sonnet-5-5 are not known to the build agent; the orchestrator can price it from the same transcript."
+  notes: "Summed from the agent transcript (each message.id once, largest output_tokens) after the last push and the green CI run, before the final commit that records this number; a small floor. estimated_usd is null because the list rates of claude-sonnet-5-5 are not known to the build agent; the orchestrator can price it from the same transcript."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -169,9 +169,9 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** see `handback.tokens_total` above. A floor: summed from the agent's own transcript (each `message.id` once, largest `output_tokens`; input + cache creation + cache read + output) before the final commit, push and CI wait.
+- **Tokens (total):** see `handback.tokens_total` above: 271 input, 395,091 cache creation, 39,280,099 cache read and 176,810 output tokens over 136 messages, from the agent's own transcript (each `message.id` once, largest `output_tokens`), measured after the last push and the green CI run and before the final commit that records it. A small floor. Two CI rounds (the first oracle run failed on the container's different tier-2 bytes) are included.
 - **Estimated USD:** null; the list rates of the model that ran (`claude-sonnet-5-5`) are not known to the build agent.
-- **Duration (minutes):** about 30 of wall time, from the transcript's first timestamp.
+- **Duration (minutes):** about 37 of wall time, from the transcript's first timestamp.
 - **Source of the number:** the session transcript under the agent's `subagents/` directory (`basis: transcript`).
 
 ### Drift and new artifacts
