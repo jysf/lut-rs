@@ -99,7 +99,7 @@ The crate skeleton comes first because the `justfile` recipes (`build`, `test`, 
 Ordered. Run `just frame-stage STAGE-001` to turn each line into a spec at `cycle: frame`.
 
 - [x] SPEC-001 (shipped) [M] Crate skeleton and CI gates: `Cargo.toml`, `deny.toml`, `rust-toolchain`, `clippy.toml`, lints, `app.just` recipes wired, extension of `.github/workflows/ci.yml` (MSRV, `no_std`, wasm32 and licence-policy jobs, each shown red), and the choice of wasm32 test runner
-- [ ] SPEC-002 (build) [S] Provenance ledger: `docs/provenance.md` with source and terms for every algorithm and format fact; re-check the CLF CC BY 4.0 licence and Vandenberg and Andriani (SMPTE MIJ 129(2), 2020); cite Luxen as background by its real title; mark the Resolve copy secondary
+- [x] SPEC-002 (shipped) [S] Provenance ledger: `docs/provenance.md` with source and terms for every algorithm and format fact; re-check the CLF CC BY 4.0 licence and Vandenberg and Andriani (SMPTE MIJ 129(2), 2020); cite Luxen as background by its real title; mark the Resolve copy secondary
 - [ ] SPEC-003 (frame) [M] Table types and construction: `Domain`, `Lut1d`, `Lut3d`, `identity`, `bake`, `from_table`, table access, `Send + Sync`, and the error types they need (`src/error.rs`: `SizeError`, `TableError`)
 - [ ] SPEC-004 (frame) [M] Oracle container and comparison scripts: pinned ffmpeg and OCIO, max/p99 error output, identity at zero error, deliberate fault red, default-interpolation findings recorded
 - [ ] SPEC-005 (frame) [M] Test corpus: tiers 1 to 3 with `NOTICE`, tier-4 fetch script, sidecars recording generating commands
