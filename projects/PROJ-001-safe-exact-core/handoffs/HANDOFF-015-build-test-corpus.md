@@ -201,3 +201,24 @@ transcribes it via `just handback-sync`, it does not estimate it.
 
 4. **Which kind of context problem was the worst one above?** — one word from the fixed vocabulary:
    — actionability
+
+### Rework after verify (HANDOFF-017 punch list, new PR from `feat/spec-005-rework`)
+
+Items 1 to 9 and 11 are fixed; item 10 is deferred (see below). Each fix was checked by re-running the verifier's mutant, or a new one, and each goes red for the stated reason.
+
+| # | Fix | Mutant that now goes red |
+|---|---|---|
+| 1 | `regen_tier2.sh --selftest` shows the container-strict path (`CORPUS_ASSUME_HOST=0`): a `HOST_DIFFERS` file with other bytes (sidecar checksum kept consistent) must fail there and is informational only in host mode. `CORPUS_STRICT` is gone; the self-test no longer forces a mode on every case. | S1 (leniency without the host condition): `container mode: a HOST_DIFFERS file with other bytes fails` |
+| 2 | `--check` compares every committed cube with its sidecar sha256 first (fails in both modes), and host INFO applies only to the three named files (`HOST_DIFFERS`). README rewritten to match. | R3d/e (changed byte, stale sidecar): `host mode: a changed cube whose sidecar sha256 is stale fails`; widening the leniency to any file: `host mode: a host-stable file with other bytes fails`; dropping the checksum check: red |
+| 3 | `--selftest` runs on a macOS host: controls use the host-stable files, the damaged copies carry a re-summed sidecar so only the byte comparison can notice. Passes on the host here; in the container the same cases run unchanged (the INFO bound is shown by simulated damage, not by real host differences). | the host control used to fail; it now passes |
+| 4 | Sidecar output names `../x.cube`, `/x.cube`, `.hidden.cube`, `sub/x.cube` are refused before anything runs. | S4 (rule dropped): `output name ../x.cube was not refused` |
+| 5 | A tier-3 `NOTICE` entry must carry non-empty `source`, `commit` and `licence` fields (the set is pinned to the three); red case per missing and per empty field. | R5c (check disabled) and a reduced field set: red |
+| 6 | A primary reader row given to a second file fails naming the row and the count 2. | R7 (`count != 1` weakened to `== 0`): `tier1_manifest_complete` |
+| 7 | `BUDGET_BYTES` is the literal 4,194,304 and the tests assert 4,194,304 passes and 4,194,305 fails, independent of the constant. | R6 (`BUDGET_BYTES + 1`): `corpus_size_budget` |
+| 8 | A CRLF file with one extra lone CR fails `crlf` ("9 LF, 9 CRLF, 10 CR"). | R8 (`cr == lf` dropped): `tier1_property_checks` |
+| 9 | The marker set is pinned by a literal `assert_eq!`; the account name is no longer a marker (the `/Users/` and `/home/` prefixes cover home paths). | R11 (`/Users/` removed) or any added marker: red |
+| 11 | `oracle/selftest.sh` uses one variable each (`MAX_ABS_JUST_OVER`, `MIN_EXACT_JUST_OVER`) for the case and its slack mutant. | loosening `MIN_EXACT_JUST_OVER` to 0.9951 (O4/O9): `mutant_min_exact_slack_1e-5` fails; likewise for max_abs |
+
+**Deferred: item 10** (pin each primary row's expected lenient and strict value to the brief's cell text, and the DEC-005 rows to a literal list). Low priority per the verifier; a change to the generator and manifest together (R4b/c) still survives. A follow-up spec or the STAGE-002 reader tests can take it.
+
+**Not verified:** the container's own run of the reworked `--selftest` and `--check` (the oracle job on the rework PR is the first run; Docker was not started). On the host: `cargo test --locked` (host and 1.90.0 through `REQUIRE_ALL=1 just gates`, exit 0), `just validate`, `regen_tier2.sh --check` and `--selftest`, `fetch_selftest.sh` and `oracle/run.sh selftest` (host mode) all pass.

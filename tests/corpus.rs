@@ -57,7 +57,7 @@ const READER_ROWS: [&str; 21] = [
 
 const OUTCOMES: [&str; 3] = ["accept", "accept+warn", "error"];
 const MANIFEST_HEADER: &str = "file\trow\tlenient\tstrict\tocio\tnote";
-const BUDGET_BYTES: u64 = 4 * 1024 * 1024;
+const BUDGET_BYTES: u64 = 4_194_304;
 
 // ---------------------------------------------------------------- tier-1 generator
 
@@ -1350,7 +1350,12 @@ fn check_properties(root: &Path) -> Vec<String> {
 struct Entry {
     file: String,
     sha256: String,
+    /// The names of the non-empty `key: value` fields after the file name.
+    keys: Vec<String>,
 }
+
+/// What a tier-3 entry must record besides the checksum (the spec: source URL, commit, licence).
+const TIER3_FIELDS: [&str; 3] = ["source", "commit", "licence"];
 
 fn notice_entries(notice: &str) -> Vec<Entry> {
     notice
@@ -1359,16 +1364,22 @@ fn notice_entries(notice: &str) -> Vec<Entry> {
             let rest = line.strip_prefix("file: ")?;
             let mut file = None;
             let mut sha = None;
+            let mut keys = Vec::new();
             for part in rest.split(" | ") {
                 if file.is_none() {
                     file = Some(part.trim().to_string());
                 } else if let Some(hex) = part.trim().strip_prefix("sha256: ") {
                     sha = Some(hex.trim().to_string());
+                } else if let Some((key, value)) = part.split_once(": ")
+                    && !value.trim().is_empty()
+                {
+                    keys.push(key.trim().to_string());
                 }
             }
             Some(Entry {
                 file: file?,
                 sha256: sha.unwrap_or_default(),
+                keys,
             })
         })
         .collect()
@@ -1408,6 +1419,15 @@ fn check_notice(root: &Path) -> Vec<String> {
                         "{file}: NOTICE sha256 {} does not match the file's checksum {actual}",
                         entry.sha256
                     ));
+                }
+                if file.starts_with("tier3/") {
+                    for field in TIER3_FIELDS {
+                        if !entry.keys.iter().any(|k| k == field) {
+                            errors.push(format!(
+                                "{file}: NOTICE entry has no `{field}:` field (a tier-3 entry records source, commit and licence)"
+                            ));
+                        }
+                    }
                 }
             }
         }
@@ -1470,14 +1490,13 @@ fn check_budget(sizes: &[(String, u64)]) -> Result<(), String> {
 }
 
 /// Lines that would leak a home directory, a scratch path or a user name (DEC-011).
-const PRIVATE_MARKERS: [&str; 7] = [
+const PRIVATE_MARKERS: [&str; 6] = [
     "/Users/",
     "/home/",
     "C:\\",
     "\\Users\\",
     "/var/folders",
     "/private/tmp",
-    "jyashinsky",
 ];
 
 fn check_public_text(files: &[(String, String)]) -> Vec<String> {
@@ -1687,6 +1706,20 @@ fn tier1_manifest_complete() {
         &[&format!("`{missing}` appears 0 times")],
     );
 
+    // Red: a primary row listed twice (a variant given the primary's name) names the row and the
+    // count; the real manifest, where each appears once, is the control above.
+    let twice = READER_ROWS[15];
+    let copy = rewrite("man-twice", &|t| {
+        t.replace(
+            &format!("long_line_250.cube\t{twice} / exactly 250, at the bound"),
+            &format!("long_line_250.cube\t{twice}"),
+        )
+    });
+    assert_names(
+        &check_manifest(copy.path()),
+        &[&format!("`{twice}` appears 2 times")],
+    );
+
     // Red: an extra unlisted cube names the file.
     let copy = corpus_copy("man-extra");
     fs::write(copy.path().join("tier1/stray.cube"), b"LUT_3D_SIZE 2\n").expect("writable");
@@ -1788,6 +1821,14 @@ fn tier1_property_checks() {
             .into_bytes()
     });
     assert_names(&errors, &["`crlf`"]);
+    // At the bound the other way: every line CRLF but one extra lone CR still fails.
+    let errors = damaged("p-crlf-extra-cr", "tier1/crlf.cube", &|b| {
+        String::from_utf8(b)
+            .expect("ASCII")
+            .replacen("\r\n", "\r\r\n", 1)
+            .into_bytes()
+    });
+    assert_names(&errors, &["`crlf`", "9 LF, 9 CRLF, 10 CR"]);
     // A lone-CR file must not count as the CRLF row, and the reverse.
     let errors = damaged("p-crlf-cr", "tier1/lone_cr.cube", &|b| {
         String::from_utf8(b)
@@ -1882,7 +1923,7 @@ fn notice_matches_files() {
             .map(|l| format!("{l}\n"))
             .collect();
         notice.push_str(&format!(
-            "file: tier3/example.cube | sha256: {} | source: example\n",
+            "file: tier3/example.cube | sha256: {} | source: https://example.invalid/repo | commit: 0123456789abcdef | licence: CC0-1.0\n",
             sha256_hex(&bytes)
         ));
         fs::write(&path, notice).expect("writable");
@@ -1900,6 +1941,49 @@ fn notice_matches_files() {
         &check_notice(copy.path()),
         &["tier3/example.cube", "does not match the file's checksum"],
     );
+
+    // Red: a tier-3 entry missing its source, commit or licence names the field; an empty value
+    // counts as missing.
+    // The required set is pinned to the spec's three, apart from the constant the loop uses.
+    assert_eq!(TIER3_FIELDS, ["source", "commit", "licence"]);
+    for field in TIER3_FIELDS {
+        let copy = with_tier3(&format!("n-field-{field}"));
+        edit(copy.path(), "NOTICE", |b| {
+            let text = String::from_utf8(b).expect("UTF-8");
+            let kept: Vec<String> = text
+                .lines()
+                .map(|l| {
+                    if l.starts_with("file: tier3/example.cube") {
+                        l.split(" | ")
+                            .filter(|part| !part.starts_with(&format!("{field}: ")))
+                            .collect::<Vec<_>>()
+                            .join(" | ")
+                    } else {
+                        l.to_string()
+                    }
+                })
+                .collect();
+            (kept.join("\n") + "\n").into_bytes()
+        });
+        assert_names(
+            &check_notice(copy.path()),
+            &["tier3/example.cube", &format!("no `{field}:` field")],
+        );
+        let copy = with_tier3(&format!("n-empty-{field}"));
+        edit(copy.path(), "NOTICE", |b| {
+            let text = String::from_utf8(b).expect("UTF-8");
+            let marker = match field {
+                "source" => "source: https://example.invalid/repo",
+                "commit" => "commit: 0123456789abcdef",
+                _ => "licence: CC0-1.0",
+            };
+            text.replace(marker, &format!("{field}: ")).into_bytes()
+        });
+        assert_names(
+            &check_notice(copy.path()),
+            &["tier3/example.cube", &format!("no `{field}:` field")],
+        );
+    }
 
     // Red: a file with no entry names the file.
     let copy = with_tier3("n-noentry");
@@ -1986,8 +2070,12 @@ fn corpus_size_budget() {
     let big = vec![("tier3/big.cube".to_string(), 5 * 1024 * 1024)];
     let err = check_budget(&big).expect_err("5 MiB is over budget");
     assert!(err.contains("budget") && err.contains("4 MiB"), "{err}");
-    assert!(check_budget(&[("a".into(), BUDGET_BYTES)]).is_ok());
-    assert!(check_budget(&[("a".into(), BUDGET_BYTES + 1)]).is_err());
+    // The budget is the literal 4 MiB, pinned apart from the constant.
+    assert_eq!(BUDGET_BYTES, 4_194_304);
+    assert!(check_budget(&[("a".into(), 4_194_304)]).is_ok());
+    let over =
+        check_budget(&[("a".into(), 4_194_303), ("b".into(), 2)]).expect_err("one byte over");
+    assert!(over.contains("4194305 bytes"), "{over}");
 }
 
 #[test]
@@ -2015,6 +2103,19 @@ fn public_friendly_text() {
     );
     assert_clean(&check_public_text(&files));
 
+    // The set is pinned here, so removing a marker from the list cannot go unnoticed. Home
+    // directories are caught by their prefix; no account name is committed.
+    assert_eq!(
+        PRIVATE_MARKERS,
+        [
+            "/Users/",
+            "/home/",
+            "C:\\",
+            "\\Users\\",
+            "/var/folders",
+            "/private/tmp"
+        ]
+    );
     // Red: each marker is caught and named; the lookalikes are the at-the-bound controls.
     for marker in PRIVATE_MARKERS {
         let line = format!("see {marker}example/file.cube");

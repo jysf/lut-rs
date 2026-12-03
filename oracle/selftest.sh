@@ -225,8 +225,12 @@ cmp_case compare_min_exact_at_bound 0 ok "$T/p99-a.f32" "$T/edge-b.f32" --kind f
 # Just over the bound by the smallest step a double can take (0.5 and 0.995 are the values
 # above): an added slack of any size, down to 1e-16, turns these two cases green, and the
 # slack mutants below show that they then fail the self-test (SPEC-005, from SPEC-004 verify).
-cmp_case compare_max_abs_just_over 1 max_abs "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.49999999999999994
-cmp_case compare_min_exact_just_over 1 min_exact "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.9950000000000001
+# One variable each, shared by the case and its slack mutant below, so loosening a margin
+# loosens both and the mutant goes red (SPEC-005 rework).
+MAX_ABS_JUST_OVER=0.49999999999999994
+MIN_EXACT_JUST_OVER=0.9950000000000001
+cmp_case compare_max_abs_just_over 1 max_abs "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs "$MAX_ABS_JUST_OVER"
+cmp_case compare_min_exact_just_over 1 min_exact "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact "$MIN_EXACT_JUST_OVER"
 # The OCIO bound is 1e-6 for the identity checks and 1e-5 for node faults, so the slack that
 # matters is 1e-6 on a bound of 1e-6. One error of exactly the f32 below 1e-6 (9.99999997e-7) and
 # one of the next f32 up (1.00000011e-6, just over): the first passes at 1e-6, the second fails
@@ -251,11 +255,11 @@ mutant_survives() {
     pass "$name (mutant exits 0 where the case wants 1)"
 }
 mutant_survives mutant_max_abs_slack_1e-5 's/max_err > args.max_abs:/max_err > args.max_abs + 1e-5:/' \
-    "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.49999999999999994
+    "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs "$MAX_ABS_JUST_OVER"
 mutant_survives mutant_max_abs_slack_1e-6_at_1e-6 's/max_err > args.max_abs:/max_err > args.max_abs + 1e-6:/' \
     "$T/p99-a.f32" "$T/ocio-over.f32" --kind f32 --max-abs 1e-6
 mutant_survives mutant_min_exact_slack_1e-5 's/exact < args.min_exact:/exact < args.min_exact - 1e-5:/' \
-    "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.9950000000000001
+    "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact "$MIN_EXACT_JUST_OVER"
 # Kind and bound must agree.
 expect_exit compare_wrong_bound_for_kind 2 compare "$T/p99-a.f32" "$T/p99-a.f32" --kind f32 --max-codes 1
 pass compare_wrong_bound_for_kind

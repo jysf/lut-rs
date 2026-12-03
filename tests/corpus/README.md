@@ -73,11 +73,19 @@ OpenColorIO 2.6.0 as in `oracle/PINS`). The macOS arm64 host tools, same OpenCol
 other digits in the last place for the three files that involve the ACES conversion: 204 of the
 4,913 rows of `iridas_acescg_to_srgb_17.cube` (and the identical Resolve 3D-only file) and 848 rows
 of `resolve_shaper_3d_17.cube` differ, each by 1e-6 in one number as far as the first rows show; the
-two files that hold only the sRGB and gamma 2.2 curves are byte-identical on both. So the host
-`regen_tier2.sh --check` prints `INFO` for those three files and does not fail; the oracle workflow
-runs it in the container, where it is strict, and keeps the freshly baked files as an artifact. After
-a change to a tier-2 command, or if a new container build prints other digits, download that
-artifact and run `regen_tier2.sh --adopt <dir>` to commit the container's bytes.
+two files that hold only the sRGB and gamma 2.2 curves are byte-identical on both. The host
+`regen_tier2.sh --check` first checks every committed cube against the sha256 in its sidecar (any
+mismatch fails), then compares a fresh bake: a byte difference prints `INFO` and passes only for
+those three named files (`HOST_DIFFERS` in the script) and only with host tools; in any other file,
+or in the container (the oracle workflow, strict for every file), it fails. The workflow keeps the
+freshly baked files as an artifact. After a change to a tier-2 command, or if a new container build
+prints other digits, download that artifact and run `regen_tier2.sh --adopt <dir>` to commit the
+container's bytes.
+
+`regen_tier2.sh --selftest` runs on a host and in the container: its controls use the host-stable
+files, and it shows both the container-strict and the host-lenient path red (a changed file, a stale
+sidecar checksum, a wrong tool version, a command that is not `ociobakelut`, an output name that
+could leave the temporary directory).
 
 ## Tier 3
 
