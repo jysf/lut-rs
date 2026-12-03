@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-005
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 8487253         # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 9
+  branch: verify/spec-005
+  pr: 29
+  completed_at: 2026-12-03         # YYYY-MM-DD
+  notes: "Verify round 1 of merged PR 29 (main at fea208f), local branch verify/spec-005, not pushed. tokens_total is summed from this agent's own transcript (each message.id once, largest output_tokens) just before the commit that records it, so it is a small floor. estimated_usd is null because the list rates of claude-opus-5-5 are not in docs/cost-tracking.md; the orchestrator can price it from the same transcript."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -180,49 +180,103 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** reviewed merged PR 29 (main at fea208f, identical tree to the PR head 8b0d8d1); notes on the local branch `verify/spec-005`, not pushed.
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** Mostly. The corpus, manifest, tier 2, tier 3, tier 4 and the oracle margins do what the spec asks, and every check passes. But mutation testing found checks that can be weakened with nothing going red (the punch list below), and the handback's claim that `regen_tier2.sh --selftest` passes on the host no longer holds.
+- **For `verify`:** ⚠ PUNCH LIST (11 items, below).
+
+**Checks run (host, macOS arm64, `ORACLE_HOST=1`, no Docker):**
+
+- `REQUIRE_ALL=1 just gates`: green (fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny, zero-deps). `tests/corpus.rs` runs 10 tests on the host and on 1.90.0 and 0 on `wasm32-wasip1` (gated with `#![cfg(not(target_os = "wasi"))]`; it reads files, so the gate is sensible). `just validate`: green. No change under `src/`, `Cargo.toml`, `Cargo.lock` or `deny.toml`. The corpus is 2,949,174 bytes, under the 4 MiB budget. `cargo test` uses no network.
+- `oracle/run.sh selftest`: green with `ORACLE_PYTHON` set to the Python that can import PyOpenColorIO. It fails at `pins_match` with the default `python3`, which is an environment issue, not a fault.
+- `regen_tier2.sh --check` on the host exits 0 and prints `INFO` for the three ACES files. `--selftest` on the host **fails at its own control** (`control: --check failed on an undamaged copy`), because the control runs strict on all five files and three of them differ on macOS. It passes when given a copy that holds only the two files whose host bytes match the container's. The PR 29 oracle job (container, head 8b0d8d1) shows all five files `ok`, `--selftest` green and `fetch_selftest.sh` green.
+- `fetch_selftest.sh`: green.
+- `observe_ocio.sh` re-run on the host: all 54 verdicts and messages equal the manifest's `ocio` column exactly. All 14 rows where OCIO disagrees with the lenient column have a note, and the test enforces that (mutant R14). The two `OPEN:` rows also have notes. Nothing is hidden.
+- Tier 3 was checked through the GitHub API and raw files at the pinned commits. Both `LICENSE` files are the CC0 1.0 legal code, with sha256 `a2010f34…0499` as recorded. Both committed files are byte-identical to the upstream files (sha256 `a071ca4e…3b6f` and `90549cff…c80a`). The file lists match the handback. The IRCGraphic repository also holds a zip that was not taken. Its README describes the Gyroflow LUT as the author's own utility and gives no per-file terms. No file from the RocketStock or FilterGrade packs was touched (the names appear only in the spec). `NOTICE` matches the files, and ledger rows P-13 to P-15 are present.
+
+**Mutants** (each applied to the working tree, run, and restored byte for byte; `git status` was clean afterwards; script at the scratchpad `mutate.py`):
+
+| # | Mutant | Caught by |
+|---|---|---|
+| R1a | generator: node 3 of the 2-point table `1 1 1` | `tier1_files_match_generator` |
+| R1b | generator: invert uses green for blue | `tier1_files_match_generator` |
+| R1c | generator: long line built at 252 bytes | `tier1_files_match_generator` |
+| R2a | manifest: row names of crlf and lone_cr swapped | `tier1_manifest_complete` |
+| R2b | manifest: file names of bom and crlf rows swapped | `tier1_manifest_complete` |
+| R2c | manifest: ocio cells of comments and bom swapped | `tier1_manifest_complete` |
+| R3a | tier 1 `identity_2.cube` one byte | `tier1_files_match_generator` |
+| R3b | tier 3 `green_to_white.cube` one byte | `notice_matches_files` |
+| R3c | tier 2 `resolve_shaper_3d_17.cube` one byte | `notice_matches_files` (cargo) |
+| R3d/e | the same damage, and one byte in host-stable `iridas_srgb_to_g22_17.cube`, under host `--check` | **SURVIVED** (exit 0, INFO for every file) |
+| R4a | manifest only: blank_lines strict flipped | `tier1_manifest_complete` |
+| R4b/c | generator and manifest flipped together (blank_lines strict; number_nan lenient) | **SURVIVED** |
+| R5a/b | NOTICE: tier-3 entry removed / tier-2 entry removed | `notice_matches_files` |
+| R5c | NOTICE: source, commit and licence fields removed (sha kept) | **SURVIVED** |
+| R6 | `BUDGET_BYTES` + 1 | **SURVIVED** (8 MiB is caught by `corpus_size_budget`, `identity_65_in_memory`) |
+| R7 | "appears once" weakened to "appears at least once" | **SURVIVED** |
+| R8 | crlf predicate without `cr == lf` | **SURVIVED** |
+| R9 | tier-1 length difference ignored | `tier1_files_match_generator` |
+| R10 | sidecar sha256 not compared | `notice_matches_files` |
+| R11 | `/Users/` removed from the private markers | **SURVIVED** |
+| R12 | bom predicate checks two bytes | `tier1_property_checks` |
+| R13 | long_line predicate `>=` | `tier1_property_checks` |
+| R14 | OCIO divergence needs no note | `tier1_manifest_complete` |
+| S1 | regen: host INFO leniency applies without `ORACLE_HOST` (so in CI too) | **SURVIVED** `--selftest` |
+| S2 | regen: byte comparison always ok | `--selftest` (cubesize 16) |
+| S3 | regen: tool version not compared | `--selftest` (version) |
+| S4 | regen: output-name rule (`*/* \| .*`) dropped | **SURVIVED** `--selftest` |
+| S5 | regen: stale output not removed before bake | survived; equivalent in the current flows (fresh temp dir per run, a failed bake already `fail`s) |
+| S6 | regen: `ociobakelut` prefix rule dropped | `--selftest` |
+| F1–F6 | fetch: checksum skipped; `..` allowed; stale file kept; every curl failure treated as "no network"; `http://` allowed; download written straight to the cache name | `fetch_selftest.sh`: each caught (wrong checksum, `a..b.cube`, stale file, missing source, http url, wrong checksum) |
+| O1/O2/O3 | `oracle.py` +1e-5 on max_abs, −1e-5 on min_exact, +1e-6 on max_abs | `compare_max_abs_just_over`, `compare_min_exact_just_over`, `compare_max_abs_just_over` |
+| O10 | min_exact slack applied before the comparison (the line itself untouched) | `compare_min_exact_just_over` |
+| O5 | max_abs case loosened to 0.4999 and +1e-5 slack | `compare_max_abs_1e6_just_over` (the 1e-6 case backs it up) |
+| O4/O9 | min_exact case loosened to 0.9951 (alone; and with a −1e-5 slack set before the comparison) | **SURVIVED** |
+
+**Judgements asked for in the handoff:**
+
+- Pair-row naming (`<row> / <variant>`, primary name exactly once; `DEC-005 / …`, `Synthetic / …`): sound, and it keeps "appears once" meaningful. But "once" is only tested against zero (item 6).
+- `open` rows recorded as DEC-005 values with an `OPEN:` note: sound. DEC-005 lines 40–41 decide both rows, the three-value invariant holds, and the question is raised. I checked every primary and DEC-005 row's two columns by hand against the brief's table and DEC-005, and all are right today.
+- Tier 2 on the host: yes, a silent pass for a real fault. Host `--check` treats every byte difference as INFO, including the two files the README says match. It never compares a committed cube with its sidecar sha256. `cargo test` (sha) and the container job do catch unrecorded damage.
+- `oracle/run.sh exec`: the container path runs with `--network none` in the pinned image. Baking samples an analytic built-in transform at grid nodes, and the OCIO evaluations in the notes are at nodes, so there is no implicit interpolation. In host mode `exec` runs whatever is on PATH without a pins check. `regen_tier2.sh` guards this with its version comparison, but `observe_ocio.sh --update` does not (non-blocking).
+
+**PUNCH LIST**
+
+1. `regen_tier2.sh --selftest` never exercises the non-strict path: every case sets `CORPUS_STRICT=1`. Dropping the `ORACLE_HOST = 1` condition from the INFO branch (S1) turns the oracle job's own `--check` (which sets no `CORPUS_STRICT`) into INFO-and-exit-0 for any difference, and the self-test stays green. Add a red case that runs `--check` on a damaged copy without `CORPUS_STRICT` in the container path and expects exit 1.
+2. Host `--check` prints INFO and exits 0 for a byte difference in **any** tier-2 file. That includes the two files whose host bytes match the container's, which contradicts `tests/corpus/README.md` ("prints `INFO` for those three files"), and it never checks the committed cube against its sidecar `sha256:` (R3d/e). Keep host leniency to the files known to differ, or check the sidecar sha256 first so committed-file damage is red on every platform. Make the README match.
+3. `regen_tier2.sh --selftest` fails on the host at its control since the container bytes were adopted, but HANDOFF-015 lists it among the checks that pass. Make it runnable on the host (for example, a strict control over the host-stable files only), or state in the README that it runs only in the container.
+4. No red case for `bake`'s output-name rule (`*/* | .*`): with the rule deleted, `--selftest` stays green (S4). Add a sidecar whose output name is `../x.cube` (and `/x.cube`) and expect it refused before anything runs.
+5. `notice_matches_files` checks only `file:` and `sha256:` on tier-3 entries. An entry with its source, commit and licence removed passes (R5c), though the acceptance criterion requires source URL, commit, licence location and sha256. Require those fields, with a red case.
+6. "Every reader-row name appears once" is only shown red for zero. Weakening the check to `count == 0` survives (R7). Add a red case with a primary row listed twice.
+7. The 4 MiB budget is not pinned: `BUDGET_BYTES + 1` survives (R6) because the boundary assertions use the constant itself. Assert the boundary against the literal 4,194,304.
+8. The crlf predicate's `cr == lf` clause has no red case (R8). Add a CRLF file with one extra lone CR that must fail `crlf`.
+9. `public_friendly_text`'s red loop iterates `PRIVATE_MARKERS` itself, so removing a marker survives (R11). Pin the expected set. Also reconsider committing the local account name as a marker (`tests/corpus.rs:1480`). The `/Users/` and `/home/` prefixes already catch home paths, and the name is not otherwise in the corpus files.
+10. The expected outcomes are tied only to the generator, not to their sources. Changing the generator and the manifest together (blank_lines strict, number_nan lenient) survives (R4b/c). Pin each primary row's lenient and strict values to the brief's cell text (a literal cell-to-outcome map checked against `brief_table_rows`), and the DEC-005 rows to a literal list. Low priority, because all values are right today.
+11. The tightened min_exact margin lives in two copies of one literal (`oracle/selftest.sh` lines 229 and 258). Loosening the case alone back to `0.9951` survives, and does so even with a real −1e-5 slack set before the comparison (O4/O9). Use one variable for the case and its mutant. max_abs is backed up by the 1e-6 case (O5).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 8,487,253, of which 99 input, 226,004 cache creation, 8,212,838 cache read and 48,312 output tokens over 50 messages. A small floor, measured just before the commit that records it.
+- **Estimated USD:** null (the list rates of `claude-opus-5-5` are not in `docs/cost-tracking.md`).
+- **Duration (minutes):** 9, from the transcript's first and last timestamps.
+- **Source of the number:** this agent's transcript under the session's `subagents/` directory, counting each `message.id` once at its largest `output_tokens` (`basis: transcript`). It does not re-sum the builder's 39,852,271.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none by the verifier. The builder's deviations (`oracle/run.sh exec`, 54 files, extras) are reasonable and recorded in HANDOFF-015.
+- **Follow-up work identified:** the 11 punch items, as one rework PR. Separately and non-blocking: `observe_ocio.sh --update` has no OCIO version guard in host mode.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The handoff said to run the checks with `ORACLE_HOST=1` but not that `oracle/run.sh selftest` then needs `ORACLE_PYTHON` pointing at the OCIO tool's Python, or that `regen_tier2.sh --selftest` cannot pass on a macOS host against the container's bytes. Both looked like failures until I found out why.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The spec's "Tier 2" text ("the host check prints the difference as informational") leaves open which files may be informational. That is where item 2 came from. Nothing else was missing.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the mutation driver first and run the host-only workarounds (a host-stable tier-2 copy, `ORACLE_PYTHON`) as its controls, before reading the code in full.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?** — one word from the fixed vocabulary:
+   — fidelity
