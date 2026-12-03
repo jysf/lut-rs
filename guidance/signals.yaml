@@ -178,3 +178,36 @@ signals:
     last_touched: 2026-12-03
     raised_by: claude
     notes: "At design, name the margin at which the just-over case must still fail, and where possible observe the tool's own parse (its verbose log) instead of a print."
+  - id: selftest-host-cannot-show-strict-red
+    type: lesson
+    summary: "A self-test run on a host where some outputs really differ cannot show the strict path red for those files, because the case is red with or without the damage; only the container run has teeth."
+    evidence: "SPEC-005 verify round 2: mutant N16 survives on the host and in a simulated container, and is caught only by the container job"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "A host-tools wrapper with ORACLE_HOST unset gives a cheap simulated container mode for mutation runs; say in the spec which cases only the container can show."
+  - id: pinned-list-same-file
+    type: lesson
+    summary: "Pinning a list with a literal in the same test file closes removal mutants but not a consistent edit of list and pin."
+    evidence: "SPEC-005 verify round 2: R11 goes red only as a type error; N7 (a host-stable file added to HOST_DIFFERS) survives"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "Pin against an independent source (the brief's table, a sidecar) or loop the red case over every member."
+  - id: corpus-spec-wording-conflicts
+    type: process-debt
+    summary: "The build spec held two internal wording conflicts that the builder, as a subagent, resolved alone."
+    evidence: "SPEC-005 handback: 'appears once' against 'two files for pair rows'; 'record as open' against 'three allowed values'"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "At design, re-read each Failing Test against each Output and acceptance line for conflicts before writing the handoff."

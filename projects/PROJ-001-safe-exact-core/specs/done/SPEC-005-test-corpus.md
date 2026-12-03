@@ -7,19 +7,19 @@
 task:
   id: SPEC-005
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -118,10 +118,20 @@ cost:
       duration_minutes: 8
       recorded_at: 2026-12-03
       notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (46 messages, each message.id counted once at its largest output), replacing the 5,683,748 floor. Reviewed rework PR 30 at 241a252; verdict approved. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "main-loop, not separately metered"
   totals:
     tokens_total: 67659329
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 6
+shipped_at: 2026-12-03
 ---
 
 # SPEC-005: Test corpus
@@ -224,3 +234,21 @@ Each red case asserts the failure message names the rule, so it cannot pass for 
 - The tier-1 test reads files with `std::fs`. Gate it off under WASI if the wasmtime run has no file access, and say so; the host and MSRV runs still cover it.
 - Tier 3: read the licence file of the repository at a pinned commit and any per-file notice; a repository-level CC0 is acceptable only if nothing in the repository says some files are different. Record the commit SHA, not a branch. If any doubt remains, commit nothing from that source.
 - Branch `feat/spec-005-test-corpus`, one PR, description from `just pr-body SPEC-005 build`. Cost: sum your transcript after your last commit, push and CI wait, or label it a floor; do not append your own session to `cost.sessions`.
+
+## Reflection
+
+*Appended during **ship**. Drafted by the coordinator from the build handback and the two verify rounds; edit if you disagree.*
+
+1. **What would I do differently next time?**
+   — Design the self-test for the host it will run on. The first build committed tier-2 bytes from a macOS host that the Linux container could not reproduce, so the container's bytes had to be adopted afterwards, and the strict path could then not be shown red on a host where three files really differ (a case is red with or without damage). Also settle the wording conflicts in the spec before build: "appears once" against "two files for pair rows", and "record as open" against the three allowed values, were resolved by the builder alone.
+
+2. **Does any template, constraint, or decision need updating?**
+   — Recorded as signals, not edited now: (a) a self-test that runs where some outputs really differ cannot show its strict path red there; a host-tools wrapper with `ORACLE_HOST` unset gives a cheap simulated container mode for mutation runs; (b) a list pinned by a literal in the same test file closes removal mutants but not a consistent edit of list and pin; (c) a self-reported cost is a floor again (build 39.9M reported, 41.4M re-summed). For the architect: DEC-005 against the brief on two rows (`corpus-brief-vs-dec005-rows`), the 14 files where OCIO and the expected outcome disagree (`corpus-ocio-accept-reject`), tier-3 authorship (`corpus-tier3-authorship`), and the 65-point identity (`corpus-identity-65-not-committed`).
+
+3. **Is there a follow-up spec I should write now before I forget?**
+   — No new spec. SPEC-006 (native oracle mode) is already in the backlog and shares `oracle/run.sh`, `oracle/selftest.sh` and the workflow with this one. Non-blocking items for a later spec or STAGE-002: pin the `HOST_DIFFERS` list and loop its host-mode red case over both host-stable files, add a container-mode red case for the sidecar checksum, add an OCIO version guard to `observe_ocio.sh --update`, and punch item 10 (pin expected outcomes to the brief's cells and DEC-005).
+
+4. **Where was the worst defect caught?** — verify (round 1: strict tier-2 byte check not testable, host `--check` too lenient and not tied to the sidecar checksum, found by mutation, not by the build's own tests).
+
+5. **What can a user do now that they couldn't before?**
+   — Later reader, writer and evaluation specs now have a corpus to run against: 54 synthetic files with their expected lenient and strict results, five tool-baked files with the exact command recorded, two CC0 third-party files, and a checksum-verified fetch script for larger sets. Every file is checked on each test run, and the corpus records where OCIO's behaviour differs from the expected one.
