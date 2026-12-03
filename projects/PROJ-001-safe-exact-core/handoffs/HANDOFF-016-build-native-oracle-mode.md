@@ -202,3 +202,20 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 4. **Which kind of context problem was the worst one above?** — `actionability`
    — (the macOS runner's Python and the corpus leniency were things the build needed and the spec had not said).
+
+### Rework after verify round 1 (HANDOFF-019 punch list, new commits on PR 33)
+
+All six items fixed. Each fix was checked by re-running the verifier's mutant (or an equivalent edit) in a scratch copy: the mutant now fails for the stated reason. `handback.tokens_total` above is the first build session only.
+
+| # | Fix | Mutant, now red |
+|---|---|---|
+| 1 | `native_venv_cache_red` (offline, stub venv): control passes; PINS naming another wheel hash (last digit) and a venv installed from another hash give `stale_pins`; a venv importing the next patch version gives `ocio_version`; no marker or no python gives `not_provisioned`; `ORACLE_NO_PROVISION=1` refuses to repair. | M09 (`.provisioned` hash not compared): `native_venv_cache_stale_pins` exit 0, wanted 1. M10 (OCIO version not checked): `native_venv_cache_ocio_version` exit 0, wanted 1. |
+| 2 | `native_kept_wheel_rechecked` (network for the first download, like the wheel hash case): an untampered kept wheel installs with the index set to a closed port; a kept wheel with one byte appended is replaced by the verified download; the same tampered wheel with no network is refused and leaves no venv. | M24 (both hash options dropped): `the tampered wheel is still in dl/`. |
+| 3 | `oracle/selftest.sh`: `py_pin_ok container` refuses 3.12.1, 3.12.123, 3.12.13 and 3.12.11 next to the 3.12.3 case. | P04 (prefix match): `container mode accepted python 3.12.1`. |
+| 4 | `oracle/selftest.sh`: the script runs itself nested, with an `ORACLE_PYTHON` stub reporting a chosen version, stopping after the pins block (`ORACLE_SELFTEST_STOP_AFTER_PINS`, a hook for this check only). Ten cases: no `ORACLE_MODE` is exact (3.12.12 passes, 3.12.3 and 3.13.1 fail); `container` exact; `native` passes 3.12.3 and 3.14.4, fails 3.11.4 and 3.15.0; `host` and `ORACLE_HOST=1` skip. | P06 (default native): `default_exact_red` exit 0, wanted 1. P07 (interpreter never checked): `default_exact_red`. P08 (native treated as host): `native_red`. |
+| 5 | `ci_never_sets_host`: copies with a 7-digit SHA, a 39-digit SHA and a 41-digit SHA must give `reason=unpinned_action` (the real 40-digit workflow is the control). | C01 (rule accepts a 7-hex prefix): `wanted unpinned_action for ... got: ok`. |
+| 6 | `native_no_home_path`: control with `XDG_CACHE_HOME` set; the cache lands under it and nothing is written under `HOME/.cache`. | M13 (`XDG_CACHE_HOME` ignored): `native_xdg_cache: the cache is not under XDG_CACHE_HOME`. |
+
+- **Checks:** `oracle/native-selftest.sh` (14 cases), `oracle/run.sh selftest` in native mode, `cargo test --locked`, `just gates`, `just validate`, `shellcheck` on `oracle/*.sh`: green. CI run 47217649861 on commit ea9d7cb: `native` (ubuntu-24.04 in 1 min 1 s, macos-15 in 2 min 30 s, warm cache) and `container` green; CI run 47217649758 green.
+- **Not verified:** the venv-replacement half of verifier item 1 ("`provision` replaces both") is not a case of its own: provisioning over a stale venv needs the network and is covered only through the existing wheel cases. M14 and M19, equivalent mutants in the verifier's table, were not touched.
+- **Tokens for this rework turn:** 6,476,429 (18 messages, `claude-sonnet-5-5`), basis `transcript`, each `message.id` once with its largest output, summed after the last code commit, push and CI wait and before this handback commit, so a floor. `cost.sessions` untouched.
