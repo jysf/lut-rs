@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-02
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-003
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 2908217               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 5
+  branch: feat/spec-003-table-types
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-02               # YYYY-MM-DD
+  notes: "tokens_total is a FLOOR: summed from the build subagent transcript (25 unique message ids; input 49, cache creation 144574, cache read 2730758, output 32836) after the code commit and push but before the handback commit, PR creation and final steps, which add a small tail. estimated_usd is null because list rates for claude-sonnet-5-5 are not in the repo. duration_minutes is the first-to-last message span of that transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -137,36 +137,36 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** <branch>; PR #<n>
-- **Completed at:** <YYYY-MM-DD>
-- **All acceptance criteria met?** <yes | partly, with which not and why>
+- **Branch / PR:** feat/spec-003-table-types; PR #PRNUM
+- **Completed at:** 2026-12-02
+- **All acceptance criteria met?** yes. Host, MSRV 1.90.0 (inside `ci/gates.sh msrv`) and wasmtime tests pass; `just gates` exits 0; `just gates-selftest` 21 passed, 0 failed, 0 skipped; `cargo doc` has no warnings.
 - **For `verify`:** n/a
 
 ### Cost self-report
 
-- **Tokens (total):** <real number, summed after your last commit and push, or label it a floor>
-- **Estimated USD:** <number | null with the reason>
-- **Duration (minutes):** <n>
-- **Source of the number:** <transcript | other, how>
+- **Tokens (total):** 2,908,217, a floor: summed after the code commit and push but before the handback commit and PR
+- **Estimated USD:** null (list rates for the model that ran are not in the repo)
+- **Duration (minutes):** 5 (transcript span)
+- **Source of the number:** transcript: unique message ids, largest output each, input + cache creation + cache read + output
 
 ### Drift and new artifacts
 
-- **New decisions emitted:** <none | list>
-- **Deviations from spec:** <none | list>
-- **Adversarial checks (end-node pin removed; non-finite check removed):** <both went red and were restored | what happened>
-- **Time taken by the size-256 `identity` test (debug):** <seconds; ignored or not>
-- **Follow-up work identified:** <none | list>
+- **New decisions emitted:** none
+- **Deviations from spec:** none to the public surface. Internally a shared private `axis` helper in `src/model/mod.rs` computes node coordinates for both table types, and `Lut3d::identity` uses the same private fill loop as `bake` rather than calling `bake`.
+- **Adversarial checks (end-node pin removed; non-finite check removed):** both went red and were restored. Pin removed: only `bake_pins_end_nodes` failed, with last node 0x3F666665 against 0x3F666666. `Lut3d::from_table` non-finite check removed: only `from_table_rejections_and_order` failed, returning `Ok` for the table holding NaN and infinity instead of `NonFinite { index: 2, channel: 2 }`.
+- **Time taken by the size-256 `identity` test (debug):** about 0.21 s for the whole `size_bounds_3d` test, which includes the 256 identity; not ignored.
+- **Follow-up work identified:** none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocked me and every probed bit pattern reproduced first time. One small gap: the spec does not say what `identity` reports if the (unreachable) length computation overflows; I reused `SizeError::OutOfRange`, which can only happen on a 16-bit `usize`.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. DEC-003, DEC-004, DEC-006 and DEC-012 covered it.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the shared node-axis helper first; the end-node pin and the 3D reuse then fall out of one function.
 
 4. **Which kind of context problem was the worst one above?**
-   — <one word: fidelity | scope | stale | missing | none>
+   — none
