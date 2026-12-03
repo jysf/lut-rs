@@ -51,6 +51,12 @@ fn domain_cases_table() {
         Domain::new([nan, 0.0, 0.0], [-1.0, 1.0, 1.0]),
         Err(DomainError::NonFinite { channel: 0 })
     );
+    // `inf >= 1` is true, so only the check order keeps this NonFinite rather than Inverted
+    // (a NaN bound compares false and cannot show it).
+    assert_eq!(
+        Domain::new([inf, 0.0, 0.0], [1.0, 1.0, 1.0]),
+        Err(DomainError::NonFinite { channel: 0 })
+    );
     // The first offending channel wins, even when a later one is also bad.
     assert_eq!(
         Domain::new([1.0, -max, 0.0], [0.0, max, 1.0]),
@@ -181,6 +187,17 @@ fn bake_pins_end_nodes() {
             0x3F66_6666
         ]
     );
+}
+
+#[test]
+fn bake_node_operation_order() {
+    // DEC-006: lo + (hi - lo) * (k / (n - 1)). The rearrangement lo + (hi - lo) * k / (n - 1)
+    // gives 0x3E851EB6 and 0xBE78AF8C for these two nodes.
+    let d = domain([-0.7; 3], [0.9; 3]);
+    let six = Lut1d::bake(6, d, |c| c).expect("bake");
+    assert_eq!(six.table()[3][0].to_bits(), 0x3E85_1EB8);
+    let eight = Lut1d::bake(8, d, |c| c).expect("bake");
+    assert_eq!(eight.table()[2][0].to_bits(), 0xBE78_AF8A);
 }
 
 #[test]
@@ -421,10 +438,12 @@ fn send_sync_and_error_traits() {
 
 #[test]
 fn display_is_one_line() {
+    // "2" is a substring of "256", so compare the whole line.
     let size = out_of_range(257, 2, 256).to_string();
-    for needle in ["257", "2", "256"] {
-        assert!(size.contains(needle), "{size:?} lacks {needle}");
-    }
+    assert_eq!(
+        size,
+        "table size 257 is outside the supported range 2 to 256"
+    );
 
     let cases: Vec<(String, Vec<&str>)> = vec![
         (DomainError::NonFinite { channel: 1 }.to_string(), vec!["1"]),
@@ -481,7 +500,13 @@ fn clone_and_eq() {
     let d = Lut1d::from_table(5, UNIT, table.into_boxed_slice()).expect("one bit apart");
     assert_ne!(c, d);
 
-    // Equal tables on different domains are different values.
-    let other = Lut3d::bake(3, domain([0.0; 3], [2.0; 3]), |c| c).expect("bake");
-    assert_ne!(a, other);
+    // The same data on different domains are different values.
+    let data = a.clone().into_table();
+    let wide = domain([0.0; 3], [2.0; 3]);
+    let on_unit = Lut3d::from_table(3, UNIT, data.clone()).expect("unit");
+    let on_wide = Lut3d::from_table(3, wide, data.clone()).expect("wide");
+    assert_ne!(on_unit, on_wide);
+    let one_unit = Lut1d::from_table(2, UNIT, vec![[0.0; 3]; 2].into_boxed_slice()).expect("1d");
+    let one_wide = Lut1d::from_table(2, wide, vec![[0.0; 3]; 2].into_boxed_slice()).expect("1d");
+    assert_ne!(one_unit, one_wide);
 }

@@ -51,13 +51,13 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 2908217               # REAL combined count — what cost-audit reads
+  tokens_total: 5523044               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 5
   branch: feat/spec-003-table-types
   pr: 19
   completed_at: 2026-12-02               # YYYY-MM-DD
-  notes: "tokens_total is a FLOOR: summed from the build subagent transcript (25 unique message ids; input 49, cache creation 144574, cache read 2730758, output 32836) after the code commit and push but before the handback commit, PR creation and final steps, which add a small tail. estimated_usd is null because list rates for claude-sonnet-5-5 are not in the repo. duration_minutes is the first-to-last message span of that transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total summed from the build subagent transcript through the final report (42 unique message ids, each counted once at its largest output); matches the verify reviewer's re-sum. estimated_usd is null because list rates for claude-sonnet-5-5 are not in the repo. duration_minutes is a 5-minute estimate of the build span."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: 2026-12-02
 ---
 
@@ -144,7 +144,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Cost self-report
 
-- **Tokens (total):** 2,908,217, a floor: summed after the code commit and push but before the handback commit and PR
+- **Tokens (total):** 5,523,044 (42 unique message ids; re-summed after verify round 1)
 - **Estimated USD:** null (list rates for the model that ran are not in the repo)
 - **Duration (minutes):** 5 (transcript span)
 - **Source of the number:** transcript: unique message ids, largest output each, input + cache creation + cache read + output

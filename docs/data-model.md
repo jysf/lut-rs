@@ -45,7 +45,7 @@ classDiagram
 Table values may lie outside [0, 1] (HDR, negative); they are never clamped, and `-0.0`
 and subnormals are stored bit for bit.
 
-Fields are private; each type exposes `size()`, `domain()`, `table()` and `into_table()`.
+Fields are private. `Lut1d` and `Lut3d` expose `size()`, `domain()`, `table()` and `into_table()`; `Domain` exposes `lo()` and `hi()`.
 `bake` node coordinates follow DEC-006 with the first and last nodes pinned to `lo` and `hi`.
 
 ## Table layout
