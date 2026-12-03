@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-03
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-004
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5                    # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 2882494          # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 10
+  branch: verify/spec-004-r2
+  pr: 24
+  completed_at: 2026-12-03         # YYYY-MM-DD
+  notes: "Floor: summed from this verify subagent transcript (message.id deduplicated, largest output_tokens per id; input 53, output 17202, cache creation 132421, cache read 2732818) before the handback commit. estimated_usd null: rates not applied. Approved PR 24 at d4fad3f; container self-test 56 ok on linux/aarch64; CI oracle and CI workflows green at d4fad3f."  # double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -135,41 +135,80 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** reviewed https://github.com/jysf/lut-rs/pull/24 at head d4fad3f; verify edits on `verify/spec-004-r2` (not pushed)
+- **Completed at:** 2026-12-03
+- **All acceptance criteria met?** Yes. All five round-1 punch-list items are closed and shown by mutation. Nothing under `src/`, `tests/`, `Cargo.*` or `oracle/FINDINGS.md` changed since dc9335e; `oracle/selftest.sh` only gained cases (no bound changed, no case removed). The 1D identity finding and `identity-baseline` stay with the architect, as in round 1.
+- **For `verify`:** ✅ APPROVED at d4fad3f
+
+**Checks run.** `oracle/run.sh selftest` in the container (linux/aarch64), final run with the real code after the mutant runs: 56 `ok` lines, exit 0. `ORACLE_HOST=1` host run (Homebrew ffmpeg 9.0.2, OCIO 2.6.0 wheel): 56 `ok`, exit 0. `selftest.sh baselines` in the container: every number in `oracle/FINDINGS.md` reproduced. GitHub runs at d4fad3f: `oracle` 47132579055 success, `CI` 47132579200 success; all 12 PR checks green. `cargo test --locked` (toolchain bin first in PATH) and `just gates` pass. `just decisions-audit --changed`: no decision matches; the rework touches only `oracle/oracle.py`, `oracle/selftest.sh` and the build handoff.
+
+**Right reason.** The tool-failure cases fail on the tool itself: OCIO reports "Malformed color triples specified" at line 2 of `bad.cube` (the points file exists and is valid), ffmpeg exits 183 with "Error initializing filters". The stale outputs (36 bytes, 393216 bytes = 256x256x6) are the exact expected sizes, so only the exit-code and message checks can catch M18. The boundary cases print `max=0.5` and `exact=0.995` with `reason=ok`; `0.5` and `199/200` compare exactly. The interpolation cases check stdout lines, not output values.
+
+**Mutants** (scratch copies of `oracle/`, host tools; M12, M15, M18, N7, N13 also run in the container with the same result):
+
+| # | Mutant | Result |
+|---|---|---|
+| M1 | p99 index off by one | caught: `p99_definition` (p99=0.198) |
+| M2 | p99 as float `ceil(0.99*n) - 1` | survives; equivalent (as in round 1) |
+| M3 | drop the non-finite check | caught: `compare_nan_in_b` |
+| M4 | `max_err > max_abs` to `>=` | caught: `compare_max_abs_at_bound` (reason=max_abs, wanted ok) |
+| M5 | `max_err > max_codes` to `>=` | caught: `ffmpeg_identity_u16 (3d 17 trilinear)` |
+| M6 | `exact < min_exact` to `<=` | caught: `compare_min_exact_at_bound` (reason=min_exact, wanted ok) |
+| M7 | never calls `setInterpolation` | caught: `ocio_interp_distinguished` |
+| M8 | unknown OCIO name falls back to `default` | caught: `ocio_unknown_interp` |
+| M9 | 1D tetrahedral refusal removed | caught: `ocio_1d_tetrahedral_refused` |
+| M10 | unknown ffmpeg name silently omitted | caught: `ffmpeg_unknown_interp_3d` |
+| M11 | `interp` never passed | caught: `ffmpeg_1d_cubic_identity_finding` |
+| M12 | `interp` omitted only for `tetrahedral` | caught: `ffmpeg_interp_in_graph (lut3d tetrahedral)` |
+| M13 | max taken as second largest | caught: `p99_definition` (max=0.198) |
+| M14 | exact counts errors <= 1 | caught: `compare_min_exact_red` |
+| M15 | OCIO `linear` mapped to `INTERP_DEFAULT` | caught: `ocio_interp_selected (linear)` (INTERP_DEFAULT) |
+| M16 | OCIO `tetrahedral` mapped to `INTERP_BEST` | caught: `ocio_interp_selected (tetrahedral)` (INTERP_BEST) |
+| M17 | non-finite check on file a only | caught: `compare_nan_in_b` |
+| M18 | ffmpeg non-zero exit ignored | caught: `ffmpeg_tool_failure` ("ffmpeg wrote no output", not "ffmpeg failed") |
+| N1 | `ocio-interp=` line reads the direction attribute | caught: `ocio_interp_selected (linear)` (TRANSFORM_DIR_FORWARD) |
+| N2 | line echoes the requested selector and `setInterpolation` dropped | caught: `ocio_interp_distinguished` |
+| N3 | line echoes the selector, and `linear` then set to `INTERP_DEFAULT` | survives (the printed line no longer reads the transform; output-equivalent on 2.6.0) |
+| N4 | `interp` dropped only for lut1d `linear` | caught: `ffmpeg_interp_in_graph (lut1d linear)` |
+| N5 | `interp` dropped only for lut1d `spline` | caught: `ffmpeg_interp_in_graph (lut1d spline)` |
+| N6 | `interp` dropped only for lut3d `prism` | caught: `ffmpeg_interp_in_graph (lut3d prism)` |
+| N7 | graph printed in full but passed to ffmpeg without `:interp=tetrahedral` | survives (the check reads the printed variable, not ffmpeg's argv) |
+| N8 | ffmpeg stale-output deletion removed | caught: `ffmpeg_tool_failure` (stale output left) |
+| N9 | N8 plus non-zero exit ignored | caught: `ffmpeg_tool_failure` (exit 0, wanted 2) |
+| N10 | OCIO stale-output deletion removed | caught: `ocio_tool_failure` (stale output left) |
+| N11 | ffmpeg deletion moved to after a failed run | survives; equivalent (a failed run exits 2 either way) |
+| N12 | `max_abs` compare with +1e-4 slack | caught: `compare_max_abs_just_over` |
+| N13 | `max_abs` compare with +1e-5 slack | **survives** (just-over margin is 1e-4) |
+| N14 | `min_exact` compare with -1e-4 slack | caught: `compare_min_exact_just_over` |
+| N15 | `min_exact` compare with -1e-5 slack | **survives** (just-over margin is 1e-4) |
+| N16 | OCIO exception swallowed (empty output, exit 0) | caught: `ocio_tool_failure` |
+| N17 | `ocio-interp=` hard-coded for `linear`, then set to `INTERP_DEFAULT` | survives (same class as N3) |
+
+**Judgement on survivors.** None blocks. N3, N7 and N17 need a mutant that makes the observability line disagree with what is passed to the tool; any print-based check has that limit, and the code passes the same `graph` variable it prints and reads the interpolation back from the transform. N11 is equivalent. N13 and N15 are below the resolution of the new just-over cases (1e-4 at 0.5); a slack of 1e-5 would matter at the OCIO bound of 1e-6, so tightening those margins is a cheap follow-up (in the ship prompt), not a round-1 item left open.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 2882494, a floor (summed from this subagent's transcript before the handback commit)
+- **Estimated USD:** null (rates not applied)
+- **Duration (minutes):** 10 (transcript timestamps; the container image was cached)
+- **Source of the number:** transcript (message.id deduplicated)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none by the verifier; mutants ran on scratch copies, so `oracle/` in the repository was never edited.
+- **Follow-up work identified:** tighten `compare_max_abs_just_over` and `compare_min_exact_just_over` (N13, N15); optionally observe ffmpeg's own parse of `interp` rather than the printed graph (N7). Both suit SPEC-005, which reuses `oracle.py`.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Little. "Loosen `compare_max_abs_just_over`" could mean editing the test or loosening the code it guards; I mutated the code with an additive slack, since a test edit is covered by the "nothing was loosened" diff.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — The same: round 1's mutation script, extended with new mutants, ran all 35 in under two minutes on host tools.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -177,7 +216,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — clarity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
