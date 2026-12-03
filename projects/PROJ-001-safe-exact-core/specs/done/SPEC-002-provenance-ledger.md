@@ -7,19 +7,19 @@
 task:
   id: SPEC-002
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -124,10 +124,20 @@ cost:
       duration_minutes: 3
       recorded_at: 2026-12-02
       notes: "Verify round 2 (HANDOFF-008), punch list. Floor: transcript summed before the final edits and commit; estimated_usd null as list rates were not available to the agent"
+    - cycle: ship
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-02
+      notes: "main-loop, not separately metered"
   totals:
     tokens_total: 12278362
-    estimated_usd: 0
-    session_count: 6
+    estimated_usd: 0.00
+    session_count: 7
+shipped_at: 2026-12-02
 ---
 
 # SPEC-002: Provenance ledger
@@ -270,3 +280,25 @@ Written now, before the ledger exists, so the build agent starts red (`include_s
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
    — <answer | none>
+
+---
+
+## Reflection
+
+*Appended during **ship**. Drafted by the coordinator from the build handback and the two verify rounds; edit if you disagree.*
+
+1. **What would I do differently next time?**
+   — Record cost once, after the final commit, from a re-sum of the transcript, and say in the prompt that a figure taken earlier is a floor. Three of the four problems found in verify were cost figures (3,750,000 and 40 minutes, 636,437, then 798,728), and each correction turn cost tokens of its own. Also quote third-party notices by copying the exact string from the source, not from memory.
+
+2. **Does any template, constraint, or decision need updating?**
+   — Yes, recorded as signals rather than edited now: (a) the build prompt tells the builder to append its own build session to `cost.sessions`, while AGENTS.md leaves that to `handback-sync`, and the two must agree on one writer; (b) DEC-009 states the CLF terms as CC BY 4.0 without a version, and the standard that supersedes the specification is all-rights-reserved (question `provenance-clf-terms-note`, for the architect).
+
+3. **Is there a follow-up spec I should write now before I forget?**
+   — No new spec. Four ledger rows still need a person with the documents: P-01 (Adobe PDF returned 404), P-02 (Resolve documentation), P-08 and P-09 (IEEE 754-2019, paid). They are in `guidance/questions.yaml` and must be settled before the specs that cite them rely on them.
+
+4. **Where was the worst defect caught?** — verify (wrong SMPTE notice wording and a wrong cost figure; the test and gates never caught either).
+
+5. **What can a user do now that they couldn't before?**
+   — none; this spec delivers the provenance ledger and its structural test, with no user-visible behaviour until the library specs.
+
+Note: verify returned PUNCH LIST in both rounds. The last item (the rework cost figure) was fixed in 97b23dd and merged without a third verify, on the user's decision; the coordinator checked the fix from the builder's report only.

@@ -145,3 +145,14 @@ signals:
     last_touched: 2026-12-02
     raised_by: claude
     notes: "Also pin the cost-data checkout by SHA."
+  - id: build-prompt-cost-writer
+    type: process-debt
+    summary: "The build prompt says the builder appends its build session to cost.sessions; AGENTS.md says handback-sync does that. The two disagree."
+    evidence: "SPEC-002 build handback deviations; handback-sync treats a matching handoff as a duplicate, a mismatch appends a second entry"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-02
+    last_touched: 2026-12-02
+    raised_by: claude
+    notes: "Pick one writer in projects/_templates/prompts and AGENTS.md; also say a self-reported cost is a floor until re-summed after the last commit."
