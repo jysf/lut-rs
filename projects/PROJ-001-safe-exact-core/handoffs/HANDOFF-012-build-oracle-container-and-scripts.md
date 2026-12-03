@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 75
   branch: feat/spec-004-oracle-container
-  pr: null
+  pr: 24
   completed_at: 2026-12-03         # YYYY-MM-DD
   notes: "Floor: summed from the live subagent transcript (message.id deduplicated; input 125, output 72350, cache creation 195469, cache read 9283723) before the final commit, push and CI wait. estimated_usd left null: rates not applied. Container built and self-tested locally on linux/aarch64 only; x86_64 is exercised only in CI."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
