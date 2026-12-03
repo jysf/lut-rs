@@ -1,14 +1,17 @@
 name: oracle
 
 # Builds the pinned oracle container (oracle/Dockerfile, versions in oracle/PINS) and
-# runs the self-test in it (DEC-009, DEC-012). It runs on demand and when oracle/** or
-# this file changes; it is not part of `cargo test` and not part of the main CI run.
+# runs the self-test in it (DEC-009, DEC-012). It also re-bakes the tier-2 test corpus in the
+# same container and compares bytes, and runs the corpus scripts' self-tests (SPEC-005). It runs
+# on demand and when oracle/**, tests/corpus/** or this file changes; it is not part of
+# `cargo test` and not part of the main CI run.
 # The third-party action is pinned by full commit SHA, as in ci.yml.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - "oracle/**"
+      - "tests/corpus/**"
       - ".github/workflows/oracle.yml"
 
 permissions:
@@ -33,3 +36,14 @@ jobs:
       # ORACLE_HOST is deliberately not set here.
       - name: Build the container and run the self-test
         run: ./oracle/run.sh selftest
+
+      # The corpus scripts run their tools through oracle/run.sh, so they use the image just
+      # built (docker's layer cache). Tier 2 is baked here, never from `cargo test`.
+      - name: Re-bake the tier-2 corpus and compare bytes
+        run: ./tests/corpus/regen_tier2.sh --check
+
+      - name: Show the tier-2 check red against damaged copies
+        run: ./tests/corpus/regen_tier2.sh --selftest
+
+      - name: Show the tier-4 fetcher's rules red (no network needed)
+        run: ./tests/corpus/fetch_selftest.sh

@@ -3,6 +3,10 @@
 #
 #   oracle/run.sh selftest [baselines]   build the image, run the self-test in it
 #   oracle/run.sh <subcommand> [args]    build the image, run `oracle.py <subcommand> ...` in it
+#   oracle/run.sh exec <command> [args]  build the image, run any command in it (for example
+#                                        `ociobakelut`); with ORACLE_MOUNT the working directory
+#                                        is that directory, so relative file names work in both
+#                                        modes (SPEC-005)
 #
 # Files named in the arguments must be paths inside the container; mount a directory
 # with ORACLE_MOUNT=/host/dir (it appears as /data). The container runs with no network.
@@ -15,12 +19,18 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 
-[ "$#" -ge 1 ] || { echo "usage: oracle/run.sh selftest [baselines] | <subcommand> [args]" >&2; exit 2; }
+[ "$#" -ge 1 ] || { echo "usage: oracle/run.sh selftest [baselines] | exec <command> [args] | <subcommand> [args]" >&2; exit 2; }
 
 if [ "${ORACLE_HOST:-}" = 1 ]; then
     if [ "$1" = selftest ]; then
         shift
         exec sh "$here/selftest.sh" "$@"
+    fi
+    if [ "$1" = exec ]; then
+        shift
+        [ "$#" -ge 1 ] || { echo "usage: oracle/run.sh exec <command> [args]" >&2; exit 2; }
+        if [ -n "${ORACLE_MOUNT:-}" ]; then cd "$ORACLE_MOUNT"; fi
+        exec "$@"
     fi
     exec "${ORACLE_PYTHON:-python3}" "$here/oracle.py" "$@"
 fi
@@ -38,6 +48,15 @@ docker build \
     --build-arg OCIO_WHEEL_SHA256_X86_64="$OCIO_WHEEL_SHA256_X86_64" \
     --build-arg OCIO_WHEEL_SHA256_AARCH64="$OCIO_WHEEL_SHA256_AARCH64" \
     -t "$tag" "$here"
+
+if [ "$1" = exec ]; then
+    shift
+    [ "$#" -ge 1 ] || { echo "usage: oracle/run.sh exec <command> [args]" >&2; exit 2; }
+    if [ -n "${ORACLE_MOUNT:-}" ]; then
+        exec docker run --rm --network none --volume "$ORACLE_MOUNT:/data" --workdir /data "$tag" "$@"
+    fi
+    exec docker run --rm --network none "$tag" "$@"
+fi
 
 if [ "$1" = selftest ]; then
     shift

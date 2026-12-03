@@ -1,0 +1,8 @@
+# Tier 4 of the test corpus (DEC-009): freely downloadable LUTs that may not be redistributed,
+# fetched by tests/corpus/fetch_tier4.sh into the ignored cache and never committed. The suite
+# passes without any of them.
+#
+# One entry per line, four tab-separated fields: name, url, sha256, note. The name is a plain
+# file name (letters, digits, dot, underscore, hyphen; no "..", no slash). Only https:// and
+# file:// URLs are accepted. The list is empty on purpose for now: no entry has had its terms and
+# checksum read and recorded yet.
