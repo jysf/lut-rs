@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 5
   branch: feat/spec-003-table-types
-  pr: null
+  pr: 19
   completed_at: 2026-12-02               # YYYY-MM-DD
   notes: "tokens_total is a FLOOR: summed from the build subagent transcript (25 unique message ids; input 49, cache creation 144574, cache read 2730758, output 32836) after the code commit and push but before the handback commit, PR creation and final steps, which add a small tail. estimated_usd is null because list rates for claude-sonnet-5-5 are not in the repo. duration_minutes is the first-to-last message span of that transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -137,7 +137,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** feat/spec-003-table-types; PR #PRNUM
+- **Branch / PR:** feat/spec-003-table-types; PR #19
 - **Completed at:** 2026-12-02
 - **All acceptance criteria met?** yes. Host, MSRV 1.90.0 (inside `ci/gates.sh msrv`) and wasmtime tests pass; `just gates` exits 0; `just gates-selftest` 21 passed, 0 failed, 0 skipped; `cargo doc` has no warnings.
 - **For `verify`:** n/a
