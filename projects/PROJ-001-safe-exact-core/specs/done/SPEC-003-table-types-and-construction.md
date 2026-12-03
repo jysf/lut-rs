@@ -7,19 +7,19 @@
 task:
   id: SPEC-003
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -118,10 +118,20 @@ cost:
       duration_minutes: 5
       recorded_at: 2026-12-02
       notes: "Re-summed by the orchestrator from the reviewer transcript (subagents/agent-a7b8049f1f960ba87.jsonl) after the records commit: 21 unique message ids, each counted once at its largest output. The reviewer's own figure was a 1,700,000 floor. estimated_usd is null (no list rates in the repo)."
+    - cycle: ship
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "main-loop, not separately metered"
   totals:
     tokens_total: 13583015
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 6
+shipped_at: 2026-12-03
 ---
 
 # SPEC-003: Table types and construction
@@ -253,34 +263,18 @@ Adversarial check for the build agent to run and report (not a committed test): 
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback and the two verify rounds; edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — At design, ask for each rule "which input separates this from the nearest wrong rule?" and probe that input, not just a typical one. Round 1 found four mutations that survived (check order, operation order, a `Display` needle, a domain-blind `PartialEq`), and each survived because the test input could not tell the right rule from a wrong one. The probe fixed the bit patterns but not ones that distinguish `(hi - lo) * (k / (n - 1))` from `(hi - lo) * k / (n - 1)`.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Recorded as signals, not edited now: (a) a cost taken live during a turn is a floor and came out about ten times low for the rework turn (320,622 against 3,181,158); the rule is to re-sum from the complete transcript after the turn, never mid-turn; (b) `cost.totals.estimated_usd` reads `0.00` beside sessions whose cost is unknown, which looks free. The one-writer cost rule from SPEC-002 worked: the builder left `cost.sessions` alone and `handback-sync` wrote the build and verify entries without a duplicate.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. The `identity` length-overflow branch (a 16-bit `usize`, which no supported target has) returns `OutOfRange` with an in-range size and is unreachable; leave it unless a 16-bit target is ever added. Next in the stage is SPEC-004, which does not depend on this spec's code.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify (test gaps, found by mutation; and a rework cost figure that was ten times low).
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — none; this spec delivers the validated `Domain`, `Lut1d` and `Lut3d` types and their typed errors, with no user-visible behaviour until the parser and evaluators build on them.

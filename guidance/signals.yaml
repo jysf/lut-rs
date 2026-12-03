@@ -115,7 +115,7 @@ signals:
   - id: cost-sum-after-final-commit
     type: process-debt
     summary: "Cost entries summed before the final commit are floors; build and verify prompts should say to sum after the last commit or label a floor."
-    evidence: "SPEC-001: build rounds 1 to 3 and verify rounds 1 to 4 were all recorded as floors and re-summed"
+    evidence: "SPEC-001: build rounds 1 to 3 and verify rounds 1 to 4 were all recorded as floors and re-summed. SPEC-002: build and rework figures re-summed twice. SPEC-003: rework turn recorded at 320,622, re-summed at 3,181,158 (ten times low)"
     bar: null
     status: open
     disposition_at: stage-close
@@ -156,3 +156,14 @@ signals:
     last_touched: 2026-12-02
     raised_by: claude
     notes: "Pick one writer in projects/_templates/prompts and AGENTS.md; also say a self-reported cost is a floor until re-summed after the last commit."
+  - id: estimated-usd-zero-looks-free
+    type: process-debt
+    summary: "cost.totals.estimated_usd reads 0.00 when every session's estimated_usd is null, which looks free rather than unknown."
+    evidence: "SPEC-002 and SPEC-003 verify rounds both noted it; handback-sync writes the total"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "Have handback-sync leave estimated_usd null when no session has a value, or add the list rates to docs/cost-tracking.md."
