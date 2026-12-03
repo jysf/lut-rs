@@ -57,7 +57,7 @@ handback:
   branch: verify/spec-004-r2
   pr: 24
   completed_at: 2026-12-03         # YYYY-MM-DD
-  notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (32 messages, each message.id counted once at its largest output), replacing the 2,882,494 floor. estimated_usd null: rates not applied. Approved PR 24 at d4fad3f; container self-test 56 ok on linux/aarch64; oracle and CI workflows green at d4fad3f." starts a YAML comment
+  notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (32 messages, each message.id counted once at its largest output), replacing the 2,882,494 floor. estimated_usd null: rates not applied. Approved PR 24 at d4fad3f; container self-test 56 ok on linux/aarch64; oracle and CI workflows green at d4fad3f."
   synced_at: 2026-12-03
 ---
 
