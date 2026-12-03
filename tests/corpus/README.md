@@ -68,10 +68,16 @@ What the tool writes, as measured on 2026-12-03 (OpenColorIO 2.6.0):
 - `iridas_acescg_to_srgb_17.cube` and the 3D-only Resolve file hold values below 0 and above 1 for
   out-of-gamut input (the "never clamp" row).
 
-The committed bytes were produced by the host tools (macOS, arm64) with the pinned versions. The
-oracle workflow runs `regen_tier2.sh --check` in the pinned container; if a Linux build prints other
-digits in the last place, the container's bytes are the authoritative ones: regenerate from the
-container (`oracle/run.sh` without `ORACLE_HOST`) and commit those.
+The committed bytes are the pinned container's (a CI run on linux x86_64, ffmpeg 9.0.2 and
+OpenColorIO 2.6.0 as in `oracle/PINS`). The macOS arm64 host tools, same OpenColorIO version, print
+other digits in the last place for the three files that involve the ACES conversion: 204 of the
+4,913 rows of `iridas_acescg_to_srgb_17.cube` (and the identical Resolve 3D-only file) and 848 rows
+of `resolve_shaper_3d_17.cube` differ, each by 1e-6 in one number as far as the first rows show; the
+two files that hold only the sRGB and gamma 2.2 curves are byte-identical on both. So the host
+`regen_tier2.sh --check` prints `INFO` for those three files and does not fail; the oracle workflow
+runs it in the container, where it is strict, and keeps the freshly baked files as an artifact. After
+a change to a tier-2 command, or if a new container build prints other digits, download that
+artifact and run `regen_tier2.sh --adopt <dir>` to commit the container's bytes.
 
 ## Tier 3
 
