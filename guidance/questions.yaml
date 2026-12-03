@@ -98,3 +98,47 @@ questions:
       Recorded in deny.toml. The spec that first adds a dev-dependency must review its
       licences by hand or add the manifest-copy check, shown red, and record its own DEC
       (DEC-001). No new superseding DEC: DEC-001 left this open for exactly this spec.
+
+  - id: provenance-adobe-cube-spec-unread
+    question: "What terms does the Adobe Cube LUT Specification 1.0 state, and is the CC BY-NC-SA 3.0 claim in the brief correct?"
+    priority: high
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-02
+    assigned_to: null
+    notes: |
+      SPEC-002 build could not read the document: the Adobe-hosted PDF
+      (wwwimages2.adobe.com/.../cube-lut-specification-1.0.pdf) returned HTTP 404 and the
+      web archive could not be fetched. P-01 is `unverified`, not `verified` as the spec
+      expected. Needs a reachable copy of the document, read by the architect.
+
+  - id: provenance-resolve-and-ieee-unread
+    question: "Can the Resolve documentation shipped with the application, and the IEEE 754-2019 text, be read to confirm P-02, P-08 and P-09?"
+    priority: medium
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-02
+    assigned_to: null
+    notes: |
+      P-02: the only named copy (a Blackmagic forum thread) returned HTTP 403, so the row is
+      `unverified` (extends resolve-official-docs). P-08 and P-09: IEEE 754-2019 is a paid
+      standard; only its catalogue page (title, published 2019-07-22) was read, so both rows
+      are `unverified`. Needs a person with the documents.
+
+  - id: provenance-clf-terms-note
+    question: "Does DEC-009's statement of CLF terms (CC BY 4.0) need a version qualifier, now that SMPTE ST 2136-1:2026 supersedes the CLF specification?"
+    priority: low
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-02
+    assigned_to: null
+    notes: |
+      Not a contradiction: the CLF v3.0 page (10 Sep 2025) footer reads "Distributed under
+      CC BY 4.0", so DEC-009 holds for that document. But the SMPTE standard (read as PDF)
+      is marked "© SMPTE 2026 – All Rights Reserved" with interpolation in Annex A
+      (informative), A.4 trilinear and A.5 tetrahedral, and the CLF page says the SMPTE
+      standard will supersede the specification. The ledger records both; facts only are
+      used from either. Architect to decide whether DEC-009 or the brief should say
+      "CLF v3.0" rather than CC BY 4.0 unqualified, and "Appendix A" is correct for the
+      CLF page, "Annex A" for the standard. The Vandenberg journal page lists DOI
+      10.5594/JMI.2020.2965022; a search summary gave 10.5594/JMI.2020.2975452 (unconfirmed).

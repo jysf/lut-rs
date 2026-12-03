@@ -7,7 +7,7 @@
 task:
   id: SPEC-002
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -79,10 +79,37 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-02
       notes: "main-loop design cycle, not separately metered"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 4196879
+      estimated_usd: null
+      duration_minutes: 6
+      recorded_at: 2026-12-02
+      notes: "Verify-corrected re-sum of the build transcript (34 messages, 22:21:04 to 22:26:33 UTC); estimated_usd null as list rates were not available to the agent"
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 798728
+      estimated_usd: null
+      duration_minutes: 1
+      recorded_at: 2026-12-02
+      notes: "Rework round after the verify punch list: 5 messages, 22:35:51 to 22:36:21 UTC. Transcript total after the rework push was 4,995,607 over 39 messages, minus the verify re-sum 4,196,879."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 1331012
+      estimated_usd: null
+      duration_minutes: 1
+      recorded_at: 2026-12-02
+      notes: "Cost-correction turn: 8 messages, 22:53:14 to 22:53:59 UTC, each message.id counted once. Excludes the later correction turns that record this entry."
   totals:
-    tokens_total: 0
+    tokens_total: 6326619
     estimated_usd: 0
-    session_count: 0
+    session_count: 4
 ---
 
 # SPEC-002: Provenance ledger
@@ -159,7 +186,7 @@ Written now, before the ledger exists, so the build agent starts red (`include_s
 - **`tests/provenance_ledger.rs`**
   - Contains one function `check_ledger(text: &str) -> Vec<String>` returning one message per violated rule (empty = passes). It parses the pipe table whose header is `| ID | Fact or algorithm | Used by | Source | Terms | Status | Checked |`.
   - `"real_ledger_passes"`: `check_ledger(include_str!("../docs/provenance.md"))` is empty. (The control.)
-  - `"minimal_valid_ledger_passes"`: a three-row inline ledger with all twelve required ids shortened to the minimum passes. (A second control that does not depend on the real file.)
+  - `"minimal_valid_ledger_passes"`: an inline ledger of twelve compact rows, one per required id, shortened to the minimum, passes. (A second control that does not depend on the real file.)
   - `"red_missing_required_row"`: removing `P-07` from the control makes the result mention `P-07`.
   - `"red_empty_cell"`: blanking one `Source` cell makes the result mention that id.
   - `"red_unknown_status"`: status `done` is rejected.
