@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 1700000               # REAL combined count — what cost-audit reads
+  tokens_total: 1815751            # re-summed after the records commit (21 unique messages)
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 5
   branch: verify/spec-003-r2
   pr: 19
   completed_at: 2026-12-02               # YYYY-MM-DD
-  notes: "tokens_total is a FLOOR: the reviewer transcript (subagents/agent-a7b8049f1f960ba87.jsonl) re-summed to 1,510,776 over 18 unique message ids just before the records commit, rounded up to 1,700,000 for the commit and report steps that follow. estimated_usd is null (no list rates in the repo). Re-sum the transcript after the session for the exact figure."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator from the reviewer transcript (subagents/agent-a7b8049f1f960ba87.jsonl) after the records commit: 21 unique message ids, each counted once at its largest output. The reviewer's own figure was a 1,700,000 floor. estimated_usd is null (no list rates in the repo)."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-011: Table types and construction (verify, round 2, narrow)

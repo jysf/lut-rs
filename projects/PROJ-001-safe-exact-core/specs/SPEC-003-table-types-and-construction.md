@@ -98,10 +98,30 @@ cost:
       duration_minutes: 3
       recorded_at: 2026-12-02
       notes: "Rework after verify round 1. Re-summed by the round 2 reviewer from the complete builder transcript: messages 43 to 61, 19 unique ids, each counted once at its largest output, through the delivered report (about 2.5 minutes). Corrects the earlier floor of 320,622, which counted two messages."
+    - cycle: verify
+      handoff: HANDOFF-010
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3063062
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-02
+      notes: "tokens_total is a FLOOR: summed from the verify subagent transcript (27 unique message ids; input 53, cache creation 141503, cache read 2900588, output 20918) before the records commit and final report. estimated_usd is null because list rates for claude-opus-5-5 are not in the repo. Build re-sum for the architect: 5523044 tokens (recorded floor 2908217)."
+    - cycle: verify
+      handoff: HANDOFF-011
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 1815751
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-02
+      notes: "Re-summed by the orchestrator from the reviewer transcript (subagents/agent-a7b8049f1f960ba87.jsonl) after the records commit: 21 unique message ids, each counted once at its largest output. The reviewer's own figure was a 1,700,000 floor. estimated_usd is null (no list rates in the repo)."
   totals:
-    tokens_total: 8704202
+    tokens_total: 13583015
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 5
 ---
 
 # SPEC-003: Table types and construction

@@ -58,7 +58,7 @@ handback:
   pr: 19
   completed_at: 2026-12-02         # YYYY-MM-DD
   notes: "tokens_total is a FLOOR: summed from the verify subagent transcript (27 unique message ids; input 53, cache creation 141503, cache read 2900588, output 20918) before the records commit and final report. estimated_usd is null because list rates for claude-opus-5-5 are not in the repo. Build re-sum for the architect: 5523044 tokens (recorded floor 2908217)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-02
 ---
 
 # HANDOFF-010: Table types and construction (verify, round 1)
