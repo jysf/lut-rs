@@ -225,12 +225,57 @@ if py_pin_ok native 3.15.0 2>/dev/null; then fail "pins_match: native mode accep
 py_pin_ok container 3.12.12 || fail "pins_match: container mode rejected python 3.12.12"
 if py_pin_ok container 3.12.3 2>"$T/stderr"; then fail "pins_match: container mode accepted python 3.12.3 (red case)"; fi
 grep -q "pinned 3.12.12" "$T/stderr" || fail "pins_match: the container rejection does not name the pin: $(cat "$T/stderr")"
+# The container rule is exact: a prefix of the pin (3.12.1), the pin with more digits (3.12.123) and
+# the next patch version (3.12.13) are all refused.
+for near in 3.12.1 3.12.123 3.12.13 3.12.11; do
+    if py_pin_ok container "$near" 2>/dev/null; then fail "pins_match: container mode accepted python $near (red case)"; fi
+done
 
 if [ "$selftest_mode" != host ]; then
     py_run=$("$PY" -c 'import platform; print(platform.python_version())')
     py_pin_ok "$selftest_mode" "$py_run" || fail "pins_match: python $py_run in $selftest_mode mode"
 fi
 pass "pins_match (control and both edited-pin faults, python rule for $selftest_mode mode)"
+
+# The call site, end to end. The cases above show the rule; these run this script again with an
+# ORACLE_PYTHON stub that reports a chosen python version (everything else goes to the real
+# python) and stop right after the pins_match block, so they show which rule each mode applies to
+# the running interpreter: no ORACLE_MODE (as inside the image) is the exact container rule, native
+# checks the minor, and neither native nor container is treated as host. Skipped inside such a run.
+if [ -n "${ORACLE_SELFTEST_STOP_AFTER_PINS:-}" ]; then exit 0; fi
+mkdir -p "$T/pystub"
+cat >"$T/pystub/python3" <<STUB
+#!/bin/sh
+case "\$*" in
+    *platform.python_version*) echo "\$STUB_PYVER" ;;
+    *) exec "$PY" "\$@" ;;
+esac
+STUB
+chmod +x "$T/pystub/python3"
+
+# nested NAME WANT_RC MODE_ASSIGNMENT PYVER: MODE_ASSIGNMENT is ORACLE_MODE=x, ORACLE_HOST=1 or none.
+nested() {
+    n_name=$1 n_want=$2 n_assign=$3 n_ver=$4
+    n_rc=0
+    # shellcheck disable=SC2086 # n_assign is one NAME=value word, or none
+    env -u ORACLE_MODE -u ORACLE_HOST $n_assign ORACLE_PYTHON="$T/pystub/python3" STUB_PYVER="$n_ver" \
+        ORACLE_SELFTEST_STOP_AFTER_PINS=1 sh "$here/selftest.sh" >"$T/nested.out" 2>&1 || n_rc=$?
+    [ "$n_rc" -eq "$n_want" ] || fail "pins_match call site, $n_name: exit $n_rc, wanted $n_want: $(tail -n 2 "$T/nested.out")"
+    if [ "$n_want" -ne 0 ]; then
+        grep -q "pins_match: python $n_ver" "$T/nested.out" || fail "pins_match call site, $n_name: no python message: $(tail -n 2 "$T/nested.out")"
+    fi
+}
+nested default_exact_ok 0 "" 3.12.12
+nested default_exact_red 1 "" 3.12.3
+nested default_is_not_native 1 "" 3.13.1
+nested container_exact_red 1 ORACLE_MODE=container 3.12.3
+nested native_minor_ok 0 ORACLE_MODE=native 3.12.3
+nested native_newer_minor_ok 0 ORACLE_MODE=native 3.14.4
+nested native_red 1 ORACLE_MODE=native 3.11.4
+nested native_not_host 1 ORACLE_MODE=native 3.15.0
+nested host_skips_ok 0 ORACLE_MODE=host 3.11.4
+nested host_alias_skips_ok 0 ORACLE_HOST=1 3.11.4
+pass "pins_match call site (default is container-exact, native checks the running interpreter, host skips)"
 
 # ---------------------------------------------------------------- p99_definition
 

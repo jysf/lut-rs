@@ -379,6 +379,117 @@ STUB
     pass native_no_silent_fallback
 }
 
+# stub_venv CACHE PINS VERSION [HASH]: a complete-looking venv for this host under CACHE whose
+# python prints VERSION for anything it is asked, with `.provisioned` holding HASH (default: the
+# hash PINS names for this host). Prints the venv directory.
+stub_venv() {
+    sv_py=$(ORACLE_CACHE=$1 sh "$native" paths | sed -n 's/^ORACLE_PYTHON=//p')
+    sv_dir=$(dirname "$(dirname "$sv_py")")
+    mkdir -p "$sv_dir/bin"
+    printf '#!/bin/sh\necho "%s"\n' "$3" >"$sv_dir/bin/python"
+    chmod +x "$sv_dir/bin/python"
+    sv_key=$(sh "$native" wheel-key)
+    # shellcheck disable=SC1090
+    sv_hash=${4:-$(. "$2" && eval "printf '%s' \"\${$sv_key}\"")}
+    printf '%s' "$sv_hash" >"$sv_dir/.provisioned"
+    printf '%s' "$sv_dir"
+}
+
+# The venv counterpart of native_cache_tamper_red: check recomputes what it trusts. Offline.
+case_native_venv_cache_red() {
+    key=$(sh "$native" wheel-key) || fail "native_venv_cache_red: wheel-key failed: $key"
+    good=$(pin "$key")
+    c=$(new_cache)
+    nat "$c" "$here/PINS" "file://$T/unused" check venv
+    want native_venv_cache_absent 1 not_provisioned
+    v=$(stub_venv "$c" "$here/PINS" "$OCIO_VERSION")
+    nat "$c" "$here/PINS" "file://$T/unused" check venv
+    want native_venv_cache_control 0 -
+
+    # stale_pins: PINS names another wheel hash (the last digit only); the venv holds the old one.
+    sed "s/^$key=.*/$key=$(last_digit_changed "$good")/" "$here/PINS" >"$T/PINS.venvhash"
+    nat "$c" "$T/PINS.venvhash" "file://$T/unused" check venv
+    want native_venv_cache_stale_pins 1 stale_pins
+    # ...and a venv installed from the other hash is stale against the real PINS.
+    printf '%s' "$(last_digit_changed "$good")" >"$v/.provisioned"
+    nat "$c" "$here/PINS" "file://$T/unused" check venv
+    want native_venv_cache_stale_pins_installed 1 stale_pins
+    printf '%s' "$good" >"$v/.provisioned"
+
+    # ocio_version: the venv imports another OCIO (last digit of the patch version only).
+    other="${OCIO_VERSION%?}$(( ${OCIO_VERSION##*.} + 1 ))"
+    printf '#!/bin/sh\necho "%s"\n' "$other" >"$v/bin/python"
+    nat "$c" "$here/PINS" "file://$T/unused" check venv
+    want native_venv_cache_ocio_version 1 ocio_version
+    printf '#!/bin/sh\necho "%s"\n' "$OCIO_VERSION" >"$v/bin/python"
+    nat "$c" "$here/PINS" "file://$T/unused" check venv
+    want native_venv_cache_restored 0 -
+
+    # An incomplete venv (no marker, or no python) is not provisioned.
+    rm "$v/.provisioned"
+    nat "$c" "$here/PINS" "file://$T/unused" check venv
+    want native_venv_cache_no_marker 1 not_provisioned
+    printf '%s' "$good" >"$v/.provisioned"
+    rm "$v/bin/python"
+    nat "$c" "$here/PINS" "file://$T/unused" check venv
+    want native_venv_cache_no_python 1 not_provisioned
+    # ORACLE_NO_PROVISION refuses to repair a failing venv.
+    rm -f "$T/out"
+    RC=0
+    ORACLE_NO_PROVISION=1 ORACLE_CACHE=$c sh "$native" provision venv >"$T/out" 2>&1 || RC=$?
+    want native_venv_cache_no_provision 1 not_provisioned
+    pass native_venv_cache_red
+}
+
+# The wheel counterpart of native_kept_tarball_rechecked (needs the network for the first download).
+case_native_kept_wheel_rechecked() {
+    if ! curl -fsS -m 15 -o /dev/null -I https://pypi.org/simple/opencolorio/ 2>/dev/null; then
+        printf 'SKIP native_kept_wheel_rechecked: no network\n'
+        printf 'NETWORK_REQUIRED=1\n'
+        skipped=1
+        return 0
+    fi
+    key=$(sh "$native" wheel-key) || fail "native_kept_wheel_rechecked: wheel-key failed"
+    good=$(pin "$key")
+    c1=$(new_cache)
+    nat "$c1" "$here/PINS" "file://$T/unused" provision venv
+    want native_kept_wheel_setup 0 -
+    wheel=
+    for w in "$c1"/dl/*.whl; do wheel=$w; done
+    [ -f "$wheel" ] || fail "native_kept_wheel_setup: no wheel kept in dl/"
+    [ "$(sha256_of "$wheel")" = "$good" ] || fail "native_kept_wheel_setup: the kept wheel is not the pinned one"
+
+    # Control: an untampered kept wheel installs with no network (the index is a closed port).
+    c2=$(new_cache)
+    mkdir -p "$c2/dl"
+    cp "$wheel" "$c2/dl/"
+    rm -f "$T/out"
+    RC=0
+    PIP_INDEX_URL=http://127.0.0.1:9/ ORACLE_CACHE=$c2 sh "$native" provision venv >"$T/out" 2>&1 || RC=$?
+    want native_kept_wheel_control 0 -
+
+    # Red, at the bound: one byte appended (a zip still opens, so only the checksum can tell).
+    c3=$(new_cache)
+    mkdir -p "$c3/dl"
+    cp "$wheel" "$c3/dl/"
+    printf 'x' >>"$c3/dl/$(basename "$wheel")"
+    nat "$c3" "$here/PINS" "file://$T/unused" provision venv
+    want native_kept_wheel_rechecked 0 -
+    [ "$(sha256_of "$c3/dl/$(basename "$wheel")")" = "$good" ] ||
+        fail "native_kept_wheel_rechecked: the tampered wheel is still in dl/"
+    # And with no network the tampered wheel is refused, never installed.
+    c4=$(new_cache)
+    mkdir -p "$c4/dl"
+    cp "$wheel" "$c4/dl/"
+    printf 'x' >>"$c4/dl/$(basename "$wheel")"
+    rm -f "$T/out"
+    RC=0
+    PIP_INDEX_URL=http://127.0.0.1:9/ ORACLE_CACHE=$c4 sh "$native" provision venv >"$T/out" 2>&1 || RC=$?
+    [ "$RC" -ne 0 ] || fail "native_kept_wheel_offline_red: a tampered kept wheel was installed offline"
+    [ "$(count_dirs "$c4" venv-)" -eq 0 ] || fail "native_kept_wheel_offline_red: a venv exists under the final name"
+    pass native_kept_wheel_rechecked
+}
+
 # stub_python DIR NAME MINOR: DIR/NAME, a python that reports 3.MINOR whatever it is asked.
 stub_python() {
     mkdir -p "$1"
@@ -493,6 +604,16 @@ case_native_no_home_path() {
     if grep -q "$fakehome" "$T/out"; then fail "native_no_home_path: the output names the home directory: $(cat "$T/out")"; fi
     [ -f "$fakehome/.cache/lut-rs-oracle/dl/ffmpeg-$FFMPEG_VERSION.tar.xz" ] ||
         fail "native_no_home_path: the default cache is not under HOME/.cache/lut-rs-oracle"
+    # Control for the XDG branch: with XDG_CACHE_HOME set the cache lands under it, not in HOME/.cache.
+    rm -rf "$fakehome/.cache"
+    xdg="$T/xdg-cache"
+    rm -f "$T/out"
+    RC=0
+    HOME=$fakehome XDG_CACHE_HOME=$xdg ORACLE_CACHE='' ORACLE_PINS=$STUB_PINS ORACLE_FFMPEG_URL=file://$STUB_TAR \
+        sh "$native" provision ffmpeg >"$T/out" 2>&1 || RC=$?
+    want native_xdg_cache 0 -
+    [ -f "$xdg/lut-rs-oracle/dl/ffmpeg-$FFMPEG_VERSION.tar.xz" ] || fail "native_xdg_cache: the cache is not under XDG_CACHE_HOME"
+    [ ! -e "$fakehome/.cache" ] || fail "native_xdg_cache: something was written under HOME/.cache"
     # A failing run prints no home path either.
     flip_byte "$STUB_TAR" "$T/bad3-ffmpeg-$FFMPEG_VERSION.tar.xz" 30
     rm -rf "$fakehome/.cache"
@@ -583,6 +704,16 @@ case_ci_never_sets_host() {
     cmp -s "$wf" "$T/oracle.tag.yml" && fail "ci_never_sets_host: the tag edit did not apply"
     out=$(ci_check "$T/oracle.tag.yml" || true)
     [ "$out" = reason=unpinned_action ] || fail "ci_never_sets_host: wanted reason=unpinned_action, got: $out"
+    # At the bound: the pin must be exactly 40 hex digits. A 7-digit prefix, 39 digits and 41 digits
+    # all fail; the control (40) is the real workflow above.
+    for variant in 's/actions\/cache@\([0-9a-f]\{7\}\)[0-9a-f]\{33\}/actions\/cache@\1/' \
+        's/actions\/cache@\([0-9a-f]\{39\}\)[0-9a-f]/actions\/cache@\1/' \
+        's/actions\/cache@\([0-9a-f]\{40\}\)/actions\/cache@\1a/'; do
+        sed "$variant" "$wf" >"$T/oracle.sha.yml"
+        cmp -s "$wf" "$T/oracle.sha.yml" && fail "ci_never_sets_host: the SHA edit did not apply ($variant)"
+        out=$(ci_check "$T/oracle.sha.yml" || true)
+        [ "$out" = reason=unpinned_action ] || fail "ci_never_sets_host: wanted unpinned_action for $variant, got: $out"
+    done
     # Red: a missing job.
     sed 's/^  container:/  containers:/' "$wf" >"$T/oracle.nojob.yml"
     out=$(ci_check "$T/oracle.nojob.yml" || true)
@@ -593,7 +724,7 @@ case_ci_never_sets_host() {
 # ---------------------------------------------------------------- run
 
 all_cases="native_tarball_checksum_red native_kept_tarball_rechecked native_wheel_hash_red
-    native_cache_tamper_red native_stale_pins_red native_no_provision native_no_silent_fallback
+    native_cache_tamper_red native_venv_cache_red native_kept_wheel_rechecked native_stale_pins_red native_no_provision native_no_silent_fallback
     native_unsupported_python_red native_unsupported_platform_red native_no_home_path
     mode_selection ci_never_sets_host"
 
