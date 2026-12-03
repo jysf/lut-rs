@@ -216,6 +216,14 @@ cmp_case compare_unchecked 0 ok "$T/p99-a.f32" "$T/p99-b.f32" --kind f32
 cmp_case compare_max_abs_red 1 max_abs "$T/p99-a.f32" "$T/p99-b.f32" --kind f32 --max-abs 0.19
 cmp_case compare_max_abs_control 0 ok "$T/p99-a.f32" "$T/p99-b.f32" --kind f32 --max-abs 0.2
 cmp_case compare_min_exact_red 1 min_exact "$T/p99-a.f32" "$T/p99-b.f32" --kind f32 --min-exact 0.999
+# Boundaries: a value exactly at the bound passes (">" and "<", never ">=" or "<=").
+# 0.5 and 0.995 (= 199/200) are exact bounds here: one error of 0.5 among 200 values.
+write_f32 "$T/edge-b.f32" "0.5 if i == 0 else 0.0" 200
+cmp_case compare_max_abs_at_bound 0 ok "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.5
+cmp_case compare_min_exact_at_bound 0 ok "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.995
+[ "$(field exact)" = 0.995 ] || fail "compare_min_exact_at_bound: exact=$(field exact), wanted 0.995"
+cmp_case compare_max_abs_just_over 1 max_abs "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.4999
+cmp_case compare_min_exact_just_over 1 min_exact "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.9951
 # Kind and bound must agree.
 expect_exit compare_wrong_bound_for_kind 2 compare "$T/p99-a.f32" "$T/p99-a.f32" --kind f32 --max-codes 1
 pass compare_wrong_bound_for_kind
@@ -301,6 +309,25 @@ grep -qi "unknown interpolation" "$T/stderr" || fail "ocio_1d_tetrahedral_refuse
 oracle ocio-eval --lut "$T/id1-17.cube" --interp linear --points "$T/probe1.f32" --out "$T/x.f32"
 pass ocio_1d_tetrahedral_refused
 
+# Explicit selection is observable without comparing values: ocio-eval reads the
+# interpolation back from the transform it built (the pinned defaults give the same
+# numbers as linear and tetrahedral, so outputs alone cannot show it was set).
+for pair in linear:INTERP_LINEAR tetrahedral:INTERP_TETRAHEDRAL default:INTERP_DEFAULT best:INTERP_BEST; do
+    interp=${pair%%:*} want=${pair##*:}
+    oracle ocio-eval --lut "$T/na.cube" --interp "$interp" --points "$T/probe1.f32" --out "$T/x.f32" >"$T/stdout"
+    [ "$(cat "$T/stdout")" = "ocio-interp=$want" ] ||
+        fail "ocio_interp_selected ($interp): stdout $(cat "$T/stdout"), wanted ocio-interp=$want"
+done
+pass ocio_interp_selected
+
+# A tool failure is exit 2 with the tool's message, and a stale output cannot mask it.
+printf 'LUT_3D_SIZE 2\nthis is not a number\n' >"$T/bad.cube"
+head -c 36 /dev/zero >"$T/stale.f32"
+expect_exit ocio_tool_failure 2 ocio-eval --lut "$T/bad.cube" --interp linear --points "$T/probe3.f32" --out "$T/stale.f32"
+grep -q "OCIO failed" "$T/stderr" || fail "ocio_tool_failure: no OCIO message: $(cat "$T/stderr")"
+[ ! -e "$T/stale.f32" ] || fail "ocio_tool_failure: the stale output was left in place"
+pass ocio_tool_failure
+
 # ---------------------------------------------------------------- ffmpeg
 
 oracle gen-image --width 256 --height 256 --seed 3 --out "$T/img.rgb48"
@@ -383,5 +410,33 @@ expect_exit ffmpeg_unknown_interp_1d 2 ffmpeg-apply --filter lut1d --lut "$T/fid
     --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48"
 [ ! -e "$T/x.rgb48" ] || fail "ffmpeg_unknown_interp: an output was written"
 pass ffmpeg_unknown_interp
+
+# Explicit selection is observable: the filter graph passed to ffmpeg names the interp for
+# every documented name (the 9.0.2 defaults would hide a dropped option), and `omit` has none.
+for name in nearest trilinear tetrahedral pyramid prism; do
+    oracle ffmpeg-apply --filter lut3d --lut "$T/fid17.cube" --interp $name \
+        --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48" >"$T/stdout"
+    grep -q "^ffmpeg-graph=.*lut3d=file=[^:]*:interp=$name,format=rgb48le\$" "$T/stdout" ||
+        fail "ffmpeg_interp_in_graph (lut3d $name): $(cat "$T/stdout")"
+done
+for name in nearest linear cosine cubic spline; do
+    oracle ffmpeg-apply --filter lut1d --lut "$T/fid1-17.cube" --interp $name \
+        --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48" >"$T/stdout"
+    grep -q "^ffmpeg-graph=.*lut1d=file=[^:]*:interp=$name,format=rgb48le\$" "$T/stdout" ||
+        fail "ffmpeg_interp_in_graph (lut1d $name): $(cat "$T/stdout")"
+done
+oracle ffmpeg-apply --filter lut3d --lut "$T/fid17.cube" --interp omit \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48" >"$T/stdout"
+if grep -q "interp=" "$T/stdout"; then fail "ffmpeg_interp_in_graph: omit still names an interp"; fi
+pass ffmpeg_interp_in_graph
+
+# ffmpeg failing on a malformed LUT is exit 2 with ffmpeg's own message, even when a stale
+# output of exactly the right size is already in place.
+head -c 393216 /dev/zero >"$T/stale.rgb48"
+expect_exit ffmpeg_tool_failure 2 ffmpeg-apply --filter lut3d --lut "$T/bad.cube" --interp trilinear \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/stale.rgb48"
+grep -q "ffmpeg failed" "$T/stderr" || fail "ffmpeg_tool_failure: no ffmpeg message: $(cat "$T/stderr")"
+[ ! -e "$T/stale.rgb48" ] || fail "ffmpeg_tool_failure: the stale output was left in place"
+pass ffmpeg_tool_failure
 
 echo "oracle selftest: all cases passed"

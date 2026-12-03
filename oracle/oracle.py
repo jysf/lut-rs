@@ -189,6 +189,16 @@ def ffmpeg_path():
     return os.environ.get("FFMPEG", "ffmpeg")
 
 
+def remove_stale(path):
+    """Delete an existing output so a failed run can never leave an old file to be read."""
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError as err:
+        die("cannot remove existing output %s: %s" % (path, err))
+
+
 def import_ocio():
     try:
         import PyOpenColorIO as ocio
@@ -222,6 +232,7 @@ def cmd_ocio_eval(args):
         # OCIO warns and substitutes another interpolation; refuse rather than fall back.
         die("unknown interpolation 'tetrahedral' for a 1D LUT in ocio-eval; use linear, "
             "default or best")
+    remove_stale(args.out)
     ocio = import_ocio()
     data = read_bytes(args.points)
     if len(data) % 12 != 0:
@@ -238,6 +249,9 @@ def cmd_ocio_eval(args):
         transform = ocio.FileTransform()
         transform.setSrc(os.path.abspath(args.lut))
         transform.setInterpolation(selector)
+        # Read the selection back from the transform itself, so the self-test can see
+        # that interpolation was set explicitly even when the result equals the default.
+        print("ocio-interp=%s" % transform.getInterpolation().name)
         transform.setDirection(ocio.TRANSFORM_DIR_FORWARD)
         cpu = config.getProcessor(transform).getDefaultCPUProcessor()
         out = []
@@ -269,6 +283,9 @@ def cmd_ffmpeg_apply(args):
         options += ":interp=%s" % args.interp
     # Every format is explicit; format=rgb48le on both sides stops ffmpeg picking one.
     graph = "format=rgb48le,%s=%s,format=rgb48le" % (args.filter, options)
+    # The graph actually passed to ffmpeg, so the self-test can see the explicit interp=.
+    print("ffmpeg-graph=%s" % graph)
+    remove_stale(args.out)
     command = [
         ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-nostdin",
         "-f", "rawvideo", "-pix_fmt", "rgb48le", "-video_size", "%dx%d" % (width, height),
@@ -337,7 +354,9 @@ def cmd_compare(args):
         return 1
     errors = sorted(abs(x - y) for x, y in zip(a, b))
     max_err = errors[-1]
-    # Nearest rank: element ceil(0.99 n) - 1, in integer arithmetic (0.99 * 200 is not 198.0).
+    # Nearest rank: element ceil(0.99 n) - 1, in integer arithmetic so the
+    # definition does not rest on floating-point rounding of 0.99 * n (0.99 is not exactly
+    # representable; the float form happens to agree for n = 200 and the sizes used here).
     p99 = errors[-((-99 * n) // 100) - 1]
     exact = sum(1 for e in errors if e == 0) / n
     shown = (lambda v: fmt_float(v)) if kind == "f32" else (lambda v: "%d" % v)
