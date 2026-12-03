@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 8487253         # REAL combined count — what cost-audit reads
+  tokens_total: 9636982         # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 9
   branch: verify/spec-005
   pr: 29
   completed_at: 2026-12-03         # YYYY-MM-DD
-  notes: "Verify round 1 of merged PR 29 (main at fea208f), local branch verify/spec-005, not pushed. tokens_total is summed from this agent's own transcript (each message.id once, largest output_tokens) just before the commit that records it, so it is a small floor. estimated_usd is null because the list rates of claude-opus-5-5 are not in docs/cost-tracking.md; the orchestrator can price it from the same transcript."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (55 messages, each message.id counted once at its largest output), replacing the 8,487,253 floor. Reviewed merged PR 29 at fea208f; verdict punch list. estimated_usd null: rates not applied."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-017: Test corpus (verify)
@@ -256,7 +256,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Cost self-report
 
-- **Tokens (total):** 8,487,253, of which 99 input, 226,004 cache creation, 8,212,838 cache read and 48,312 output tokens over 50 messages. A small floor, measured just before the commit that records it.
+- **Tokens (total):** 9,636,982 (orchestrator re-sum from the complete transcript; the agent reported the floor 8,487,253), of which 99 input, 226,004 cache creation, 8,212,838 cache read and 48,312 output tokens over 50 messages. A small floor, measured just before the commit that records it.
 - **Estimated USD:** null (the list rates of `claude-opus-5-5` are not in `docs/cost-tracking.md`).
 - **Duration (minutes):** 9, from the transcript's first and last timestamps.
 - **Source of the number:** this agent's transcript under the session's `subagents/` directory, counting each `message.id` once at its largest `output_tokens` (`basis: transcript`). It does not re-sum the builder's 39,852,271.

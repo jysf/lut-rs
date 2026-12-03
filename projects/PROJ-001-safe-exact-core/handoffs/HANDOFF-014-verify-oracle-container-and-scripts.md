@@ -74,7 +74,7 @@ to `<to_agent>` (acting as `<to_role>`) for the **`<cycle>`** cycle.
 
 - **Spec:** `./projects/PROJ-001-safe-exact-core/specs/SPEC-004-oracle-container-and-scripts.md`
 - **Build handoff and handback (with the rework notes):** `./projects/PROJ-001-safe-exact-core/handoffs/HANDOFF-012-build-oracle-container-and-scripts.md`
-- **Round 1 verify handoff and punch list:** on the local branch `verify/spec-004`, read with `git show verify/spec-004:projects/PROJ-001-safe-exact-core/handoffs/HANDOFF-013-verify-oracle-container-and-scripts.md`. Its mutation script is `/private/tmp/claude-501/-Users-jyashinsky-PSeven-experiments-crustimg-redo-plus-lut-rs--claude-worktrees-lut-rs-kickoff-licence-e03a50/3ba21c0b-8c5a-4bb7-9042-3bdbedad907f/scratchpad/mutate.py` (M1 to M18).
+- **Round 1 verify handoff and punch list:** on the local branch `verify/spec-004`, read with `git show verify/spec-004:projects/PROJ-001-safe-exact-core/handoffs/HANDOFF-013-verify-oracle-container-and-scripts.md`. Its mutation script is `<session scratchpad>/mutate.py` (M1 to M18).
 - **Decisions and constraints:** DEC-009, DEC-011, DEC-012; `oracles-shown-red`, `provenance-and-clean-room`, `public-friendly-content`.
 
 ### What to check in round 2
