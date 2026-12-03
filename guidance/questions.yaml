@@ -197,3 +197,17 @@ questions:
       commits 2, 17 and 33 (about 1 MB at 33) and produces 65 in memory (the generator and
       oracle.py gen-identity both make any size). Recommended: keep it generated.
 
+
+  - id: native-oracle-dec
+    question: "DEC-009 says external oracles run in a pinned container in CI. SPEC-006 runs the same pinned inputs natively (cache on the host or runner) and keeps the container as an optional mode and one CI job; does the architect accept that as a new DEC, and should the container job stay a required check?"
+    priority: medium
+    status: open
+    raised_by: claude
+    raised_at: 2026-12-03
+    assigned_to: null
+    notes: |
+      Design probe 2026-12-03 (macOS arm64): ffmpeg 9.0.2 builds from the checksummed tarball in about
+      55 s on 14 cores; the hashed OCIO wheel installs into a venv in 3.4 s; the 56-case self-test
+      passes on that build. Identical rebuilds in one directory are byte-identical; a different build
+      directory changes the binary. The container job on ubuntu-latest took 2 min 48 s. See SPEC-006.
+      The build writes the DEC as `proposed`; it does not edit DEC-009.
