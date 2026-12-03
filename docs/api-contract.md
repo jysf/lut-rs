@@ -15,13 +15,35 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 
 | Area | Items | Decision |
 |---|---|---|
-| Construction | `Lut3d::identity`, `bake`, `from_table`; `Lut1d` equivalents; `size`, `domain`, `table` accessors | DEC-004 |
+| Construction | `Domain::new`, `Lut3d::identity`, `bake`, `from_table`; `Lut1d` equivalents; `size`, `domain`, `table`, `into_table` accessors | DEC-004, DEC-006 |
 | Model | `Cube`, `Body`, `Encoding`, `Dialect`, `VideoRange` | DEC-004, DEC-007 |
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `Precision::{Fixed(6), RoundTrip}` | DEC-007 |
 | Evaluation | `Lut3d::eval`, `Cube::eval(rgb, Interp)`; `Interp::{Trilinear, Tetrahedral}` | DEC-006 |
 | Apply | `Cube::apply_f32/u16/u8`, `Layout::{Rgb, Rgba, Bgra}`, `Apply`, `Strength::{Uniform, PerPixel}` | DEC-006 |
 | GPU | `to_rgba_f32`, `to_rgba_f16_bits` (errors on overflow), `to_rgba_f16_bits_saturating` | DEC-008 |
+
+## Table types (shipped by SPEC-003)
+
+- `Domain` (`Clone, Copy, Debug, PartialEq`; `Default` is `UNIT`): `const UNIT`,
+  `new(lo, hi) -> Result<Domain, DomainError>`, `lo()`, `hi()`.
+- `Lut3d` and `Lut1d` (`Clone, Debug, PartialEq`): `MIN_SIZE`, `MAX_SIZE`
+  (`u16` 2 and 256 for 3D, `u32` 2 and 65 536 for 1D), `identity(size) -> Result<_, SizeError>`
+  (domain `UNIT`), `bake(size, domain, f) -> Result<_, TableError>`,
+  `from_table(size, domain, Box<[[f32; 3]]>) -> Result<_, TableError>`, `size()`,
+  `domain()`, `table()`, `into_table()`. `bake` calls `f` once per node in table order
+  (red fastest for 3D) and never after an error. A 1D entry holds the three channel values of one node.
+- Errors (`#[non_exhaustive]`, `Debug, Clone, PartialEq, Eq`, `Display`, `core::error::Error`):
+  `DomainError::{NonFinite, Inverted, SpanNotFinite} { channel }`,
+  `SizeError::OutOfRange { size, min, max }`,
+  `TableError::{Size, Length { expected, found }, NonFinite { index, channel } }`.
+- Order of checks: `Domain::new` goes channel by channel (non-finite, then `lo >= hi`, then a
+  non-finite span); `from_table` checks size, then length, then the first non-finite entry;
+  `bake` checks size, then each result in table order.
+
+Deviations from the brief's API sketch: `bake` returns `TableError` (the closure can produce a
+non-finite value); `Domain` is built by `Domain::new`, not a struct literal; `Lut1d` sizes are
+`u32` because 65 536 does not fit `u16`; `into_table` and the size constants are added.
 
 ## Errors
 

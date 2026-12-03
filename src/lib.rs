@@ -1,7 +1,8 @@
 //! A small, pure-Rust library for `.cube` colour lookup tables.
 //!
-//! Status: this is the crate skeleton. It has no public items yet; reading, writing,
-//! building, evaluating and applying 1D and 3D LUTs arrive in later changes.
+//! Status: the validated table types ([`Domain`], [`Lut1d`], [`Lut3d`]) and their
+//! construction errors exist. Reading, writing, evaluating and applying 1D and 3D LUTs
+//! arrive in later changes.
 //!
 //! Design constraints that already hold:
 //!
@@ -21,3 +22,9 @@ extern crate alloc;
 
 #[cfg(feature = "std")]
 extern crate std;
+
+mod error;
+mod model;
+
+pub use error::{DomainError, SizeError, TableError};
+pub use model::{Domain, Lut1d, Lut3d};

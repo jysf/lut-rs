@@ -7,7 +7,7 @@
 task:
   id: SPEC-003
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -79,10 +79,29 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-02
       notes: "main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-009
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 5523044
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-02
+      notes: "tokens_total summed from the build subagent transcript through the final report (42 unique message ids, each counted once at its largest output); matches the verify reviewer's re-sum. estimated_usd is null because list rates for claude-sonnet-5-5 are not in the repo. duration_minutes is a 5-minute estimate of the build span."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 320622
+      estimated_usd: null
+      duration_minutes: 1
+      recorded_at: 2026-12-02
+      notes: "Rework after verify round 1. A floor: summed from the same subagent transcript (messages 43 and 44, each id counted once) before the rework commit and push; the remaining steps of the turn are not included."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 5843666
+    estimated_usd: 0.00
+    session_count: 3
 ---
 
 # SPEC-003: Table types and construction
@@ -160,6 +179,7 @@ Run on 2026-12-02 with a scratch Rust program on the host toolchain (rustc 1.100
 | `[0,0.5,0]` | `[1,0.5,1]` | `Inverted { channel: 1 }` (equal bounds) |
 | `[0,0,2]` | `[1,1,1]` | `Inverted { channel: 2 }` |
 | `[NaN,0,0]` | `[-1,1,1]` | `NonFinite { channel: 0 }` (non-finite wins over inverted) |
+| `[inf,0,0]` | `[1,1,1]` | `NonFinite { channel: 0 }` (non-finite wins over inverted; `NaN >= -1` is false, so the NaN row cannot show this) |
 | `[1,-f32::MAX,0]` | `[0,f32::MAX,1]` | `Inverted { channel: 0 }` (first channel wins) |
 | `[0,-f32::MAX,0]` | `[1,f32::MAX,1]` | `SpanNotFinite { channel: 1 }` |
 
