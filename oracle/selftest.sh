@@ -1,0 +1,442 @@
+#!/bin/sh
+# Self-test for the oracle harness (SPEC-004). Every case asserts the exit code AND
+# the `reason` text, so a case cannot pass or fail for the wrong reason, and every
+# comparison is shown red against a deliberate fault next to a passing control
+# (DEC-009, constraint oracles-shown-red).
+#
+#   oracle/selftest.sh             run every case; exit 1 on the first wrong result
+#   oracle/selftest.sh baselines   print the identity and finding measurements (no asserts)
+#
+# Environment:
+#   ORACLE_PYTHON  python used for oracle.py (default python3); with ORACLE_HOST=1 it
+#                  must be a python that can import PyOpenColorIO
+#   ORACLE_HOST    1 = development on the host's own tools; skips the interpreter pin
+#                  check. The CI job never sets it.
+# Fixtures are generated into a temporary directory; none is committed.
+
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+PY=${ORACLE_PYTHON:-python3}
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT INT TERM
+
+oracle() { "$PY" "$here/oracle.py" "$@"; }
+
+fail() {
+    printf 'FAIL %s\n' "$*" >&2
+    exit 1
+}
+
+pass() {
+    printf 'ok   %s\n' "$*"
+}
+
+# ---------------------------------------------------------------- helpers
+
+# cmp_case NAME RC REASON ARGS...: run `compare ARGS`, assert exit code and reason.
+# Leaves the summary line in LINE.
+cmp_case() {
+    name=$1 want_rc=$2 want_reason=$3
+    shift 3
+    rc=0
+    LINE=$(oracle compare "$@" 2>"$T/stderr") || rc=$?
+    if [ "$rc" -ne "$want_rc" ]; then
+        fail "$name: exit $rc, wanted $want_rc ($LINE)"
+    fi
+    case $LINE in
+        *" reason=$want_reason") ;;
+        *) fail "$name: wanted reason=$want_reason, got: $LINE" ;;
+    esac
+    printf 'ok   %s: %s\n' "$name" "$LINE"
+}
+
+# field KEY: the value of KEY=... in LINE.
+field() {
+    printf '%s\n' "$LINE" | tr ' ' '\n' | sed -n "s/^$1=//p"
+}
+
+# in_range NAME VALUE LO HI
+in_range() {
+    awk -v v="$2" -v lo="$3" -v hi="$4" 'BEGIN { exit !(v + 0 >= lo + 0 && v + 0 <= hi + 0) }' ||
+        fail "$1: $2 is outside [$3, $4]"
+}
+
+# expect_exit NAME RC ARGS...: run oracle ARGS, assert exit code; stderr to $T/stderr.
+expect_exit() {
+    name=$1 want_rc=$2
+    shift 2
+    rc=0
+    oracle "$@" >"$T/stdout" 2>"$T/stderr" || rc=$?
+    [ "$rc" -eq "$want_rc" ] || fail "$name: exit $rc, wanted $want_rc: $(cat "$T/stderr")"
+}
+
+# raise_node IN OUT SIZE DELTA: add DELTA to all three channels of node (N/2,N/2,N/2) of a
+# 3D .cube by editing its text (a second code path would share bugs with the code under
+# test). Red varies fastest in a .cube, so that node is data line (N/2)*(1+N+N*N)+1.
+raise_node() {
+    awk -v size="$3" -v d="$4" '
+        BEGIN { OFS = " "; mid = int(size / 2); want = mid * (1 + size + size * size) + 1; n = 0 }
+        /^[-+0-9.]/ { n++; if (n == want) { for (i = 1; i <= 3; i++) $i = sprintf("%.9f", $i + d) } }
+        { print }
+    ' "$1" >"$2"
+}
+
+# write_f32 OUT EXPR N: a little-endian f32 file of N values, EXPR evaluated over i.
+write_f32() {
+    "$PY" -c '
+import struct, sys
+out, expr, n = sys.argv[1], sys.argv[2], int(sys.argv[3])
+vals = [eval(expr, {"i": i}) for i in range(n)]
+open(out, "wb").write(struct.pack("<%df" % n, *vals))
+' "$1" "$2" "$3"
+}
+
+# trim_ood IN OUT: drop the eight out-of-domain points (12 bytes each) gen-points appends.
+trim_ood() {
+    nbytes=$(wc -c <"$1")
+    head -c $((nbytes - 96)) "$1" >"$2"
+}
+
+# A non-affine size-2 LUT: the identity with node (1,1,0) moved to (1, 1, 0.5).
+write_nonaffine() {
+    cat >"$1" <<'CUBE'
+LUT_3D_SIZE 2
+0.0 0.0 0.0
+1.0 0.0 0.0
+0.0 1.0 0.0
+1.0 1.0 0.5
+0.0 0.0 1.0
+1.0 0.0 1.0
+0.0 1.0 1.0
+1.0 1.0 1.0
+CUBE
+}
+
+# ---------------------------------------------------------------- baselines mode
+
+if [ "${1:-}" = baselines ]; then
+    echo "# versions"
+    oracle versions
+    oracle gen-image --width 256 --height 256 --seed 1 --out "$T/img.rgb48"
+    for size in 2 17 33; do
+        oracle gen-identity --dims 3 --size "$size" --out "$T/id3-$size.cube"
+        oracle gen-points --lut "$T/id3-$size.cube" --seed 1 --count 2000 --out "$T/pts.f32"
+        trim_ood "$T/pts.f32" "$T/pts.in"
+        for interp in linear tetrahedral; do
+            oracle ocio-eval --lut "$T/id3-$size.cube" --interp $interp --points "$T/pts.f32" --out "$T/o.f32"
+            trim_ood "$T/o.f32" "$T/o.in"
+            printf '# ocio 3d size=%s interp=%s: ' "$size" "$interp"
+            oracle compare "$T/pts.in" "$T/o.in" --kind f32 || true
+        done
+        for interp in trilinear tetrahedral nearest pyramid prism; do
+            oracle ffmpeg-apply --filter lut3d --lut "$T/id3-$size.cube" --interp $interp \
+                --in "$T/img.rgb48" --size 256x256 --out "$T/f.rgb48"
+            printf '# ffmpeg lut3d size=%s interp=%s: ' "$size" "$interp"
+            oracle compare "$T/img.rgb48" "$T/f.rgb48" --kind u16 || true
+        done
+    done
+    for size in 2 17 33 1024; do
+        oracle gen-identity --dims 1 --size "$size" --out "$T/id1-$size.cube"
+        oracle gen-points --lut "$T/id1-$size.cube" --seed 1 --count 2000 --out "$T/pts.f32"
+        trim_ood "$T/pts.f32" "$T/pts.in"
+        oracle ocio-eval --lut "$T/id1-$size.cube" --interp linear --points "$T/pts.f32" --out "$T/o.f32"
+        trim_ood "$T/o.f32" "$T/o.in"
+        printf '# ocio 1d size=%s interp=linear: ' "$size"
+        oracle compare "$T/pts.in" "$T/o.in" --kind f32 || true
+        for interp in nearest linear cosine cubic spline; do
+            oracle ffmpeg-apply --filter lut1d --lut "$T/id1-$size.cube" --interp $interp \
+                --in "$T/img.rgb48" --size 256x256 --out "$T/f.rgb48"
+            printf '# ffmpeg lut1d size=%s interp=%s: ' "$size" "$interp"
+            oracle compare "$T/img.rgb48" "$T/f.rgb48" --kind u16 || true
+        done
+    done
+    write_nonaffine "$T/na.cube"
+    for interp in trilinear tetrahedral omit; do
+        oracle ffmpeg-apply --filter lut3d --lut "$T/na.cube" --interp $interp \
+            --in "$T/img.rgb48" --size 256x256 --out "$T/fna-$interp.rgb48"
+    done
+    printf '# ffmpeg lut3d non-affine size 2, omit vs tetrahedral: '
+    oracle compare "$T/fna-omit.rgb48" "$T/fna-tetrahedral.rgb48" --kind u16 || true
+    printf '# ffmpeg lut3d non-affine size 2, trilinear vs tetrahedral: '
+    oracle compare "$T/fna-trilinear.rgb48" "$T/fna-tetrahedral.rgb48" --kind u16 || true
+    exit 0
+fi
+
+# ---------------------------------------------------------------- pins_match
+
+pins_ok() {
+    (
+        # shellcheck disable=SC1090
+        . "$1"
+        out=$(oracle versions) || exit 1
+        [ "$(printf '%s\n' "$out" | sed -n 's/^ffmpeg=//p')" = "$FFMPEG_VERSION" ] || exit 1
+        [ "$(printf '%s\n' "$out" | sed -n 's/^ocio=//p')" = "$OCIO_VERSION" ] || exit 1
+    )
+}
+
+pins_ok "$here/PINS" || fail "pins_match: the running tools differ from oracle/PINS"
+sed 's/^FFMPEG_VERSION=.*/FFMPEG_VERSION=0.0.0/' "$here/PINS" >"$T/PINS.edited"
+if pins_ok "$T/PINS.edited"; then fail "pins_match: an edited ffmpeg pin was not detected (red case)"; fi
+sed 's/^OCIO_VERSION=.*/OCIO_VERSION=0.0.0/' "$here/PINS" >"$T/PINS.edited"
+if pins_ok "$T/PINS.edited"; then fail "pins_match: an edited OCIO pin was not detected (red case)"; fi
+if [ "${ORACLE_HOST:-}" != 1 ]; then
+    # shellcheck disable=SC1091
+    py_pin=$(. "$here/PINS" && printf '%s' "$PYTHON_VERSION")
+    py_run=$("$PY" -c 'import platform; print(platform.python_version())')
+    [ "$py_pin" = "$py_run" ] || fail "pins_match: python $py_run, pinned $py_pin"
+fi
+pass "pins_match (control and both edited-pin faults)"
+
+# ---------------------------------------------------------------- p99_definition
+
+# a = 0, b = i/1000 for i = 0..199, so the absolute errors are i/1000.
+write_f32 "$T/p99-a.f32" "0.0" 200
+write_f32 "$T/p99-b.f32" "i / 1000.0" 200
+cmp_case p99_definition 0 ok "$T/p99-a.f32" "$T/p99-b.f32" --kind f32
+[ "$(field p99)" = 0.197 ] || fail "p99_definition: p99=$(field p99), wanted 0.197 (nearest rank)"
+[ "$(field max)" = 0.199 ] || fail "p99_definition: max=$(field max), wanted 0.199"
+[ "$(field n)" = 200 ] || fail "p99_definition: n=$(field n), wanted 200"
+
+# ---------------------------------------------------------------- compare_exit_codes
+
+cmp_case compare_equal 0 ok "$T/p99-a.f32" "$T/p99-a.f32" --kind f32
+[ "$(field exact)" = 1.0 ] || fail "compare_equal: exact=$(field exact), wanted 1.0"
+write_f32 "$T/short.f32" "0.0" 199
+cmp_case compare_length 2 length "$T/p99-a.f32" "$T/short.f32" --kind f32
+write_f32 "$T/nan.f32" "float('nan') if i == 7 else 0.0" 200
+cmp_case compare_nan_in_b 1 nonfinite "$T/p99-a.f32" "$T/nan.f32" --kind f32
+cmp_case compare_nan_in_a 1 nonfinite "$T/nan.f32" "$T/p99-a.f32" --kind f32
+write_f32 "$T/inf.f32" "float('inf') if i == 7 else 0.0" 200
+cmp_case compare_inf 1 nonfinite "$T/p99-a.f32" "$T/inf.f32" --kind f32
+cmp_case compare_unreadable 2 unreadable "$T/does-not-exist.f32" "$T/p99-a.f32" --kind f32
+# A missing tolerance flag means that bound is not checked: a large error still passes.
+cmp_case compare_unchecked 0 ok "$T/p99-a.f32" "$T/p99-b.f32" --kind f32
+# Bounds: the same files fail max_abs at 0.19, pass at 0.2, and fail min_exact.
+cmp_case compare_max_abs_red 1 max_abs "$T/p99-a.f32" "$T/p99-b.f32" --kind f32 --max-abs 0.19
+cmp_case compare_max_abs_control 0 ok "$T/p99-a.f32" "$T/p99-b.f32" --kind f32 --max-abs 0.2
+cmp_case compare_min_exact_red 1 min_exact "$T/p99-a.f32" "$T/p99-b.f32" --kind f32 --min-exact 0.999
+# Boundaries: a value exactly at the bound passes (">" and "<", never ">=" or "<=").
+# 0.5 and 0.995 (= 199/200) are exact bounds here: one error of 0.5 among 200 values.
+write_f32 "$T/edge-b.f32" "0.5 if i == 0 else 0.0" 200
+cmp_case compare_max_abs_at_bound 0 ok "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.5
+cmp_case compare_min_exact_at_bound 0 ok "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.995
+[ "$(field exact)" = 0.995 ] || fail "compare_min_exact_at_bound: exact=$(field exact), wanted 0.995"
+cmp_case compare_max_abs_just_over 1 max_abs "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --max-abs 0.4999
+cmp_case compare_min_exact_just_over 1 min_exact "$T/p99-a.f32" "$T/edge-b.f32" --kind f32 --min-exact 0.9951
+# Kind and bound must agree.
+expect_exit compare_wrong_bound_for_kind 2 compare "$T/p99-a.f32" "$T/p99-a.f32" --kind f32 --max-codes 1
+pass compare_wrong_bound_for_kind
+
+# ---------------------------------------------------------------- OCIO
+
+oracle gen-identity --dims 3 --size 17 --out "$T/id17.cube"
+oracle gen-points --lut "$T/id17.cube" --seed 7 --count 2000 --out "$T/id17.pts"
+trim_ood "$T/id17.pts" "$T/id17.in"
+
+for interp in linear tetrahedral; do
+    oracle ocio-eval --lut "$T/id17.cube" --interp $interp --points "$T/id17.pts" --out "$T/o.f32"
+    trim_ood "$T/o.f32" "$T/o.in"
+    cmp_case "ocio_identity_f32 ($interp)" 0 ok "$T/id17.in" "$T/o.in" --kind f32 --max-abs 1e-6
+done
+
+# Node fault: node (8,8,8) raised by 2e-5 fails max_abs 1e-5; 5e-6 passes.
+for interp in linear tetrahedral; do
+    raise_node "$T/id17.cube" "$T/fault.cube" 17 0.00002
+    oracle ocio-eval --lut "$T/fault.cube" --interp $interp --points "$T/id17.pts" --out "$T/o.f32"
+    trim_ood "$T/o.f32" "$T/o.in"
+    cmp_case "ocio_node_fault_red ($interp)" 1 max_abs "$T/id17.in" "$T/o.in" --kind f32 --max-abs 1e-5
+    in_range "ocio_node_fault_red max" "$(field max)" 0.0000190 0.0000210
+
+    raise_node "$T/id17.cube" "$T/control.cube" 17 0.000005
+    oracle ocio-eval --lut "$T/control.cube" --interp $interp --points "$T/id17.pts" --out "$T/o.f32"
+    trim_ood "$T/o.f32" "$T/o.in"
+    cmp_case "ocio_node_fault_control ($interp)" 0 ok "$T/id17.in" "$T/o.in" --kind f32 --max-abs 1e-5
+    in_range "ocio_node_fault_control max" "$(field max)" 0.0000040 0.0000060
+done
+
+# Out-of-domain inputs: the two interpolations must agree with each other (the identity
+# checks above drop these points on purpose; FINDINGS.md records what OCIO does with them).
+oracle ocio-eval --lut "$T/id17.cube" --interp linear --points "$T/id17.pts" --out "$T/ood-lin.f32"
+oracle ocio-eval --lut "$T/id17.cube" --interp tetrahedral --points "$T/id17.pts" --out "$T/ood-tet.f32"
+cmp_case ocio_ood_linear_vs_tetrahedral 0 ok "$T/ood-lin.f32" "$T/ood-tet.f32" --kind f32 --max-abs 1e-6
+
+# Interpolation distinguished on the non-affine size-2 LUT.
+write_nonaffine "$T/na.cube"
+"$PY" -c '
+import struct, sys
+t = sys.argv[1]
+open(t + "/probe1.f32", "wb").write(struct.pack("<3f", 0.25, 0.5, 0.75))
+open(t + "/probe3.f32", "wb").write(struct.pack("<9f", 0.25, 0.5, 0.75, 0.7, 0.2, 0.4, 0.2, 0.7, 0.9))
+' "$T"
+for interp in linear tetrahedral default best; do
+    oracle ocio-eval --lut "$T/na.cube" --interp $interp --points "$T/probe1.f32" --out "$T/na-$interp.f32"
+done
+cmp_case ocio_interp_distinguished 1 max_abs "$T/na-linear.f32" "$T/na-tetrahedral.f32" --kind f32 --max-abs 1e-5
+in_range "ocio_interp_distinguished max" "$(field max)" 0.0155 0.0158
+cmp_case ocio_interp_control 0 ok "$T/na-linear.f32" "$T/na-linear.f32" --kind f32 --max-abs 1e-5
+cmp_case ocio_default_is_linear 0 ok "$T/na-default.f32" "$T/na-linear.f32" --kind f32 --max-abs 1e-7
+cmp_case ocio_default_is_not_tetrahedral 1 max_abs "$T/na-default.f32" "$T/na-tetrahedral.f32" --kind f32 --max-abs 1e-5
+cmp_case ocio_best_is_tetrahedral 0 ok "$T/na-best.f32" "$T/na-tetrahedral.f32" --kind f32 --max-abs 1e-7
+cmp_case ocio_best_is_not_linear 1 max_abs "$T/na-best.f32" "$T/na-linear.f32" --kind f32 --max-abs 1e-5
+
+# The other probe points: the blue values recorded at design time (trilinear / tetrahedral).
+oracle ocio-eval --lut "$T/na.cube" --interp linear --points "$T/probe3.f32" --out "$T/na3-lin.f32"
+oracle ocio-eval --lut "$T/na.cube" --interp tetrahedral --points "$T/probe3.f32" --out "$T/na3-tet.f32"
+"$PY" -c '
+import struct, sys
+t = sys.argv[1]
+def blue(path):
+    v = struct.unpack("<9f", open(path, "rb").read())
+    return [v[2], v[5], v[8]]
+lin, tet = blue(t + "/na3-lin.f32"), blue(t + "/na3-tet.f32")
+for got, want, name in [(lin, [0.765625, 0.442, 0.907], "linear"), (tet, [0.75, 0.4, 0.9], "tetrahedral")]:
+    for g, w in zip(got, want):
+        assert abs(g - w) < 1e-6, (name, got, want)
+' "$T" || fail "ocio_interp_distinguished: probe-point blue values differ from the recorded probe"
+pass "ocio_interp_distinguished (probe point values)"
+
+# Unknown interpolation: usage error, never a silent fallback.
+expect_exit ocio_unknown_interp 2 ocio-eval --lut "$T/na.cube" --interp cubic --points "$T/probe1.f32" --out "$T/x.f32"
+grep -qi "unknown interpolation" "$T/stderr" || fail "ocio_unknown_interp: no usage message: $(cat "$T/stderr")"
+[ ! -e "$T/x.f32" ] || fail "ocio_unknown_interp: an output was written"
+pass ocio_unknown_interp
+# OCIO itself would warn and substitute an interpolation for a 1D LUT; the harness refuses.
+oracle gen-identity --dims 1 --size 17 --out "$T/id1-17.cube"
+expect_exit ocio_1d_tetrahedral_refused 2 ocio-eval --lut "$T/id1-17.cube" --interp tetrahedral \
+    --points "$T/probe1.f32" --out "$T/x.f32"
+grep -qi "unknown interpolation" "$T/stderr" || fail "ocio_1d_tetrahedral_refused: no usage message"
+oracle ocio-eval --lut "$T/id1-17.cube" --interp linear --points "$T/probe1.f32" --out "$T/x.f32"
+pass ocio_1d_tetrahedral_refused
+
+# Explicit selection is observable without comparing values: ocio-eval reads the
+# interpolation back from the transform it built (the pinned defaults give the same
+# numbers as linear and tetrahedral, so outputs alone cannot show it was set).
+for pair in linear:INTERP_LINEAR tetrahedral:INTERP_TETRAHEDRAL default:INTERP_DEFAULT best:INTERP_BEST; do
+    interp=${pair%%:*} want=${pair##*:}
+    oracle ocio-eval --lut "$T/na.cube" --interp "$interp" --points "$T/probe1.f32" --out "$T/x.f32" >"$T/stdout"
+    [ "$(cat "$T/stdout")" = "ocio-interp=$want" ] ||
+        fail "ocio_interp_selected ($interp): stdout $(cat "$T/stdout"), wanted ocio-interp=$want"
+done
+pass ocio_interp_selected
+
+# A tool failure is exit 2 with the tool's message, and a stale output cannot mask it.
+printf 'LUT_3D_SIZE 2\nthis is not a number\n' >"$T/bad.cube"
+head -c 36 /dev/zero >"$T/stale.f32"
+expect_exit ocio_tool_failure 2 ocio-eval --lut "$T/bad.cube" --interp linear --points "$T/probe3.f32" --out "$T/stale.f32"
+grep -q "OCIO failed" "$T/stderr" || fail "ocio_tool_failure: no OCIO message: $(cat "$T/stderr")"
+[ ! -e "$T/stale.f32" ] || fail "ocio_tool_failure: the stale output was left in place"
+pass ocio_tool_failure
+
+# ---------------------------------------------------------------- ffmpeg
+
+oracle gen-image --width 256 --height 256 --seed 3 --out "$T/img.rgb48"
+
+# Identity: 3D sizes 17 and 33 and a 1D identity, each interpolation in turn.
+for size in 17 33; do
+    oracle gen-identity --dims 3 --size "$size" --out "$T/fid$size.cube"
+    for interp in trilinear tetrahedral; do
+        oracle ffmpeg-apply --filter lut3d --lut "$T/fid$size.cube" --interp $interp \
+            --in "$T/img.rgb48" --size 256x256 --out "$T/f.rgb48"
+        cmp_case "ffmpeg_identity_u16 (3d $size $interp)" 0 ok "$T/img.rgb48" "$T/f.rgb48" \
+            --kind u16 --max-codes 1 --min-exact 0.97
+    done
+done
+# lut1d: only `linear` is an identity at the spec's bound (1 code, 0.97 exact), and only at
+# sizes 17 and 33. Sizes of 1024 and the other four interpolations are NOT within it;
+# those measurements are pinned below as findings and raised in guidance/questions.yaml.
+for size in 17 33; do
+    oracle gen-identity --dims 1 --size "$size" --out "$T/fid1-$size.cube"
+    oracle ffmpeg-apply --filter lut1d --lut "$T/fid1-$size.cube" --interp linear \
+        --in "$T/img.rgb48" --size 256x256 --out "$T/f.rgb48"
+    cmp_case "ffmpeg_identity_u16 (1d $size linear)" 0 ok "$T/img.rgb48" "$T/f.rgb48" \
+        --kind u16 --max-codes 1 --min-exact 0.97
+done
+oracle gen-identity --dims 1 --size 1024 --out "$T/fid1-1024.cube"
+oracle ffmpeg-apply --filter lut1d --lut "$T/fid1-1024.cube" --interp linear \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/f.rgb48"
+cmp_case ffmpeg_1d_1024_identity_finding 1 min_exact "$T/img.rgb48" "$T/f.rgb48" \
+    --kind u16 --max-codes 1 --min-exact 0.97
+oracle ffmpeg-apply --filter lut1d --lut "$T/fid1-17.cube" --interp cubic \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/f.rgb48"
+cmp_case ffmpeg_1d_cubic_identity_finding 1 max_codes "$T/img.rgb48" "$T/f.rgb48" \
+    --kind u16 --max-codes 1 --min-exact 0.97
+
+# Node fault: N = 16 puts node 8 on integer code 34952; moving it by 2 codes fails
+# max_codes 1 with max=2, moving it by 1 code passes with max=1.
+oracle gen-identity --dims 3 --size 16 --out "$T/id16.cube"
+oracle gen-image --width 256 --height 256 --seed 3 --nodes 16 --out "$T/img16.rgb48"
+for interp in trilinear tetrahedral; do
+    oracle ffmpeg-apply --filter lut3d --lut "$T/id16.cube" --interp $interp \
+        --in "$T/img16.rgb48" --size 256x256 --out "$T/f-base.rgb48"
+    raise_node "$T/id16.cube" "$T/fault2.cube" 16 "$(awk 'BEGIN { printf "%.12f", 2 / 65535 }')"
+    oracle ffmpeg-apply --filter lut3d --lut "$T/fault2.cube" --interp $interp \
+        --in "$T/img16.rgb48" --size 256x256 --out "$T/f-fault2.rgb48"
+    cmp_case "ffmpeg_node_fault_red ($interp)" 1 max_codes "$T/f-base.rgb48" "$T/f-fault2.rgb48" \
+        --kind u16 --max-codes 1
+    [ "$(field max)" = 2 ] || fail "ffmpeg_node_fault_red ($interp): max=$(field max), wanted 2"
+    raise_node "$T/id16.cube" "$T/fault1.cube" 16 "$(awk 'BEGIN { printf "%.12f", 1 / 65535 }')"
+    oracle ffmpeg-apply --filter lut3d --lut "$T/fault1.cube" --interp $interp \
+        --in "$T/img16.rgb48" --size 256x256 --out "$T/f-fault1.rgb48"
+    cmp_case "ffmpeg_node_fault_control ($interp)" 0 ok "$T/f-base.rgb48" "$T/f-fault1.rgb48" \
+        --kind u16 --max-codes 1
+    [ "$(field max)" = 1 ] || fail "ffmpeg_node_fault_control ($interp): max=$(field max), wanted 1"
+done
+
+# Interpolation distinguished, and ffmpeg's default (the option omitted) is tetrahedral.
+for interp in trilinear tetrahedral omit; do
+    oracle ffmpeg-apply --filter lut3d --lut "$T/na.cube" --interp $interp \
+        --in "$T/img.rgb48" --size 256x256 --out "$T/fna-$interp.rgb48"
+done
+cmp_case ffmpeg_interp_distinguished 1 max_codes "$T/fna-trilinear.rgb48" "$T/fna-tetrahedral.rgb48" \
+    --kind u16 --max-codes 1
+cmp_case ffmpeg_interp_control 0 ok "$T/fna-tetrahedral.rgb48" "$T/fna-tetrahedral.rgb48" --kind u16 --max-codes 1
+cmp_case ffmpeg_default_is_tetrahedral 0 ok "$T/fna-omit.rgb48" "$T/fna-tetrahedral.rgb48" --kind u16 --max-codes 0
+[ "$(field max)" = 0 ] || fail "ffmpeg_default_is_tetrahedral: max=$(field max), wanted 0"
+cmp_case ffmpeg_default_is_not_trilinear 1 max_codes "$T/fna-omit.rgb48" "$T/fna-trilinear.rgb48" --kind u16 --max-codes 1
+
+# DEC-009's 99.9% exact cannot hold even for the identity (measured fact, questions.yaml).
+oracle ffmpeg-apply --filter lut3d --lut "$T/fid17.cube" --interp tetrahedral \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/f.rgb48"
+cmp_case ffmpeg_exact_fraction_finding 1 min_exact "$T/img.rgb48" "$T/f.rgb48" --kind u16 --min-exact 0.999
+cmp_case ffmpeg_exact_fraction_control 0 ok "$T/img.rgb48" "$T/f.rgb48" --kind u16 --min-exact 0.97
+
+# Unknown interpolation: usage error, never a fallback.
+rm -f "$T/x.rgb48"
+expect_exit ffmpeg_unknown_interp_3d 2 ffmpeg-apply --filter lut3d --lut "$T/na.cube" --interp cubic \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48"
+grep -qi "unknown interpolation" "$T/stderr" || fail "ffmpeg_unknown_interp: no usage message: $(cat "$T/stderr")"
+expect_exit ffmpeg_unknown_interp_1d 2 ffmpeg-apply --filter lut1d --lut "$T/fid1-17.cube" --interp trilinear \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48"
+[ ! -e "$T/x.rgb48" ] || fail "ffmpeg_unknown_interp: an output was written"
+pass ffmpeg_unknown_interp
+
+# Explicit selection is observable: the filter graph passed to ffmpeg names the interp for
+# every documented name (the 9.0.2 defaults would hide a dropped option), and `omit` has none.
+for name in nearest trilinear tetrahedral pyramid prism; do
+    oracle ffmpeg-apply --filter lut3d --lut "$T/fid17.cube" --interp $name \
+        --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48" >"$T/stdout"
+    grep -q "^ffmpeg-graph=.*lut3d=file=[^:]*:interp=$name,format=rgb48le\$" "$T/stdout" ||
+        fail "ffmpeg_interp_in_graph (lut3d $name): $(cat "$T/stdout")"
+done
+for name in nearest linear cosine cubic spline; do
+    oracle ffmpeg-apply --filter lut1d --lut "$T/fid1-17.cube" --interp $name \
+        --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48" >"$T/stdout"
+    grep -q "^ffmpeg-graph=.*lut1d=file=[^:]*:interp=$name,format=rgb48le\$" "$T/stdout" ||
+        fail "ffmpeg_interp_in_graph (lut1d $name): $(cat "$T/stdout")"
+done
+oracle ffmpeg-apply --filter lut3d --lut "$T/fid17.cube" --interp omit \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/x.rgb48" >"$T/stdout"
+if grep -q "interp=" "$T/stdout"; then fail "ffmpeg_interp_in_graph: omit still names an interp"; fi
+pass ffmpeg_interp_in_graph
+
+# ffmpeg failing on a malformed LUT is exit 2 with ffmpeg's own message, even when a stale
+# output of exactly the right size is already in place.
+head -c 393216 /dev/zero >"$T/stale.rgb48"
+expect_exit ffmpeg_tool_failure 2 ffmpeg-apply --filter lut3d --lut "$T/bad.cube" --interp trilinear \
+    --in "$T/img.rgb48" --size 256x256 --out "$T/stale.rgb48"
+grep -q "ffmpeg failed" "$T/stderr" || fail "ffmpeg_tool_failure: no ffmpeg message: $(cat "$T/stderr")"
+[ ! -e "$T/stale.rgb48" ] || fail "ffmpeg_tool_failure: the stale output was left in place"
+pass ffmpeg_tool_failure
+
+echo "oracle selftest: all cases passed"

@@ -1,0 +1,22 @@
+# Pins for the oracle container (SPEC-004, DEC-009). KEY=value, no spaces, sourced by sh.
+# oracle/run.sh passes these to `docker build` as build arguments, and the self-test
+# (`pins_match`) fails when the running tools differ from FFMPEG_VERSION and OCIO_VERSION.
+# Changing any line means rebuilding the image and re-reading oracle/FINDINGS.md.
+
+# Python 3.12.12 on Debian 12 (python:3.12.12-slim-bookworm), the multi-arch index digest.
+BASE_IMAGE=python@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
+PYTHON_VERSION=3.12.12
+
+# Compiler image for the ffmpeg build stage only (buildpack-deps:bookworm), index digest.
+BUILD_IMAGE=buildpack-deps@sha256:c82cc01646f8d244ddc4f095488f261cef7634d445dc5829fc67215bbec98ab8
+
+# ffmpeg is built from the release tarball ffmpeg-9.0.2.tar.xz (ffmpeg.org/releases).
+# The sha256 below was computed on a download whose detached signature (.asc) verified
+# against the FFmpeg release signing key FCF986EA15E6E293A5644F10B4322F04D67658D8.
+FFMPEG_VERSION=9.0.2
+FFMPEG_SHA256=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+
+# OpenColorIO from the PyPI wheel (cp312, manylinux), hashes as published by PyPI.
+OCIO_VERSION=2.6.0
+OCIO_WHEEL_SHA256_X86_64=d023bb26f0a2e85997ea8e86e3e9a8fa43fd632fe26734732159bc6c3da5915f
+OCIO_WHEEL_SHA256_AARCH64=223e419475da0722973669ab29fb1f7099d7f893412618455708f2d727ea9c3b

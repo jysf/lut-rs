@@ -1,0 +1,35 @@
+name: oracle
+
+# Builds the pinned oracle container (oracle/Dockerfile, versions in oracle/PINS) and
+# runs the self-test in it (DEC-009, DEC-012). It runs on demand and when oracle/** or
+# this file changes; it is not part of `cargo test` and not part of the main CI run.
+# The third-party action is pinned by full commit SHA, as in ci.yml.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "oracle/**"
+      - ".github/workflows/oracle.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oracle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  selftest:
+    name: oracle container self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # oracle/run.sh builds from the pins and runs the self-test with no network.
+      # ORACLE_HOST is deliberately not set here.
+      - name: Build the container and run the self-test
+        run: ./oracle/run.sh selftest
