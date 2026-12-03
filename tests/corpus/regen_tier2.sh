@@ -5,13 +5,25 @@
 #                                            (tier2/*.cmd) and the tier-2 block of NOTICE
 #   tests/corpus/regen_tier2.sh --check      re-run the command recorded in each sidecar in a
 #                                            temporary directory and compare bytes (exit 1 on a
-#                                            difference, naming the file)
+#                                            difference, naming the file; with ORACLE_HOST=1 a
+#                                            byte difference is informational, see below)
+#   tests/corpus/regen_tier2.sh --adopt DIR  take the cubes named by the cases from DIR (the files
+#                                            a container run produced) instead of baking, and
+#                                            rewrite the sidecars and the tier-2 block of NOTICE
 #   tests/corpus/regen_tier2.sh --selftest   show --check red against damaged copies, each next
 #                                            to a control that passes
 #
 # The tools run through oracle/run.sh (the pinned container; ORACLE_HOST=1 uses the host's own
-# tools for development). They are run, never read. Environment: CORPUS_TIER2_DIR and
-# CORPUS_NOTICE override the directories (the self-test uses them on copies).
+# tools for development). They are run, never read. The committed bytes are the pinned
+# container's: another build of the same version (macOS, or another architecture) can print other
+# digits in the last place, so a host byte difference is reported as informational and is not a
+# failure; the container run (CI) is strict.
+#
+# Environment:
+#   CORPUS_TIER2_DIR, CORPUS_NOTICE  override the directories (the self-test uses them on copies)
+#   CORPUS_FRESH_DIR                 --check also copies each freshly baked cube here (CI uploads it)
+#   CORPUS_STRICT=1                  a host byte difference fails too (the self-test sets it)
+#   CORPUS_PRODUCED_BY               the `produced_by:` text a regeneration writes
 
 set -eu
 
@@ -92,11 +104,18 @@ sidecar_value() {
     sed -n "s/^$2: //p" "$1" | head -n 1
 }
 
-case ${1:-regen} in
-    regen)
+mode=${1:-regen}
+adopt_dir=${2:-}
+case $mode in
+    regen | --adopt)
+        if [ "$mode" = --adopt ]; then
+            [ -d "$adopt_dir" ] || fail "--adopt needs a directory of baked cubes"
+        fi
         version=$(tool_version)
         [ -n "$version" ] || fail "could not read the OpenColorIO version"
-        if [ "${ORACLE_HOST:-}" = 1 ]; then
+        if [ -n "${CORPUS_PRODUCED_BY:-}" ]; then
+            produced=$CORPUS_PRODUCED_BY
+        elif [ "${ORACLE_HOST:-}" = 1 ] && [ "$mode" = regen ]; then
             produced="host tools ($(uname -s) $(uname -m))"
         else
             produced="the pinned container"
@@ -105,7 +124,12 @@ case ${1:-regen} in
         : >"$T/block"
         cases | while IFS='|' read -r name args; do
             line="ociobakelut $args $name.cube"
-            bake "$T/bake" "$line"
+            if [ "$mode" = --adopt ]; then
+                [ -s "$adopt_dir/$name.cube" ] || fail "--adopt: no $name.cube in $adopt_dir"
+                cp "$adopt_dir/$name.cube" "$T/bake/$name.cube"
+            else
+                bake "$T/bake" "$line"
+            fi
             cp "$T/bake/$name.cube" "$tier2/$name.cube"
             sum=$(sha256_of "$tier2/$name.cube")
             {
@@ -149,14 +173,20 @@ case ${1:-regen} in
                 continue
             fi
             bake "$T/check" "$line"
+            if [ -n "${CORPUS_FRESH_DIR:-}" ]; then
+                mkdir -p "$CORPUS_FRESH_DIR"
+                cp "$T/check/${line##* }" "$CORPUS_FRESH_DIR/"
+            fi
             if cmp -s "$T/check/${line##* }" "$tier2/$base.cube"; then
                 printf 'ok   tier2/%s.cube\n' "$base"
             else
-                printf 'tier2/%s.cube: bytes differ from a fresh run of its sidecar command (%s)\n' "$base" "$(cmp "$T/check/${line##* }" "$tier2/$base.cube" 2>&1 | head -n 1)" >&2
-                if [ "${ORACLE_HOST:-}" = 1 ]; then
-                    printf '  host tools are not the pinned container; if only the host differs, the container bytes are authoritative (README.md)\n' >&2
+                where=$(cmp "$T/check/${line##* }" "$tier2/$base.cube" 2>&1 | head -n 1 | sed 's/^.* differ: //')
+                if [ "${ORACLE_HOST:-}" = 1 ] && [ "${CORPUS_STRICT:-}" != 1 ]; then
+                    printf 'INFO tier2/%s.cube: host bytes differ from the committed container bytes (%s); not a failure on the host (README.md)\n' "$base" "$where"
+                else
+                    printf 'tier2/%s.cube: bytes differ from a fresh run of its sidecar command (%s)\n' "$base" "$where" >&2
+                    status=1
                 fi
-                status=1
             fi
         done
         [ "$found" -eq 1 ] || fail "no sidecars (*.cmd) in $tier2"
@@ -170,7 +200,7 @@ case ${1:-regen} in
         red() {
             label=$1 pattern=$2
             rc=0
-            CORPUS_TIER2_DIR=$T/copy sh "$here/regen_tier2.sh" --check >"$T/out" 2>&1 || rc=$?
+            CORPUS_STRICT=1 CORPUS_TIER2_DIR=$T/copy sh "$here/regen_tier2.sh" --check >"$T/out" 2>&1 || rc=$?
             [ "$rc" -eq 1 ] || { cat "$T/out"; fail "$label: --check exited $rc, wanted 1"; }
             grep -q "tier2/$want_file.cube: $pattern" "$T/out" || { cat "$T/out"; fail "$label: no failure naming tier2/$want_file.cube ($pattern)"; }
             printf 'ok   %s\n' "$label"
@@ -181,7 +211,7 @@ case ${1:-regen} in
             cp "$tier2"/* "$T/copy/"
         }
         fresh
-        CORPUS_TIER2_DIR=$T/copy sh "$here/regen_tier2.sh" --check >"$T/out" 2>&1 || { cat "$T/out"; fail "control: --check failed on an undamaged copy"; }
+        CORPUS_STRICT=1 CORPUS_TIER2_DIR=$T/copy sh "$here/regen_tier2.sh" --check >"$T/out" 2>&1 || { cat "$T/out"; fail "control: --check failed on an undamaged copy"; }
         printf 'ok   control (undamaged copy passes)\n'
         # A different cube size in the sidecar command, one point either side of 17.
         for size in 16 18; do
@@ -201,12 +231,12 @@ case ${1:-regen} in
         fresh
         sed "s/^command: ociobakelut/command: echo/" "$T/copy/$want_file.cmd" >"$T/copy/edited" && mv "$T/copy/edited" "$T/copy/$want_file.cmd"
         rc=0
-        CORPUS_TIER2_DIR=$T/copy sh "$here/regen_tier2.sh" --check >"$T/out" 2>&1 || rc=$?
+        CORPUS_STRICT=1 CORPUS_TIER2_DIR=$T/copy sh "$here/regen_tier2.sh" --check >"$T/out" 2>&1 || rc=$?
         [ "$rc" -eq 1 ] && grep -q 'must start with ociobakelut' "$T/out" || { cat "$T/out"; fail "a non-ociobakelut command was not refused"; }
         printf 'ok   sidecar command that is not ociobakelut is refused\n'
         ;;
 
     *)
-        fail "usage: regen_tier2.sh [--check | --selftest]"
+        fail "usage: regen_tier2.sh [--check | --selftest | --adopt DIR]"
         ;;
 esac

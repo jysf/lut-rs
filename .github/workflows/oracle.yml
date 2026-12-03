@@ -38,12 +38,27 @@ jobs:
         run: ./oracle/run.sh selftest
 
       # The corpus scripts run their tools through oracle/run.sh, so they use the image just
-      # built (docker's layer cache). Tier 2 is baked here, never from `cargo test`.
+      # built (docker's layer cache). Tier 2 is baked here, never from `cargo test`. The committed
+      # tier-2 bytes are this container's (tests/corpus/README.md); the fresh files are kept as an
+      # artifact so a difference can be adopted with `regen_tier2.sh --adopt`.
       - name: Re-bake the tier-2 corpus and compare bytes
+        env:
+          CORPUS_FRESH_DIR: ${{ runner.temp }}/tier2-fresh
         run: ./tests/corpus/regen_tier2.sh --check
 
+      - name: Keep the freshly baked tier-2 files
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tier2-fresh
+          path: ${{ runner.temp }}/tier2-fresh
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Show the tier-2 check red against damaged copies
+        if: always()
         run: ./tests/corpus/regen_tier2.sh --selftest
 
       - name: Show the tier-4 fetcher's rules red (no network needed)
+        if: always()
         run: ./tests/corpus/fetch_selftest.sh

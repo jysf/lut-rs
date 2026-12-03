@@ -54,7 +54,7 @@ handback:
   estimated_usd: null
   duration_minutes: 30
   branch: feat/spec-005-test-corpus
-  pr: null
+  pr: 29
   completed_at: 2026-12-03
   notes: "A floor: summed from the agent transcript (each message.id once, largest output_tokens) before the final commit, push and CI wait. estimated_usd is null because the list rates of claude-sonnet-5-5 are not known to the build agent; the orchestrator can price it from the same transcript."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
