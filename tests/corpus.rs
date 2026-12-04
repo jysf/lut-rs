@@ -2790,3 +2790,30 @@ fn other_tiers_parse() {
         );
     }
 }
+
+#[test]
+fn pinned_classes_match_manifest_red() {
+    // Control: the committed manifest and the pinned table agree (no class failure).
+    let errors = check_pinned(&corpus_root());
+    assert!(
+        errors
+            .iter()
+            .all(|e| !e.contains("differ from the manifest")),
+        "{errors:?}"
+    );
+
+    // Red: one doctored manifest cell is reported, and only that file.
+    let copy = corpus_copy("pinned-class");
+    let path = copy.path().join("tier1/MANIFEST.tsv");
+    let text = fs::read_to_string(&path).expect("manifest is readable");
+    let doctored = text.replacen(
+        "bom.cube\tLeading UTF-8 BOM\taccept+warn",
+        "bom.cube\tLeading UTF-8 BOM\taccept",
+        1,
+    );
+    assert_ne!(doctored, text, "the cell to doctor exists");
+    fs::write(&path, doctored).expect("manifest is writable");
+    let errors = check_pinned(copy.path());
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_names(&errors, &["bom.cube", "differ from the manifest"]);
+}

@@ -1206,3 +1206,56 @@ fn warnings_in_order_first_seen() {
         ]
     );
 }
+
+// ---------------------------------------------------------------- rework 1 (verify round 1)
+
+#[test]
+fn repeat_title_before_value() {
+    // The repeat is checked before the value's quoting, in both modes.
+    both_err(
+        &file("TITLE \"a\"\nTITLE b\nLUT_3D_SIZE 2\n"),
+        err(2, 1, ParseErrorKind::RepeatedKeyword),
+    );
+}
+
+#[test]
+fn domain_checked_at_first_data_row() {
+    // The domain is decided when the header ends, before a bad value later in the data.
+    both_err(
+        "LUT_3D_SIZE 2\nDOMAIN_MIN 0 1 0\nDOMAIN_MAX 1 0 1\nnan 0 0\n",
+        err(3, 14, inverted(1)),
+    );
+}
+
+#[test]
+fn keyword_after_data_value_ignored() {
+    let src = format!("{BASE}LUT_3D_SIZE 999\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(10, 1, WarningKind::KeywordAfterData)],
+        strict_err(10, 1, WarningKind::KeywordAfterData),
+    );
+    assert_eq!(d3(&parsed).size(), 2);
+}
+
+#[test]
+fn scanner_and_reader_rules_run_line_by_line() {
+    // Line 2's reader warning comes before line 3's scanner warning.
+    let src = file("LUT_3D_SIZE 2\nFOO 1\n# caf\u{e9}\n");
+    let parsed = lenient(&src).expect("accepted");
+    assert_eq!(
+        parsed.warnings,
+        [
+            warn(2, 1, WarningKind::UnknownKeyword),
+            warn(3, 6, WarningKind::NonAsciiText)
+        ]
+    );
+    // The reader's error on line 2 comes before the scanner's error on line 3.
+    let src = b"LUT_3D_SIZE 2\nLUT_3D_SIZE 2\n0 0 \xC3\xA9\n";
+    for strict in [false, true] {
+        assert_eq!(
+            parse(src, &opts(strict)),
+            Err(err(2, 1, ParseErrorKind::RepeatedKeyword))
+        );
+    }
+}
