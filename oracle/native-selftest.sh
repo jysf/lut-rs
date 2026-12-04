@@ -487,6 +487,33 @@ case_native_kept_wheel_rechecked() {
     PIP_INDEX_URL=http://127.0.0.1:9/ ORACLE_CACHE=$c4 sh "$native" provision venv >"$T/out" 2>&1 || RC=$?
     [ "$RC" -ne 0 ] || fail "native_kept_wheel_offline_red: a tampered kept wheel was installed offline"
     [ "$(count_dirs "$c4" venv-)" -eq 0 ] || fail "native_kept_wheel_offline_red: a venv exists under the final name"
+
+    # provision repairs a failing venv from the kept wheel, offline (the index is a closed port).
+    # First start: .provisioned holds another hash. Second: the venv's python reports another
+    # OCIO version. Each leaves a marker file in the old venv, which the repair must delete.
+    v=$(dirname "$(dirname "$(ORACLE_CACHE=$c1 sh "$native" paths | sed -n 's/^ORACLE_PYTHON=//p')")")
+    [ -x "$v/bin/python" ] || fail "native_venv_repair: no venv in the setup cache"
+    for start in stale_hash wrong_ocio; do
+        touch "$v/old-venv-marker"
+        if [ "$start" = stale_hash ]; then
+            printf '%s' "$(last_digit_changed "$good")" >"$v/.provisioned"
+        else
+            cp "$v/bin/python" "$T/python.real" 2>/dev/null || true
+            rm -f "$v/bin/python"
+            printf '#!/bin/sh\necho "%s"\n' "${OCIO_VERSION%?}$(( ${OCIO_VERSION##*.} + 1 ))" >"$v/bin/python"
+            chmod +x "$v/bin/python"
+        fi
+        nat "$c1" "$here/PINS" "file://$T/unused" check venv
+        want "native_venv_repair_red ($start)" 1 -
+        rm -f "$T/out"
+        RC=0
+        PIP_INDEX_URL=http://127.0.0.1:9/ ORACLE_CACHE=$c1 sh "$native" provision venv >"$T/out" 2>&1 || RC=$?
+        want "native_venv_repair ($start)" 0 -
+        [ "$(cat "$v/.provisioned")" = "$good" ] || fail "native_venv_repair ($start): .provisioned is not the pinned hash"
+        [ ! -e "$v/old-venv-marker" ] || fail "native_venv_repair ($start): the old venv was not deleted before reinstalling"
+        nat "$c1" "$here/PINS" "file://$T/unused" check venv
+        want "native_venv_repair_check ($start)" 0 -
+    done
     pass native_kept_wheel_rechecked
 }
 

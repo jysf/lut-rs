@@ -242,7 +242,12 @@ pass "pins_match (control and both edited-pin faults, python rule for $selftest_
 # python) and stop right after the pins_match block, so they show which rule each mode applies to
 # the running interpreter: no ORACLE_MODE (as inside the image) is the exact container rule, native
 # checks the minor, and neither native nor container is treated as host. Skipped inside such a run.
-if [ -n "${ORACLE_SELFTEST_STOP_AFTER_PINS:-}" ]; then exit 0; fi
+# The stop exits 77, never 0, so a value left in a caller's environment cannot make a real run
+# pass early: only nested() below accepts 77 as the answer it wants.
+if [ -n "${ORACLE_SELFTEST_STOP_AFTER_PINS:-}" ]; then
+    echo "selftest: stopped after pins_match: ORACLE_SELFTEST_STOP_AFTER_PINS is for the nested call-site check only" >&2
+    exit 77
+fi
 mkdir -p "$T/pystub"
 cat >"$T/pystub/python3" <<STUB
 #!/bin/sh
@@ -260,8 +265,11 @@ nested() {
     # shellcheck disable=SC2086 # n_assign is one NAME=value word, or none
     env -u ORACLE_MODE -u ORACLE_HOST $n_assign ORACLE_PYTHON="$T/pystub/python3" STUB_PYVER="$n_ver" \
         ORACLE_SELFTEST_STOP_AFTER_PINS=1 sh "$here/selftest.sh" >"$T/nested.out" 2>&1 || n_rc=$?
+    # A passing pins block ends the nested run with 77 (the hook above); a failing one with 1.
+    n_ok=0
+    if [ "$n_want" -eq 0 ]; then n_ok=1; n_want=77; fi
     [ "$n_rc" -eq "$n_want" ] || fail "pins_match call site, $n_name: exit $n_rc, wanted $n_want: $(tail -n 2 "$T/nested.out")"
-    if [ "$n_want" -ne 0 ]; then
+    if [ "$n_ok" -eq 0 ]; then
         grep -q "pins_match: python $n_ver" "$T/nested.out" || fail "pins_match call site, $n_name: no python message: $(tail -n 2 "$T/nested.out")"
     fi
 }
@@ -275,6 +283,15 @@ nested native_red 1 ORACLE_MODE=native 3.11.4
 nested native_not_host 1 ORACLE_MODE=native 3.15.0
 nested host_skips_ok 0 ORACLE_MODE=host 3.11.4
 nested host_alias_skips_ok 0 ORACLE_HOST=1 3.11.4
+# A caller-set hook is not a passing short run: it exits 77 with a message that names it, and
+# nothing that reads "all cases passed" or exits 0 comes out of it.
+n_rc=0
+env -u ORACLE_MODE -u ORACLE_HOST ORACLE_PYTHON="$T/pystub/python3" STUB_PYVER=3.12.12 \
+    ORACLE_SELFTEST_STOP_AFTER_PINS=1 sh "$here/selftest.sh" >"$T/nested.out" 2>&1 || n_rc=$?
+[ "$n_rc" -ne 0 ] || fail "pins_match hook: a caller-set ORACLE_SELFTEST_STOP_AFTER_PINS gave exit 0"
+[ "$n_rc" -eq 77 ] || fail "pins_match hook: exit $n_rc, wanted 77"
+grep -q "for the nested call-site check only" "$T/nested.out" || fail "pins_match hook: no message: $(tail -n 2 "$T/nested.out")"
+if grep -q "all cases passed" "$T/nested.out"; then fail "pins_match hook: the short run claims all cases passed"; fi
 pass "pins_match call site (default is container-exact, native checks the running interpreter, host skips)"
 
 # ---------------------------------------------------------------- p99_definition
