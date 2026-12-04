@@ -12,7 +12,7 @@ swap_rb_17.cube	Synthetic / channel swap	accept	accept	accept
 invert_17.cube	Synthetic / invert	accept	accept	accept	
 gamma2_17.cube	Synthetic / gamma 2	accept	accept	accept	
 saturation_half_17.cube	Synthetic / saturation matrix	accept	accept	accept	
-domain_and_range.cube	`DOMAIN_*` and `*_INPUT_RANGE`	accept+warn	error	reject 'iridas_cube' failed with: Error parsing Iridas .cube file (domain_and_range.cube). At line (4): 'lut_3d_input_range 0 1'. Invalid color triples 'resolve_cube' failed with: Error parsing Resolve .cube file (domain_and_range.cube). At line (2): 'DOMAIN_MIN 0 0 0'. Malformed color triples specified.	OPEN: the brief row says accept in both modes; DEC-005 says a mix is a lenient warning and a strict error, and the columns record DEC-005. OCIO rejects the mix.
+domain_and_range.cube	`DOMAIN_*` and `*_INPUT_RANGE`	accept+warn	error	reject 'iridas_cube' failed with: Error parsing Iridas .cube file (domain_and_range.cube). At line (4): 'lut_3d_input_range 0 1'. Invalid color triples 'resolve_cube' failed with: Error parsing Resolve .cube file (domain_and_range.cube). At line (2): 'DOMAIN_MIN 0 0 0'. Malformed color triples specified.	Decided 2026-12-04 (DEC-005): a mix is a lenient warning and a strict error; the brief's row said accept in both modes until it was updated. OCIO rejects the mix.
 domain_only.cube	`DOMAIN_*` and `*_INPUT_RANGE` / Adobe form alone	accept	accept	accept	
 input_range_only.cube	`DOMAIN_*` and `*_INPUT_RANGE` / Resolve form alone	accept	accept	accept	
 domain_min_ge_max.cube	min ≥ max in a domain	error	error	accept	OCIO accepts a reversed green domain (the brief says error); input (1,0,0) evaluates to (1,1,0).
@@ -44,7 +44,7 @@ rows_1d_wrong.cube	Row count ≠ N or N³ / 1D	error	error	accept	OCIO accepts a
 keyword_after_data.cube	Keyword after data	accept+warn	error	reject 'iridas_cube' failed with: Error parsing Iridas .cube file (keyword_after_data.cube). At line (10): 'DOMAIN_MAX 1 1 1'. Malformed color triples specified. 'resolve_cube' failed with: Error parsing Resolve .cube file (keyword_after_data.cube). At line (10): 'DOMAIN_MAX 1 1 1'. Malformed color triples specified.	OCIO rejects a keyword after data (Malformed color triples); the brief says lenient warns and ignores it.
 no_trailing_newline.cube	No trailing newline	accept	accept	accept	
 out_of_range.cube	Out-of-range table values (HDR, negative)	accept	accept	accept	
-keyword_case.cube	Keyword case	accept+warn	error	accept	OPEN: the brief lists keyword case as an open question; the columns record DEC-005 (lenient any case with a warning, strict upper case). OCIO accepts lower case.
+keyword_case.cube	Keyword case	accept+warn	error	accept	Decided 2026-12-04 (DEC-005): lenient accepts any case with a warning, strict requires upper case. OCIO accepts lower case.
 number_trailing_dot.cube	DEC-005 / number grammar: trailing dot	accept+warn	error	accept	
 number_plus_sign.cube	DEC-005 / number grammar: leading plus	accept	error	accept	
 number_nan.cube	DEC-005 / number grammar: nan	error	error	accept	OCIO accepts; input (1,0,0), which selects the row with the token, evaluates to (0,0,0).

@@ -1,9 +1,11 @@
 //! The validated table types and the helpers they share.
 
+mod cube;
 mod domain;
 mod lut1d;
 mod lut3d;
 
+pub use cube::{Body, Cube};
 pub use domain::Domain;
 pub use lut1d::Lut1d;
 pub use lut3d::Lut3d;

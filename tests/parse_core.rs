@@ -4,7 +4,9 @@ use lut_rs::__test_support::{
     Sink, check_keyword, check_text, declared_1d_rows, declared_3d_rows, parse_number, scan_lines,
     tokens,
 };
-use lut_rs::{NumberError, ParseError, ParseErrorKind, ParseOptions, Warning, WarningKind};
+use lut_rs::{
+    DomainError, NumberError, ParseError, ParseErrorKind, ParseOptions, Warning, WarningKind, parse,
+};
 
 #[test]
 fn options_default() {
@@ -25,7 +27,7 @@ fn options_default() {
     assert_eq!(strict.max_3d_size, 65);
 }
 
-const WARNING_KINDS: [WarningKind; 10] = [
+const WARNING_KINDS: [WarningKind; 14] = [
     WarningKind::Bom,
     WarningKind::Crlf,
     WarningKind::LoneCr,
@@ -36,6 +38,10 @@ const WARNING_KINDS: [WarningKind; 10] = [
     WarningKind::KeywordCase,
     WarningKind::NumberTrailingDot,
     WarningKind::NonAsciiText,
+    WarningKind::UnknownKeyword,
+    WarningKind::UnquotedTitle,
+    WarningKind::TitleTrailingText,
+    WarningKind::KeywordAfterData,
 ];
 
 #[test]
@@ -53,6 +59,20 @@ fn display_is_one_line() {
         ParseErrorKind::NonAscii,
         ParseErrorKind::InvalidUtf8,
         ParseErrorKind::LineTooLong { len: 251 },
+        ParseErrorKind::RepeatedKeyword,
+        ParseErrorKind::RowCount {
+            expected: 8,
+            found: 7,
+        },
+        ParseErrorKind::BadDomain {
+            reason: DomainError::Inverted { channel: 1 },
+        },
+        ParseErrorKind::MissingSize,
+        ParseErrorKind::ValueCount {
+            expected: 3,
+            found: 2,
+        },
+        ParseErrorKind::Unsupported,
     ];
     for reason in [
         NumberError::Empty,
@@ -178,6 +198,28 @@ fn exercise(input: &[u8]) {
             }
         }
         let _ = check_text(input, 1, 1, strict, &mut sink);
+        exercise_parse(input, &opts);
+    }
+}
+
+/// `parse` never panics, and what it reports has a real position.
+fn exercise_parse(input: &[u8], opts: &ParseOptions) {
+    match parse(input, opts) {
+        Ok(parsed) => {
+            for warning in &parsed.warnings {
+                assert!(warning.line >= 1 && warning.column >= 1, "{warning:?}");
+            }
+        }
+        Err(error) => assert!(error.line >= 1 && error.column >= 1, "{error:?}"),
+    }
+}
+
+/// `exercise` after a valid header, so the line-level rules reach the file-level parser.
+fn exercise_after_header(input: &[u8]) {
+    for header in [&b"LUT_3D_SIZE 2\n"[..], b"LUT_1D_SIZE 2\n"] {
+        let mut full = header.to_vec();
+        full.extend_from_slice(input);
+        exercise(&full);
     }
 }
 
@@ -185,6 +227,16 @@ fn exercise(input: &[u8]) {
 fn never_panics_on_any_single_byte() {
     for byte in 0..=u8::MAX {
         exercise(&[byte]);
+        exercise_after_header(&[byte]);
+    }
+}
+
+#[test]
+fn never_panics_on_a_header_followed_by_each_byte_pair() {
+    for a in 0..=u8::MAX {
+        for b in 0..=u8::MAX {
+            exercise_after_header(&[a, b]);
+        }
     }
 }
 
@@ -196,8 +248,10 @@ fn never_panics_on_pairs_and_triples_of_significant_bytes() {
     for a in significant {
         for b in significant {
             exercise(&[a, b]);
+            exercise_after_header(&[a, b]);
             for c in significant {
                 exercise(&[a, b, c]);
+                exercise_after_header(&[a, b, c]);
             }
         }
     }
@@ -229,6 +283,7 @@ fn never_panics_on_generated_lengths() {
                 })
                 .collect();
             exercise(&input);
+            exercise_after_header(&input);
         }
         exercise(&vec![b'9'; len]);
         exercise(&vec![b'\r'; len]);

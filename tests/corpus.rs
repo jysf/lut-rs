@@ -1,8 +1,8 @@
 //! The test corpus (SPEC-005, DEC-009): tier 1 is generated here and compared byte for byte
 //! with the committed files, and the manifest, the tier-2/3 attribution and the size budget
-//! are checked. Standard library only; there is no parser or writer yet, so `write_cube`
-//! below is test code and not the crate's writer (STAGE-002 adds a test that the real writer
-//! reproduces these bytes).
+//! are checked. Standard library only. `write_cube` below is test code and not the crate's
+//! writer (STAGE-002 adds a test that the real writer reproduces these bytes); the reader is
+//! checked here against the manifest and against a pinned outcome per file (SPEC-008).
 //!
 //! Every check is a function over a corpus root, so each red case runs the same function on
 //! a damaged copy and asserts the message names the rule, next to a control that passes.
@@ -21,7 +21,10 @@
     reason = "test code over small, fixed-size inputs"
 )]
 
-use lut_rs::{Domain, Lut1d, Lut3d};
+use lut_rs::{
+    Body, Domain, DomainError, Lut1d, Lut3d, NumberError, ParseError, ParseErrorKind, ParseOptions,
+    Parsed, Warning, WarningKind, parse,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1299,6 +1302,393 @@ fn check_manifest(root: &Path) -> Vec<String> {
     errors
 }
 
+// ---------------------------------------------------------------- the parser against the corpus
+
+/// Tier-1 files that use Resolve keywords. SPEC-009 reads them; until then the parser refuses
+/// them with `Unsupported` in both modes, whatever the manifest says.
+const PENDING_SPEC_009: [&str; 3] = [
+    "shaper_3d.cube",
+    "input_range_only.cube",
+    "domain_and_range.cube",
+];
+
+fn parse_with(bytes: &[u8], strict: bool) -> Result<Parsed, ParseError> {
+    parse(
+        bytes,
+        &ParseOptions {
+            strict,
+            ..ParseOptions::default()
+        },
+    )
+}
+
+/// The manifest's vocabulary for a parse result.
+fn class_of(result: &Result<Parsed, ParseError>) -> &'static str {
+    match result {
+        Ok(parsed) if parsed.warnings.is_empty() => "accept",
+        Ok(_) => "accept+warn",
+        Err(_) => "error",
+    }
+}
+
+fn is_unsupported(result: &Result<Parsed, ParseError>) -> bool {
+    matches!(result, Err(e) if e.kind == ParseErrorKind::Unsupported)
+}
+
+/// Parses every tier-1 file named in the manifest in both modes and reports a file whose class
+/// differs from its column. The Resolve files must instead be refused with `Unsupported`.
+fn check_parse(root: &Path) -> Vec<String> {
+    let text = match read_text(root, "tier1/MANIFEST.tsv") {
+        Ok(text) => text,
+        Err(e) => return vec![e],
+    };
+    let rows = match parse_manifest(&text) {
+        Ok(rows) => rows,
+        Err(errors) => return errors,
+    };
+    let mut errors = Vec::new();
+    for name in PENDING_SPEC_009 {
+        if !rows.iter().any(|row| row.file == name) {
+            errors.push(format!(
+                "{name}: listed as SPEC-009's but not in the manifest"
+            ));
+        }
+    }
+    for row in &rows {
+        let bytes = match fs::read(root.join("tier1").join(&row.file)) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                errors.push(format!("{}: cannot read: {e}", row.file));
+                continue;
+            }
+        };
+        for (mode, strict, column) in [
+            ("lenient", false, &row.lenient),
+            ("strict", true, &row.strict),
+        ] {
+            let result = parse_with(&bytes, strict);
+            if PENDING_SPEC_009.contains(&row.file.as_str()) {
+                if !is_unsupported(&result) {
+                    errors.push(format!(
+                        "{}: {mode} parse should be refused as Unsupported until SPEC-009, got {result:?}",
+                        row.file
+                    ));
+                }
+            } else if class_of(&result) != column {
+                errors.push(format!(
+                    "{}: {mode} parse gave {} but the manifest says {column}: {result:?}",
+                    row.file,
+                    class_of(&result)
+                ));
+            }
+        }
+    }
+    errors
+}
+
+/// A pinned outcome of one parse.
+#[derive(Debug, Clone, PartialEq)]
+enum Pin {
+    Ok(Vec<Warning>),
+    Err(ParseError),
+}
+
+fn pin_ok() -> Pin {
+    Pin::Ok(Vec::new())
+}
+
+fn pin_warn(line: u32, column: u32, kind: WarningKind) -> Pin {
+    Pin::Ok(vec![Warning { line, column, kind }])
+}
+
+fn pin_err(line: u32, column: u32, kind: ParseErrorKind) -> Pin {
+    Pin::Err(ParseError { line, column, kind })
+}
+
+fn pin_strict(line: u32, column: u32, kind: WarningKind) -> Pin {
+    pin_err(line, column, ParseErrorKind::Strict(kind))
+}
+
+fn pin_class(pin: &Pin) -> &'static str {
+    match pin {
+        Pin::Ok(warnings) if warnings.is_empty() => "accept",
+        Pin::Ok(_) => "accept+warn",
+        Pin::Err(_) => "error",
+    }
+}
+
+fn bad_char() -> ParseErrorKind {
+    ParseErrorKind::BadNumber {
+        reason: NumberError::BadCharacter,
+    }
+}
+
+fn out_of_range(size: u64, max: u32) -> ParseErrorKind {
+    ParseErrorKind::SizeOutOfRange { size, min: 2, max }
+}
+
+fn row_count(expected: usize, found: usize) -> ParseErrorKind {
+    ParseErrorKind::RowCount { expected, found }
+}
+
+fn inverted(channel: u8) -> ParseErrorKind {
+    ParseErrorKind::BadDomain {
+        reason: DomainError::Inverted { channel },
+    }
+}
+
+/// The pinned outcome of every tier-1 file: (file, lenient, strict). SPEC-008 "Pinned outcomes".
+fn pinned_outcomes() -> Vec<(&'static str, Pin, Pin)> {
+    let same = |file, pin: Pin| (file, pin.clone(), pin);
+    let warns = |file, line, column, kind| {
+        (
+            file,
+            pin_warn(line, column, kind),
+            pin_strict(line, column, kind),
+        )
+    };
+    let mut table = Vec::new();
+    for file in [
+        "identity_2.cube",
+        "identity_17.cube",
+        "identity_33.cube",
+        "identity_1d_2.cube",
+        "identity_1d_17.cube",
+        "swap_rb_17.cube",
+        "invert_17.cube",
+        "gamma2_17.cube",
+        "saturation_half_17.cube",
+        "domain_only.cube",
+        "comments.cube",
+        "whitespace_padding.cube",
+        "title_quoted.cube",
+        "long_line_250.cube",
+        "no_trailing_newline.cube",
+        "out_of_range.cube",
+        "number_1e37.cube",
+        "number_leading_zeros.cube",
+        "number_negative_zero.cube",
+        "number_leading_dot.cube",
+    ] {
+        table.push(same(file, pin_ok()));
+    }
+    table.push((
+        "blank_lines.cube",
+        pin_ok(),
+        pin_warn(2, 1, WarningKind::BlankLine),
+    ));
+    table.push(same(
+        "domain_and_range.cube",
+        pin_err(4, 1, ParseErrorKind::Unsupported),
+    ));
+    table.push(same(
+        "input_range_only.cube",
+        pin_err(2, 1, ParseErrorKind::Unsupported),
+    ));
+    table.push(same(
+        "shaper_3d.cube",
+        pin_err(2, 1, ParseErrorKind::Unsupported),
+    ));
+    table.push(same("domain_min_ge_max.cube", pin_err(3, 14, inverted(1))));
+    table.push(same("domain_min_eq_max.cube", pin_err(3, 16, inverted(2))));
+    table.push(same(
+        "size_257.cube",
+        pin_err(1, 13, out_of_range(257, 256)),
+    ));
+    table.push(same(
+        "size_huge.cube",
+        pin_err(1, 13, out_of_range(4_000_000_000, 256)),
+    ));
+    table.push(same("size_1.cube", pin_err(1, 13, out_of_range(1, 256))));
+    table.push(same(
+        "size_1d_65537.cube",
+        pin_err(1, 13, out_of_range(65_537, 65_536)),
+    ));
+    table.push(warns(
+        "comment_indented.cube",
+        1,
+        1,
+        WarningKind::IndentedComment,
+    ));
+    table.push(warns(
+        "comment_indented_tab.cube",
+        1,
+        1,
+        WarningKind::IndentedComment,
+    ));
+    table.push(warns(
+        "comment_trailing.cube",
+        3,
+        7,
+        WarningKind::TrailingComment,
+    ));
+    table.push(same(
+        "keyword_repeated.cube",
+        pin_err(2, 1, ParseErrorKind::RepeatedKeyword),
+    ));
+    table.push(warns(
+        "keyword_unknown.cube",
+        2,
+        1,
+        WarningKind::UnknownKeyword,
+    ));
+    table.push(warns(
+        "title_unquoted.cube",
+        1,
+        7,
+        WarningKind::UnquotedTitle,
+    ));
+    table.push(warns("crlf.cube", 1, 14, WarningKind::Crlf));
+    table.push(warns("lone_cr.cube", 1, 14, WarningKind::LoneCr));
+    table.push(warns("bom.cube", 1, 1, WarningKind::Bom));
+    table.push(same(
+        "non_ascii.cube",
+        pin_err(3, 2, ParseErrorKind::NonAscii),
+    ));
+    table.push((
+        "long_line.cube",
+        pin_warn(1, 251, WarningKind::LineTooLong),
+        pin_err(1, 251, ParseErrorKind::LineTooLong { len: 251 }),
+    ));
+    table.push(same("rows_short.cube", pin_err(1, 13, row_count(8, 7))));
+    table.push(same("rows_extra.cube", pin_err(10, 1, row_count(8, 9))));
+    table.push(same("rows_1d_wrong.cube", pin_err(4, 1, row_count(2, 3))));
+    table.push(warns(
+        "keyword_after_data.cube",
+        10,
+        1,
+        WarningKind::KeywordAfterData,
+    ));
+    table.push(warns("keyword_case.cube", 1, 1, WarningKind::KeywordCase));
+    table.push(warns(
+        "number_trailing_dot.cube",
+        3,
+        2,
+        WarningKind::NumberTrailingDot,
+    ));
+    table.push(("number_plus_sign.cube", pin_ok(), pin_err(3, 1, bad_char())));
+    table.push(same("number_nan.cube", pin_err(3, 1, bad_char())));
+    table.push(same("number_inf.cube", pin_err(3, 1, bad_char())));
+    table.push(same("number_hex.cube", pin_err(3, 2, bad_char())));
+    table.push(same(
+        "number_too_large.cube",
+        pin_err(
+            3,
+            1,
+            ParseErrorKind::BadNumber {
+                reason: NumberError::TooLarge,
+            },
+        ),
+    ));
+    table.push(warns(
+        "comment_non_ascii.cube",
+        1,
+        6,
+        WarningKind::NonAsciiText,
+    ));
+    table.push(same(
+        "comment_invalid_utf8.cube",
+        pin_err(1, 3, ParseErrorKind::InvalidUtf8),
+    ));
+    table
+}
+
+fn pin_of(result: Result<Parsed, ParseError>) -> Pin {
+    match result {
+        Ok(parsed) => Pin::Ok(parsed.warnings),
+        Err(error) => Pin::Err(error),
+    }
+}
+
+/// Each tier-1 file gives its pinned outcome in both modes, and every pinned entry agrees with
+/// the manifest's columns (the Resolve files, SPEC-009's, excepted).
+fn check_pinned(root: &Path) -> Vec<String> {
+    let mut errors = Vec::new();
+    let pins = pinned_outcomes();
+    for (file, lenient, strict) in &pins {
+        let bytes = match fs::read(root.join("tier1").join(file)) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                errors.push(format!("{file}: cannot read: {e}"));
+                continue;
+            }
+        };
+        for (mode, is_strict, want) in [("lenient", false, lenient), ("strict", true, strict)] {
+            let got = pin_of(parse_with(&bytes, is_strict));
+            if &got != want {
+                errors.push(format!("{file}: {mode} pinned {want:?} but got {got:?}"));
+            }
+        }
+    }
+    let text = match read_text(root, "tier1/MANIFEST.tsv") {
+        Ok(text) => text,
+        Err(e) => return vec![e],
+    };
+    let rows = match parse_manifest(&text) {
+        Ok(rows) => rows,
+        Err(e) => return e,
+    };
+    for row in &rows {
+        match pins.iter().find(|(file, _, _)| *file == row.file) {
+            None => errors.push(format!("{}: no pinned outcome", row.file)),
+            Some((file, lenient, strict)) => {
+                if PENDING_SPEC_009.contains(file) {
+                    continue;
+                }
+                if pin_class(lenient) != row.lenient || pin_class(strict) != row.strict {
+                    errors.push(format!(
+                        "{file}: pinned classes ({}, {}) differ from the manifest ({}, {})",
+                        pin_class(lenient),
+                        pin_class(strict),
+                        row.lenient,
+                        row.strict
+                    ));
+                }
+            }
+        }
+    }
+    for (file, _, _) in &pins {
+        if !rows.iter().any(|row| row.file == *file) {
+            errors.push(format!("{file}: pinned but not in the manifest"));
+        }
+    }
+    errors
+}
+
+fn tier_path(rel: &str) -> PathBuf {
+    corpus_root().join(rel)
+}
+
+fn parse_file(rel: &str, strict: bool) -> Parsed {
+    let bytes = fs::read(tier_path(rel)).expect("corpus file is readable");
+    parse_with(&bytes, strict).unwrap_or_else(|e| panic!("{rel}: {e:?}"))
+}
+
+fn table_of(parsed: &Parsed) -> &[[f32; 3]] {
+    match &parsed.cube.body {
+        Body::D1(lut) => lut.table(),
+        Body::D3(lut) => lut.table(),
+    }
+}
+
+fn domain_of(parsed: &Parsed) -> Domain {
+    match &parsed.cube.body {
+        Body::D1(lut) => lut.domain(),
+        Body::D3(lut) => lut.domain(),
+    }
+}
+
+/// The data lines of a file, one per entry: the generator's rendering of a table is compared
+/// with these.
+fn data_lines(rel: &str) -> Vec<String> {
+    let bytes = fs::read(tier_path(rel)).expect("corpus file is readable");
+    lines_of(&bytes)
+        .into_iter()
+        .filter(|l| is_data_line(l))
+        .map(|l| String::from_utf8_lossy(trim_ws(l)).into_owned())
+        .collect()
+}
+
 /// Reads the brief's reader-behaviour table: the first cell of each row.
 fn brief_table_rows(brief: &str) -> Vec<String> {
     let mut rows = Vec::new();
@@ -2129,5 +2519,274 @@ fn public_friendly_text() {
         "C: drive",
     ] {
         assert_clean(&check_public_text(&[("NOTICE".into(), fine.into())]));
+    }
+}
+
+#[test]
+fn parse_matches_manifest() {
+    let root = corpus_root();
+    assert_clean(&check_parse(&root));
+    assert_eq!(
+        PENDING_SPEC_009,
+        [
+            "shaper_3d.cube",
+            "input_range_only.cube",
+            "domain_and_range.cube"
+        ]
+    );
+}
+
+#[test]
+fn parse_matches_manifest_red() {
+    // Red: a lenient cell flipped to accept names the file, and only that file.
+    let copy = corpus_copy("parse-cell");
+    let path = copy.path().join("tier1/MANIFEST.tsv");
+    let text = fs::read_to_string(&path).expect("manifest is readable");
+    let flipped = text.replacen(
+        "keyword_repeated.cube\tRepeated keyword\terror\t",
+        "keyword_repeated.cube\tRepeated keyword\taccept\t",
+        1,
+    );
+    assert_ne!(flipped, text, "the row to flip exists");
+    fs::write(&path, flipped).expect("manifest is writable");
+    let errors = check_parse(copy.path());
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_names(&errors, &["keyword_repeated.cube", "lenient"]);
+
+    // Red: the missing eighth row appended makes a file the manifest calls an error parse,
+    // in both modes.
+    let copy = corpus_copy("parse-rows");
+    edit(copy.path(), "tier1/rows_short.cube", |mut b| {
+        b.extend_from_slice(b"1 1 1\n");
+        b
+    });
+    let errors = check_parse(copy.path());
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert_names(&errors, &["rows_short.cube", "lenient"]);
+    assert_names(&errors, &["rows_short.cube", "strict"]);
+
+    // Red: a Resolve file that parses (a repaired copy) is reported, because the parser must
+    // refuse it until SPEC-009.
+    let copy = corpus_copy("parse-pending");
+    edit(copy.path(), "tier1/input_range_only.cube", |_| {
+        base().into_bytes()
+    });
+    let errors = check_parse(copy.path());
+    assert_names(&errors, &["input_range_only.cube", "Unsupported"]);
+
+    // Red: a name in the pending list that the manifest does not hold.
+    let copy = corpus_copy("parse-missing");
+    let path = copy.path().join("tier1/MANIFEST.tsv");
+    let text = fs::read_to_string(&path).expect("manifest is readable");
+    let without: String = text
+        .lines()
+        .filter(|l| !l.starts_with("shaper_3d.cube\t"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    fs::write(&path, without).expect("manifest is writable");
+    assert_names(
+        &check_parse(copy.path()),
+        &["shaper_3d.cube", "not in the manifest"],
+    );
+}
+
+#[test]
+fn parse_matches_pinned_outcomes() {
+    assert_clean(&check_pinned(&corpus_root()));
+
+    // Red: a repaired copy of a file gives another outcome than the pinned one, and the check
+    // names the file and the mode.
+    let copy = corpus_copy("pinned-red");
+    edit(copy.path(), "tier1/rows_extra.cube", |mut b| {
+        b.extend_from_slice(b"0.5 0.5 0.5\n");
+        b
+    });
+    let errors = check_pinned(copy.path());
+    assert_names(&errors, &["rows_extra.cube", "lenient", "pinned"]);
+    assert_names(&errors, &["rows_extra.cube", "strict", "pinned"]);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+}
+
+#[test]
+fn parsed_tables_are_exact() {
+    for (file, _, _) in synthetic_files() {
+        let rel = format!("tier1/{file}");
+        for strict in [false, true] {
+            let parsed = parse_file(&rel, strict);
+            assert_eq!(parsed.warnings, Vec::new(), "{rel}");
+            let rendered: Vec<String> = table_of(&parsed).iter().map(|e| row_text(*e)).collect();
+            assert_eq!(rendered, data_lines(&rel), "{rel}");
+            assert_eq!(domain_of(&parsed), Domain::UNIT, "{rel}");
+        }
+    }
+    for (file, size) in [
+        ("identity_2", 2_u16),
+        ("identity_17", 17),
+        ("identity_33", 33),
+    ] {
+        let parsed = parse_file(&format!("tier1/{file}.cube"), false);
+        assert_eq!(
+            parsed.cube.body,
+            Body::D3(Lut3d::identity(size).expect("size")),
+            "{file}"
+        );
+    }
+    for (file, size) in [("identity_1d_2", 2_u32), ("identity_1d_17", 17)] {
+        let parsed = parse_file(&format!("tier1/{file}.cube"), false);
+        assert_eq!(
+            parsed.cube.body,
+            Body::D1(Lut1d::identity(size).expect("size")),
+            "{file}"
+        );
+    }
+
+    // Exact bits of the number files, red of entry 1 (the row the generator replaces).
+    let entry1_red = |file: &str, strict: bool| -> u32 {
+        let parsed = parse_file(&format!("tier1/{file}.cube"), strict);
+        table_of(&parsed)[1][0].to_bits()
+    };
+    for strict in [false, true] {
+        assert_eq!(entry1_red("number_negative_zero", strict), 0x8000_0000);
+        assert_eq!(
+            entry1_red("number_leading_zeros", strict),
+            7.0_f32.to_bits()
+        );
+        assert_eq!(entry1_red("number_leading_dot", strict), 0.5_f32.to_bits());
+        assert_eq!(entry1_red("number_1e37", strict), 1e37_f32.to_bits());
+    }
+    for file in ["number_trailing_dot", "number_plus_sign"] {
+        assert_eq!(entry1_red(file, false), 1.0_f32.to_bits(), "{file}");
+    }
+
+    let parsed = parse_file("tier1/out_of_range.cube", false);
+    let table = table_of(&parsed);
+    assert_eq!(table[0], [-0.25, 0.0, 0.0]);
+    assert_eq!(table[1], [1.75, 0.0, 0.0]);
+    assert_eq!(table[4], [0.0, 0.0, 12.5]);
+    assert_eq!(table[7], [1.0, 1.0, -3.0]);
+
+    for strict in [false, true] {
+        let parsed = parse_file("tier1/domain_only.cube", strict);
+        assert_eq!(
+            domain_of(&parsed),
+            Domain::new([-0.5; 3], [1.5; 3]).expect("valid")
+        );
+    }
+
+    // The ignored DOMAIN_MAX after the data changed nothing.
+    let parsed = parse_file("tier1/keyword_after_data.cube", false);
+    assert_eq!(domain_of(&parsed), Domain::UNIT);
+
+    let parsed = parse_file("tier1/comments.cube", false);
+    assert_eq!(parsed.cube.comments, [" header comment"]);
+    let parsed = parse_file("tier1/long_line.cube", false);
+    assert_eq!(parsed.cube.comments.len(), 1);
+    assert_eq!(parsed.cube.comments[0].len(), 250);
+    for file in ["comment_indented", "comment_indented_tab"] {
+        let parsed = parse_file(&format!("tier1/{file}.cube"), false);
+        assert_eq!(parsed.cube.comments, [" indented comment"], "{file}");
+    }
+    let parsed = parse_file("tier1/comment_non_ascii.cube", false);
+    assert_eq!(parsed.cube.comments, [" caf\u{e9}"]);
+
+    for strict in [false, true] {
+        let parsed = parse_file("tier1/title_quoted.cube", strict);
+        assert_eq!(parsed.cube.title.as_deref(), Some("My look"));
+    }
+    let parsed = parse_file("tier1/title_unquoted.cube", false);
+    assert_eq!(parsed.cube.title.as_deref(), Some("My look"));
+    let parsed = parse_file("tier1/keyword_unknown.cube", false);
+    assert_eq!(
+        parsed.cube.extra,
+        vec![("FOO_BAR".to_string(), "1 2 3".to_string())]
+    );
+}
+
+#[test]
+fn other_tiers_parse() {
+    let first_and_last = |rel: &str, parsed: &Parsed| {
+        let lines = data_lines(rel);
+        let entry = |line: &String| -> [f32; 3] {
+            let mut tokens = line
+                .split_whitespace()
+                .map(|t| t.parse::<f32>().expect("plain decimal"));
+            [
+                tokens.next().expect("three tokens"),
+                tokens.next().expect("three tokens"),
+                tokens.next().expect("three tokens"),
+            ]
+        };
+        let table = table_of(parsed);
+        assert_eq!(table.first(), lines.first().map(entry).as_ref(), "{rel}");
+        assert_eq!(table.last(), lines.last().map(entry).as_ref(), "{rel}");
+        assert_eq!(table.len(), lines.len(), "{rel}");
+    };
+    let blank_line_warning = |line: u32, strict: bool| {
+        if strict {
+            vec![Warning {
+                line,
+                column: 1,
+                kind: WarningKind::BlankLine,
+            }]
+        } else {
+            Vec::new()
+        }
+    };
+
+    for strict in [false, true] {
+        let rel = "tier3/green_to_white.cube";
+        let parsed = parse_file(rel, strict);
+        let Body::D3(lut) = &parsed.cube.body else {
+            panic!("{rel}: expected a 3D body");
+        };
+        assert_eq!(lut.size(), 32);
+        assert_eq!(parsed.cube.title.as_deref(), Some("greensacpe.jpg"));
+        assert_eq!(
+            parsed.cube.comments,
+            [
+                "Created by: Adobe Photoshop Export Color Lookup Plugin",
+                "LUT size",
+                "data domain",
+                "LUT data points"
+            ]
+        );
+        assert_eq!(parsed.warnings, blank_line_warning(3, strict), "{rel}");
+        first_and_last(rel, &parsed);
+
+        let rel = "tier3/gyroflow_legal_to_full.cube";
+        let parsed = parse_file(rel, strict);
+        let Body::D1(lut) = &parsed.cube.body else {
+            panic!("{rel}: expected a 1D body");
+        };
+        assert_eq!(lut.size(), 4096);
+        assert_eq!(parsed.warnings, blank_line_warning(2, strict), "{rel}");
+        first_and_last(rel, &parsed);
+
+        for (file, three_d) in [
+            ("iridas_acescg_to_srgb_17", true),
+            ("iridas_srgb_to_g22_17", true),
+            ("resolve_3d_acescg_to_srgb_17", true),
+            ("resolve_1d_srgb_to_g22_17", false),
+        ] {
+            let rel = format!("tier2/{file}.cube");
+            let parsed = parse_file(&rel, strict);
+            assert_eq!(parsed.warnings, Vec::new(), "{rel}");
+            match (&parsed.cube.body, three_d) {
+                (Body::D3(lut), true) => assert_eq!(lut.size(), 17, "{rel}"),
+                (Body::D1(lut), false) => assert_eq!(lut.size(), 17, "{rel}"),
+                _ => panic!("{rel}: wrong body"),
+            }
+            first_and_last(&rel, &parsed);
+        }
+
+        let bytes = fs::read(tier_path("tier2/resolve_shaper_3d_17.cube")).expect("readable");
+        assert_eq!(
+            parse_with(&bytes, strict),
+            Err(ParseError {
+                line: 2,
+                column: 1,
+                kind: ParseErrorKind::Unsupported
+            })
+        );
     }
 }

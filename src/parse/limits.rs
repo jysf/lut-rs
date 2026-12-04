@@ -10,7 +10,7 @@ pub const SIZE_1D_RANGE: (u32, u32) = (2, 65_536);
 /// Bytes per table row: three `f32` values.
 pub const ROW_BYTES: u64 = 12;
 
-/// Checks a `LUT_3D_SIZE` token and returns the row count `size^3`.
+/// Checks a `LUT_3D_SIZE` token and returns the size and the row count `size^3`.
 ///
 /// The token is plain unsigned decimal digits (`3.0` and `+3` are `BadNumber`). Order of
 /// checks: the token form, the specification range, `opts.max_3d_size`, then the row count
@@ -24,7 +24,7 @@ pub fn declared_3d_rows(
     opts: &ParseOptions,
     line: u32,
     column: u32,
-) -> Result<usize, ParseError> {
+) -> Result<(u32, usize), ParseError> {
     let limit = u32::from(opts.max_3d_size);
     let size = checked_size(size, SIZE_3D_RANGE, limit, line, column)?;
     let too_large = || ParseError {
@@ -39,11 +39,12 @@ pub fn declared_3d_rows(
         .and_then(|square| square.checked_mul(n))
         .ok_or_else(too_large)?;
     rows.checked_mul(ROW_BYTES).ok_or_else(too_large)?;
-    usize::try_from(rows).map_err(|_| too_large())
+    let rows = usize::try_from(rows).map_err(|_| too_large())?;
+    Ok((size, rows))
 }
 
-/// Checks a `LUT_1D_SIZE` token and returns the row count (the size itself), with the
-/// range 2 to 65 536 and `opts.max_1d_size`. Same rules as [`declared_3d_rows`].
+/// Checks a `LUT_1D_SIZE` token and returns the size and the row count (the size itself),
+/// with the range 2 to 65 536 and `opts.max_1d_size`. Same rules as [`declared_3d_rows`].
 ///
 /// # Errors
 ///
@@ -53,7 +54,7 @@ pub fn declared_1d_rows(
     opts: &ParseOptions,
     line: u32,
     column: u32,
-) -> Result<usize, ParseError> {
+) -> Result<(u32, usize), ParseError> {
     let limit = opts.max_1d_size;
     let size = checked_size(size, SIZE_1D_RANGE, limit, line, column)?;
     let too_large = || ParseError {
@@ -63,15 +64,13 @@ pub fn declared_1d_rows(
     };
     let rows = u64::from(size);
     rows.checked_mul(ROW_BYTES).ok_or_else(too_large)?;
-    usize::try_from(rows).map_err(|_| too_large())
+    let rows = usize::try_from(rows).map_err(|_| too_large())?;
+    Ok((size, rows))
 }
 
-/// A size token longer than this is refused without looking at its value; `u32::MAX`
-/// has ten digits.
-const MAX_SIZE_DIGITS: usize = 10;
-
 /// Parses a size token (plain decimal digits) and checks it against the specification
-/// range, then the caller's limit. Nothing is allocated.
+/// range, then the caller's limit. Nothing is allocated. The value decides: leading zeros
+/// do not count against it, and a token of any length is folded with saturation.
 fn checked_size(
     token: &[u8],
     (min, max): (u32, u32),
@@ -97,7 +96,7 @@ fn checked_size(
     });
     let size = u32::try_from(value)
         .ok()
-        .filter(|size| (min..=max).contains(size) && token.len() <= MAX_SIZE_DIGITS);
+        .filter(|size| (min..=max).contains(size));
     let Some(size) = size else {
         return Err(ParseError {
             line,
@@ -127,6 +126,7 @@ fn checked_size(
 mod tests {
     use super::*;
     use crate::parse::diag::{NumberError, ParseErrorKind};
+    use alloc::format;
 
     const LINE: u32 = 2;
     const COL: u32 = 13;
@@ -145,12 +145,13 @@ mod tests {
         }
     }
 
+    /// The row count only; `sizes_are_returned_with_the_rows` covers the size.
     fn rows_3d(token: &str, opts: &ParseOptions) -> Result<usize, ParseError> {
-        declared_3d_rows(token.as_bytes(), opts, LINE, COL)
+        declared_3d_rows(token.as_bytes(), opts, LINE, COL).map(|(_, rows)| rows)
     }
 
     fn rows_1d(token: &str, opts: &ParseOptions) -> Result<usize, ParseError> {
-        declared_1d_rows(token.as_bytes(), opts, LINE, COL)
+        declared_1d_rows(token.as_bytes(), opts, LINE, COL).map(|(_, rows)| rows)
     }
 
     fn err(offset: u32, kind: ParseErrorKind) -> ParseError {
@@ -201,17 +202,33 @@ mod tests {
             rows_3d(&forty, &raised),
             Err(out_of_range(u64::MAX, 2, 256))
         );
-        // The spec refuses any token longer than 10 digits, even one that is all zeros
-        // or zero-padded; the error carries the value the digits spell.
+        // The value decides, not the length of the token: all zeros is size 0, and
+        // zero-padded digits are the number they spell.
         assert_eq!(
             rows_3d(&"0".repeat(40), &raised),
             Err(out_of_range(0, 2, 256))
         );
-        assert_eq!(
-            rows_3d("00000000017", &raised),
-            Err(out_of_range(17, 2, 256))
-        );
+        assert_eq!(rows_3d("00000000017", &raised), Ok(4913));
         assert_eq!(rows_3d("0000000017", &raised), Ok(4913));
+        assert_eq!(rows_3d(&format!("{}17", "0".repeat(40)), &raised), Ok(4913));
+        assert_eq!(
+            rows_1d(&format!("{}2", "0".repeat(40)), &ParseOptions::default()),
+            Ok(2)
+        );
+    }
+
+    #[test]
+    fn sizes_are_returned_with_the_rows() {
+        let raised = opts_3d(256);
+        assert_eq!(declared_3d_rows(b"17", &raised, LINE, COL), Ok((17, 4913)));
+        assert_eq!(
+            declared_3d_rows(b"00000000002", &raised, LINE, COL),
+            Ok((2, 8))
+        );
+        assert_eq!(
+            declared_1d_rows(b"4096", &ParseOptions::default(), LINE, COL),
+            Ok((4096, 4096))
+        );
     }
 
     #[test]

@@ -85,7 +85,7 @@ impl<'a> Iterator for Tokens<'a> {
 }
 
 /// Padding is spaces and tabs only.
-fn is_padding(byte: u8) -> bool {
+pub fn is_padding(byte: u8) -> bool {
     byte == b' ' || byte == b'\t'
 }
 
@@ -111,27 +111,58 @@ impl Terminator {
 
 const BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 
-/// Splits `src` into classified lines, applying the line-level rules of the rule table.
+/// Yields the lines of `src` one at a time, applying the line-level rules of the rule table.
 ///
-/// # Errors
-///
-/// Returns the first error: in strict mode the first strict condition, in either mode a
-/// non-ASCII byte outside a comment, ill-formed UTF-8 in a comment, or a line that starts
-/// with a byte that cannot start a keyword, a number or a comment.
-pub fn scan_lines<'a>(
+/// This is the scanner the file-level parser walks: it never holds more than one line, so the
+/// memory it needs does not depend on the number of lines. [`scan_lines`] is a collector over
+/// it. After an error it yields `None`.
+#[derive(Debug, Clone)]
+pub struct LineScanner<'a> {
     src: &'a [u8],
-    opts: &ParseOptions,
-    sink: &mut Sink,
-) -> Result<Vec<Line<'a>>, ParseError> {
-    let strict = opts.strict;
-    let mut lines = Vec::new();
-    let mut pos = 0_usize;
-    if src.starts_with(&BOM) {
-        decide(Rule::Bom, strict, 1, 1, sink)?;
-        pos = BOM.len();
+    strict: bool,
+    /// Byte offset of the next line.
+    pos: usize,
+    /// Number of the next line.
+    number: u32,
+    /// Whether the first call has looked for a byte order mark.
+    started: bool,
+    /// Set by an error: nothing more is yielded.
+    stopped: bool,
+    /// Length and terminator of the last line yielded.
+    last: Option<(usize, Terminator)>,
+}
+
+impl<'a> LineScanner<'a> {
+    /// A scanner over `src`; `strict` selects the strict column of the rule table.
+    pub fn new(src: &'a [u8], strict: bool) -> Self {
+        Self {
+            src,
+            strict,
+            pos: 0,
+            number: 1,
+            started: false,
+            stopped: false,
+            last: None,
+        }
     }
-    let mut number = 1_u32;
-    while let Some(rest) = src.get(pos..).filter(|rest| !rest.is_empty()) {
+
+    /// The next line, or `None` at the end of the input or after an error. The first call
+    /// applies the byte order mark rule.
+    pub fn next_line(&mut self, sink: &mut Sink) -> Option<Result<Line<'a>, ParseError>> {
+        if self.stopped {
+            return None;
+        }
+        if !self.started {
+            self.started = true;
+            if self.src.starts_with(&BOM) {
+                if let Err(error) = decide(Rule::Bom, self.strict, 1, 1, sink) {
+                    self.stopped = true;
+                    return Some(Err(error));
+                }
+                self.pos = BOM.len();
+            }
+        }
+        let rest = self.src.get(self.pos..).filter(|rest| !rest.is_empty())?;
         let end = rest
             .iter()
             .position(|b| *b == b'\n' || *b == b'\r')
@@ -143,9 +174,54 @@ pub fn scan_lines<'a>(
             None => Terminator::None,
         };
         let raw = rest.get(..end).unwrap_or_default();
-        lines.push(scan_line(raw, number, pos, terminator, strict, sink)?);
-        pos = pos.saturating_add(end).saturating_add(terminator.len());
-        number = number.saturating_add(1);
+        let line = match scan_line(raw, self.number, self.pos, terminator, self.strict, sink) {
+            Ok(line) => line,
+            Err(error) => {
+                self.stopped = true;
+                return Some(Err(error));
+            }
+        };
+        self.last = Some((raw.len(), terminator));
+        self.pos = self
+            .pos
+            .saturating_add(end)
+            .saturating_add(terminator.len());
+        self.number = self.number.saturating_add(1);
+        Some(Ok(line))
+    }
+
+    /// The position just past the last byte of the input, once every line has been yielded.
+    ///
+    /// If the input is empty, is only a byte order mark, or ends with a terminator: the line
+    /// after the last one, column 1. Otherwise: the last line, at its length (terminator
+    /// excluded, counted after any byte order mark) plus one.
+    pub fn end(&self) -> (u32, u32) {
+        match self.last {
+            Some((len, Terminator::None)) => (self.number.saturating_sub(1), column_at(len)),
+            _ => (self.number, 1),
+        }
+    }
+}
+
+/// Splits `src` into classified lines, applying the line-level rules of the rule table.
+///
+/// A collector over [`LineScanner`], kept for the reader-core tests; the file-level parser
+/// walks the scanner itself and never holds the lines.
+///
+/// # Errors
+///
+/// Returns the first error: in strict mode the first strict condition, in either mode a
+/// non-ASCII byte outside a comment, ill-formed UTF-8 in a comment, or a line that starts
+/// with a byte that cannot start a keyword, a number or a comment.
+pub fn scan_lines<'a>(
+    src: &'a [u8],
+    opts: &ParseOptions,
+    sink: &mut Sink,
+) -> Result<Vec<Line<'a>>, ParseError> {
+    let mut scanner = LineScanner::new(src, opts.strict);
+    let mut lines = Vec::new();
+    while let Some(line) = scanner.next_line(sink) {
+        lines.push(line?);
     }
     Ok(lines)
 }
@@ -902,5 +978,79 @@ mod tests {
                 Err(error(4, 12, ParseErrorKind::InvalidUtf8))
             );
         }
+    }
+
+    #[test]
+    fn scanner_streams() {
+        let inputs: [&[u8]; 12] = [
+            b"",
+            b"\xEF\xBB\xBFLUT_3D_SIZE 2\n",
+            b"\xEF\xBB\xBF",
+            b"# a\r\n",
+            b"# a\r# b\r",
+            b"1 0 0\r\n0 1 0\n0 0 1\r1 1 1",
+            b"\n# a\r\n \n# \xFF\n",
+            b"  LUT_3D_SIZE 2 \t\n\t1 0 0  \n",
+            b"1 0 0 # note\n",
+            b"TITLE \"a # b\"\n",
+            b"=1\n",
+            b"# ok\n  ;\n",
+        ];
+        for strict in [false, true] {
+            for src in inputs {
+                let opts = ParseOptions {
+                    strict,
+                    ..ParseOptions::default()
+                };
+                let mut collected_sink = Sink::new();
+                let collected = scan_lines(src, &opts, &mut collected_sink);
+
+                let mut sink = Sink::new();
+                let mut scanner = LineScanner::new(src, strict);
+                let mut lines = Vec::new();
+                let mut failure = None;
+                while let Some(next) = scanner.next_line(&mut sink) {
+                    match next {
+                        Ok(line) => lines.push(line),
+                        Err(error) => {
+                            failure = Some(error);
+                            break;
+                        }
+                    }
+                }
+                // After an error, and at the end of the input, the scanner stays empty.
+                assert!(scanner.next_line(&mut sink).is_none(), "{src:?}");
+                assert!(scanner.next_line(&mut sink).is_none(), "{src:?}");
+                let streamed = match failure {
+                    Some(error) => Err(error),
+                    None => Ok(lines),
+                };
+                assert_eq!(streamed, collected, "{src:?} strict={strict}");
+                assert_eq!(sink.warnings(), collected_sink.warnings(), "{src:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn end_position() {
+        let end = |src: &[u8]| {
+            let mut sink = Sink::new();
+            let mut scanner = LineScanner::new(src, false);
+            while let Some(next) = scanner.next_line(&mut sink) {
+                assert!(next.is_ok(), "{src:?}");
+            }
+            scanner.end()
+        };
+        assert_eq!(end(b""), (1, 1));
+        assert_eq!(end(b"\xEF\xBB\xBF"), (1, 1));
+        assert_eq!(end(b"TITLE \"x\"\n"), (2, 1));
+        assert_eq!(end(b"TITLE \"x\""), (1, 10));
+        assert_eq!(end(b"\xEF\xBB\xBF# a"), (1, 4));
+        assert_eq!(end(b"# a\n# b"), (2, 4));
+        assert_eq!(end(b"# a\r\n"), (2, 1));
+        assert_eq!(end(b"# a\r"), (2, 1));
+        assert_eq!(end(b"\n"), (2, 1));
+        assert_eq!(end(b"\n\n"), (3, 1));
+        assert_eq!(end(b"1 0 0\n0 0 0"), (2, 6));
     }
 }

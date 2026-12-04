@@ -6,6 +6,7 @@
 //! is silent in lenient mode; `+5` is silent in lenient mode and an error in strict
 //! mode), which is why the table is per rule and not a global switch.
 
+use crate::error::DomainError;
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -62,6 +63,14 @@ pub enum WarningKind {
     NumberTrailingDot,
     /// Valid non-ASCII text in a comment.
     NonAsciiText,
+    /// A keyword the reader does not know; kept in `Cube::extra`.
+    UnknownKeyword,
+    /// A `TITLE` value that is not a complete quoted string.
+    UnquotedTitle,
+    /// Text after the closing quote of a `TITLE` value; dropped.
+    TitleTrailingText,
+    /// A keyword line after the first data row; ignored.
+    KeywordAfterData,
 }
 
 impl fmt::Display for WarningKind {
@@ -77,6 +86,10 @@ impl fmt::Display for WarningKind {
             Self::KeywordCase => "keyword is not in upper case",
             Self::NumberTrailingDot => "number has a trailing dot",
             Self::NonAsciiText => "non-ASCII text in a comment",
+            Self::UnknownKeyword => "unknown keyword",
+            Self::UnquotedTitle => "title is not a quoted string",
+            Self::TitleTrailingText => "text after the closing quote of the title",
+            Self::KeywordAfterData => "keyword after the first data row",
         })
     }
 }
@@ -118,6 +131,31 @@ pub enum ParseErrorKind {
     },
     /// Strict mode refuses a condition that lenient mode reports as this warning.
     Strict(WarningKind),
+    /// A known keyword appears twice in the header, in any case.
+    RepeatedKeyword,
+    /// The number of data rows differs from the declared count.
+    RowCount {
+        /// The rows the size keyword declares.
+        expected: usize,
+        /// The data rows in the file.
+        found: usize,
+    },
+    /// The domain is not valid.
+    BadDomain {
+        /// Why the domain was refused.
+        reason: DomainError,
+    },
+    /// A data row before any `LUT_1D_SIZE` or `LUT_3D_SIZE`, or no size keyword at all.
+    MissingSize,
+    /// A keyword line or data row holds the wrong number of values.
+    ValueCount {
+        /// The values the line needs.
+        expected: usize,
+        /// The value tokens on the line.
+        found: usize,
+    },
+    /// A Resolve keyword or a combination of size keywords the reader does not read yet.
+    Unsupported,
 }
 
 impl fmt::Display for ParseErrorKind {
@@ -139,6 +177,16 @@ impl fmt::Display for ParseErrorKind {
                 write!(f, "line is {len} bytes, above the 250-byte limit")
             }
             Self::Strict(kind) => write!(f, "{kind} (not allowed in strict mode)"),
+            Self::RepeatedKeyword => f.write_str("keyword repeated"),
+            Self::RowCount { expected, found } => {
+                write!(f, "expected {expected} data rows but found {found}")
+            }
+            Self::BadDomain { reason } => write!(f, "invalid domain: {reason}"),
+            Self::MissingSize => f.write_str("no table size before the data"),
+            Self::ValueCount { expected, found } => {
+                write!(f, "expected {expected} values but found {found}")
+            }
+            Self::Unsupported => f.write_str("keyword or keyword combination not supported yet"),
         }
     }
 }
@@ -254,6 +302,28 @@ pub enum Rule {
     CommentNonAscii,
     /// Ill-formed UTF-8 in a comment.
     CommentInvalidUtf8,
+    /// A keyword the reader does not know.
+    UnknownKeyword,
+    /// A `TITLE` value that is not a complete quoted string.
+    UnquotedTitle,
+    /// Text after the closing quote of a `TITLE` value.
+    TitleTrailingText,
+    /// A keyword line after the first data row.
+    KeywordAfterData,
+    /// A known keyword seen twice in the header.
+    RepeatedKeyword,
+    /// The data row count differs from the declared count.
+    RowCount {
+        /// The rows the size keyword declares.
+        expected: usize,
+        /// The data rows in the file.
+        found: usize,
+    },
+    /// A domain whose lower bound is not below its upper bound in `channel`.
+    DomainInverted {
+        /// The offending channel: 0, 1 or 2.
+        channel: u8,
+    },
 }
 
 /// The decision for one [`Rule`] in one mode.
@@ -327,6 +397,45 @@ pub fn outcome(rule: Rule, strict: bool) -> Outcome {
             Error(ParseErrorKind::InvalidUtf8),
             Error(ParseErrorKind::InvalidUtf8),
         ),
+        Rule::UnknownKeyword => pick(
+            strict,
+            Warn(W::UnknownKeyword),
+            strict_error(W::UnknownKeyword),
+        ),
+        Rule::UnquotedTitle => pick(
+            strict,
+            Warn(W::UnquotedTitle),
+            strict_error(W::UnquotedTitle),
+        ),
+        Rule::TitleTrailingText => pick(
+            strict,
+            Warn(W::TitleTrailingText),
+            strict_error(W::TitleTrailingText),
+        ),
+        Rule::KeywordAfterData => pick(
+            strict,
+            Warn(W::KeywordAfterData),
+            strict_error(W::KeywordAfterData),
+        ),
+        Rule::RepeatedKeyword => pick(
+            strict,
+            Error(ParseErrorKind::RepeatedKeyword),
+            Error(ParseErrorKind::RepeatedKeyword),
+        ),
+        Rule::RowCount { expected, found } => pick(
+            strict,
+            Error(ParseErrorKind::RowCount { expected, found }),
+            Error(ParseErrorKind::RowCount { expected, found }),
+        ),
+        Rule::DomainInverted { channel } => pick(
+            strict,
+            Error(ParseErrorKind::BadDomain {
+                reason: DomainError::Inverted { channel },
+            }),
+            Error(ParseErrorKind::BadDomain {
+                reason: DomainError::Inverted { channel },
+            }),
+        ),
     }
 }
 
@@ -368,7 +477,7 @@ mod tests {
     use super::*;
     use alloc::string::ToString;
 
-    const ALL_WARNINGS: [WarningKind; 10] = [
+    const ALL_WARNINGS: [WarningKind; 14] = [
         WarningKind::Bom,
         WarningKind::Crlf,
         WarningKind::LoneCr,
@@ -379,6 +488,10 @@ mod tests {
         WarningKind::KeywordCase,
         WarningKind::NumberTrailingDot,
         WarningKind::NonAsciiText,
+        WarningKind::UnknownKeyword,
+        WarningKind::UnquotedTitle,
+        WarningKind::TitleTrailingText,
+        WarningKind::KeywordAfterData,
     ];
 
     #[test]
@@ -445,6 +558,66 @@ mod tests {
                 Rule::CommentInvalidUtf8,
                 Error(ParseErrorKind::InvalidUtf8),
                 Error(ParseErrorKind::InvalidUtf8),
+            ),
+        ];
+        for (rule, lenient, strict_outcome) in rows {
+            assert_eq!(outcome(rule, false), lenient, "lenient {rule:?}");
+            assert_eq!(outcome(rule, true), strict_outcome, "strict {rule:?}");
+        }
+    }
+
+    #[test]
+    fn rule_table_new_rows() {
+        use Outcome::{Error, Warn};
+        let strict = |w| Error(ParseErrorKind::Strict(w));
+        let rows: [(Rule, Outcome, Outcome); 7] = [
+            (
+                Rule::UnknownKeyword,
+                Warn(WarningKind::UnknownKeyword),
+                strict(WarningKind::UnknownKeyword),
+            ),
+            (
+                Rule::UnquotedTitle,
+                Warn(WarningKind::UnquotedTitle),
+                strict(WarningKind::UnquotedTitle),
+            ),
+            (
+                Rule::TitleTrailingText,
+                Warn(WarningKind::TitleTrailingText),
+                strict(WarningKind::TitleTrailingText),
+            ),
+            (
+                Rule::KeywordAfterData,
+                Warn(WarningKind::KeywordAfterData),
+                strict(WarningKind::KeywordAfterData),
+            ),
+            (
+                Rule::RepeatedKeyword,
+                Error(ParseErrorKind::RepeatedKeyword),
+                Error(ParseErrorKind::RepeatedKeyword),
+            ),
+            (
+                Rule::RowCount {
+                    expected: 8,
+                    found: 7,
+                },
+                Error(ParseErrorKind::RowCount {
+                    expected: 8,
+                    found: 7,
+                }),
+                Error(ParseErrorKind::RowCount {
+                    expected: 8,
+                    found: 7,
+                }),
+            ),
+            (
+                Rule::DomainInverted { channel: 2 },
+                Error(ParseErrorKind::BadDomain {
+                    reason: DomainError::Inverted { channel: 2 },
+                }),
+                Error(ParseErrorKind::BadDomain {
+                    reason: DomainError::Inverted { channel: 2 },
+                }),
             ),
         ];
         for (rule, lenient, strict_outcome) in rows {
