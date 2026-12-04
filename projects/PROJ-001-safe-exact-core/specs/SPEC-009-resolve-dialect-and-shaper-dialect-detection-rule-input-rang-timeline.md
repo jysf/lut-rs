@@ -7,4 +7,7 @@ Cycle prompts live in `prompts/SPEC-009-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] **design** — completed 2026-12-04
+- [ ] **build** — prompt `prompts/SPEC-009-build.md`, handoff HANDOFF-031
+- [ ] **verify**
+- [ ] **ship**

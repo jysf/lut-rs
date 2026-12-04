@@ -67,7 +67,7 @@ STAGE-003 (evaluation) and STAGE-004 (GPU export) both start from a `Cube`, and 
 - Every row of the brief's reader-behaviour table, and every DEC-005 extra, has a corpus file whose lenient and strict outcome matches the manifest; the two rows where the brief and DEC-005 differ are settled first.
 - No input makes `parse` panic or allocate more than the configured limits allow: the security fixtures pass, and the `parse` fuzz target runs 10 minutes clean in CI.
 - `parse(write(c)) == c` for every cube the corpus produces (bitwise float equality), `write` output is byte-identical on host, MSRV and wasm32, and OCIO and ffmpeg load every file the writer emits, through the pinned oracle.
-- Resolve `*_INPUT_RANGE`, shaper plus 3D and video-range flags agree with OCIO per sample within the bound the architect sets in `identity-baseline`.
+- Resolve `*_INPUT_RANGE` and shaper plus 3D are read as OpenColorIO reads them (its accept or reject decision for every fixture, and its input-range and table structure for every accepted one); the video-range flags, which OCIO does not read, are recorded as metadata. Per-sample agreement with OCIO moves to STAGE-003's evaluation specs, within the bound the architect sets in `identity-baseline`.
 - `cargo tree` still shows zero runtime dependencies, and the existing gates (MSRV 1.90, no_std, wasm32, licence, panic lints) stay green.
 
 ## Scope
