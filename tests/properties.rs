@@ -38,7 +38,9 @@ mod check;
 #[path = "../fuzz/src/generate.rs"]
 mod generate;
 
-use check::{check, check_position, line_lengths, same_cube_bits};
+use check::{
+    check, check_modes, check_parsed, check_position, check_same, line_lengths, same_cube_bits,
+};
 use generate::{choice_names, generate, generate_counted};
 use lut_rs::{
     Body, Cube, Dialect, Domain, Lut1d, ParseErrorKind, ParseOptions, VideoRange, Warning,
@@ -418,4 +420,83 @@ fn lenient_error_implies_strict_error_not_conversely() {
     let strict = parse(bad, &opts(true)).expect_err("strict refuses nan");
     assert_eq!(lenient, strict);
     check(bad);
+}
+
+fn parsed_of(src: &[u8], strict: bool) -> lut_rs::Parsed {
+    parse(src, &opts(strict)).expect("the input parses")
+}
+
+const SMALL: &[u8] = b"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+
+/// The pure parts of the check refuse a result the parser never gives, so a checker that is
+/// too loose is caught without a parser fault (P2, P3, P4, P5, P6).
+#[test]
+fn the_check_refuses_results_the_parser_never_gives() {
+    let ok = Ok(parsed_of(SMALL, false));
+    assert_eq!(check_modes(&ok, &Ok(parsed_of(SMALL, true))), Ok(()));
+    // P2: strict accepts, lenient accepts with a warning.
+    let mut warned = parsed_of(SMALL, false);
+    warned.warnings.push(Warning {
+        line: 1,
+        column: 1,
+        kind: WarningKind::Crlf,
+    });
+    assert!(check_modes(&Ok(warned), &Ok(parsed_of(SMALL, true))).is_err());
+    // P2: strict accepts, lenient refuses.
+    let refusal = parse(b"", &opts(false));
+    assert!(refusal.is_err());
+    assert!(check_modes(&refusal, &Ok(parsed_of(SMALL, true))).is_err());
+    // P2: the cubes differ in a field other than the table.
+    let mut titled = parsed_of(SMALL, false);
+    titled.cube.title = Some("t".to_string());
+    assert!(check_modes(&Ok(titled), &Ok(parsed_of(SMALL, true))).is_err());
+    // P2 corollary: a strict warning that is not a blank line.
+    let mut crlf = parsed_of(SMALL, true);
+    crlf.warnings.push(Warning {
+        line: 1,
+        column: 1,
+        kind: WarningKind::Crlf,
+    });
+    assert!(check_modes(&ok, &Ok(crlf)).is_err());
+    // P2 corollary: a blank-line warning in strict mode is fine.
+    let blank = parse(file("blank_lines.cube"), &opts(true));
+    assert_eq!(
+        check_modes(&parse(file("blank_lines.cube"), &opts(false)), &blank),
+        Ok(())
+    );
+    // P3: lenient refuses, strict accepts. The other direction is allowed.
+    assert!(check_modes(&refusal, &Ok(parsed_of(SMALL, true))).is_err());
+    let plus = b"LUT_3D_SIZE 2\n+5 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+    assert_eq!(
+        check_modes(&parse(plus, &opts(false)), &parse(plus, &opts(true))),
+        Ok(())
+    );
+    // P4: two warnings of one kind.
+    let mut twice = parsed_of(file("blank_lines.cube"), true);
+    let first = twice.warnings[0].clone();
+    twice.warnings.push(first);
+    assert!(check_parsed(file("blank_lines.cube"), &twice).is_err());
+    // P1 on a warning: outside the input.
+    let mut outside = parsed_of(SMALL, false);
+    outside.warnings.push(Warning {
+        line: 99,
+        column: 1,
+        kind: WarningKind::Crlf,
+    });
+    assert!(check_parsed(SMALL, &outside).is_err());
+    // P5: a shaped body that is not Resolve, and an Adobe file with video-range flags.
+    let mut shaper = parsed_of(file("shaper_3d.cube"), false);
+    assert_eq!(check_parsed(file("shaper_3d.cube"), &shaper), Ok(()));
+    shaper.cube.dialect = Dialect::Adobe;
+    assert!(check_parsed(file("shaper_3d.cube"), &shaper).is_err());
+    let mut flags = parsed_of(SMALL, false);
+    flags.cube.video_range = VideoRange {
+        input: false,
+        output: true,
+    };
+    assert!(check_parsed(SMALL, &flags).is_err());
+    // P6: two different results are not the same.
+    assert_eq!(check_same(&ok, &Ok(parsed_of(SMALL, false))), Ok(()));
+    assert!(check_same(&ok, &refusal).is_err());
+    assert!(check_same(&ok, &Ok(parsed_of(file("identity_1d_2.cube"), false))).is_err());
 }

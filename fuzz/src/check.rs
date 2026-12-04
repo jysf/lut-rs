@@ -235,35 +235,20 @@ fn check_model(cube: &Cube) -> Result<(), String> {
     }
 }
 
-fn check_ok(src: &[u8], parsed: &Parsed) -> Result<(), String> {
+/// P1 (warnings), P4 and P5 for one accepted result.
+pub fn check_parsed(src: &[u8], parsed: &Parsed) -> Result<(), String> {
     check_warnings(src, &parsed.warnings)?;
     check_model(&parsed.cube)
 }
 
-fn run(src: &[u8], strict: bool) -> Result<Parsed, ParseError> {
-    parse(
-        src,
-        &ParseOptions {
-            strict,
-            ..ParseOptions::default()
-        },
-    )
-}
-
-/// Every property on `src`, as a result with the first failure's description.
-pub fn check_all(src: &[u8]) -> Result<(), String> {
-    let lenient = run(src, false);
-    let strict = run(src, true);
-    for (mode, result) in [("lenient", &lenient), ("strict", &strict)] {
-        match result {
-            Ok(parsed) => check_ok(src, parsed).map_err(|e| format!("{mode}: {e}"))?,
-            // P1 for the error.
-            Err(e) => check_position(src, e.line, e.column).map_err(|m| format!("{mode}: {m}"))?,
-        }
-    }
+/// P2 and P3 for the two modes' results on the same bytes.
+pub fn check_modes(
+    lenient: &Result<Parsed, ParseError>,
+    strict: &Result<Parsed, ParseError>,
+) -> Result<(), String> {
     // P2: strict acceptance implies the same lenient result, silently.
-    if let Ok(s) = &strict {
-        let Ok(l) = &lenient else {
+    if let Ok(s) = strict {
+        let Ok(l) = lenient else {
             return Err("strict accepts but lenient refuses".to_string());
         };
         if !l.warnings.is_empty() {
@@ -284,11 +269,44 @@ pub fn check_all(src: &[u8]) -> Result<(), String> {
     if lenient.is_err() && strict.is_ok() {
         return Err("lenient refuses but strict accepts".to_string());
     }
-    // P6: the same bytes give the same results.
-    if run(src, false) != lenient || run(src, true) != strict {
+    Ok(())
+}
+
+/// P6: two parses of the same bytes in the same mode are equal.
+pub fn check_same(
+    first: &Result<Parsed, ParseError>,
+    second: &Result<Parsed, ParseError>,
+) -> Result<(), String> {
+    if first != second {
         return Err("parsing the same bytes twice gave different results".to_string());
     }
     Ok(())
+}
+
+fn run(src: &[u8], strict: bool) -> Result<Parsed, ParseError> {
+    parse(
+        src,
+        &ParseOptions {
+            strict,
+            ..ParseOptions::default()
+        },
+    )
+}
+
+/// Every property on `src`, as a result with the first failure's description.
+pub fn check_all(src: &[u8]) -> Result<(), String> {
+    let lenient = run(src, false);
+    let strict = run(src, true);
+    for (mode, result) in [("lenient", &lenient), ("strict", &strict)] {
+        match result {
+            Ok(parsed) => check_parsed(src, parsed).map_err(|e| format!("{mode}: {e}"))?,
+            // P1 for the error.
+            Err(e) => check_position(src, e.line, e.column).map_err(|m| format!("{mode}: {m}"))?,
+        }
+    }
+    check_modes(&lenient, &strict)?;
+    check_same(&run(src, false), &lenient)?;
+    check_same(&run(src, true), &strict)
 }
 
 /// Panics, naming the input, if any of P1 to P6 fails on `src`.

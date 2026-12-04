@@ -80,11 +80,17 @@ gate_wasm_test() {
 # The `parse` fuzz targets (DEC-010, DEC-014): each runs for FUZZ_SECONDS under the limits
 # DEC-014 records, seeded from the tier-1 corpus, then the memory bound is measured, and last
 # fuzz/Cargo.lock must be byte-identical to what it was before the gate ran.
+# The names and bytes of the read-only seed corpus, as one checksum line.
+tier1_checksum() {
+    (cd tests/corpus/tier1 && ls && cat ./*) | cksum
+}
+
 gate_fuzz() {
     toolchain=${FUZZ_TOOLCHAIN:-nightly-2026-07-11}
     seconds=${FUZZ_SECONDS:-600}
     # Taken first: a checksum taken after the run could only ever equal itself.
     lock_before=$(cksum <fuzz/Cargo.lock)
+    corpus_before=$(tier1_checksum)
     version=$(cargo "+$toolchain" fuzz --version)
     printf 'cargo-fuzz: %s\n' "$version"
     case $version in
@@ -106,6 +112,12 @@ gate_fuzz() {
     lock_after=$(cksum <fuzz/Cargo.lock)
     if [ "$lock_before" != "$lock_after" ]; then
         printf 'fuzz: fuzz/Cargo.lock changed during the gate\n' >&2
+        return 1
+    fi
+    # libFuzzer writes new inputs to the first corpus directory only; if the seed corpus
+    # changed, the directories were given in the wrong order.
+    if [ "$corpus_before" != "$(tier1_checksum)" ]; then
+        printf 'fuzz: tests/corpus/tier1 changed during the gate\n' >&2
         return 1
     fi
 }
