@@ -125,10 +125,12 @@ run_case() {
     passed=$((passed + 1))
 }
 
-# run_control <id> <gate>: the gate passes on an unmodified copy.
+# run_control <id> <gate> [<pattern>]: the gate passes on an unmodified copy, and its log
+# matches the extended regular expression <pattern> (the flags a run must have used).
 run_control() {
     id=$1
     gate=$2
+    pattern=${3:-}
 
     reason=$(missing_prereq "$gate")
     if [ -n "$reason" ]; then
@@ -146,6 +148,11 @@ run_control() {
     fresh_copy "case-$casen"
     dir=$WORK/case-$casen
     if (cd "$dir" && sh ci/gates.sh "$gate") >"$dir.control.log" 2>&1; then
+        if [ -n "$pattern" ] && ! grep -Eq -- "$pattern" "$dir.control.log"; then
+            echo "FAIL $id: the log does not match ($pattern)"
+            failed=$((failed + 1))
+            return 0
+        fi
         echo "PASS $id"
         passed=$((passed + 1))
     else
@@ -245,6 +252,20 @@ v_wasm_test() {
     mv tests/platform_canary.rs.new tests/platform_canary.rs
 }
 
+# A new dependency edge in the fuzz crate: cargo rewrites fuzz/Cargo.lock during the run, and
+# only a checksum taken before the run sees it.
+v_fuzz_lock() {
+    awk '{ print } /^lut-rs = / { print "cfg-if = \"=1.0.5\"" }' fuzz/Cargo.toml >fuzz/Cargo.toml.new
+    mv fuzz/Cargo.toml.new fuzz/Cargo.toml
+}
+
+# The corpus directories in the wrong order: libFuzzer would write new inputs into the
+# read-only seed corpus.
+v_fuzz_corpus_order() {
+    sed 's|"fuzz/corpus/$target" tests/corpus/tier1 --|tests/corpus/tier1 "fuzz/corpus/$target" --|' ci/gates.sh >ci/gates.sh.new
+    mv ci/gates.sh.new ci/gates.sh
+}
+
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
@@ -283,7 +304,9 @@ VIOLATION_ENV=
 # memory ratio of 1 is a breach reported by the memory_bound bin.
 FUZZ_SECONDS=10
 export FUZZ_SECONDS
-run_control fuzz-control fuzz
+# The control also shows the flags the gate ran with: the time per target, and DEC-014's limits.
+run_control fuzz-control fuzz \
+    'fuzz run parse fuzz/corpus/parse tests/corpus/tier1 -- -max_total_time=10 -max_len=65536 -malloc_limit_mb=1 -rss_limit_mb=2048'
 SKIP_CONTROL=1
 VIOLATION_ENV='LUT_RS_FUZZ_FAULT=panic'
 run_case fuzz-panic fuzz 'deadly signal' v_none
@@ -292,6 +315,10 @@ run_case fuzz-alloc fuzz 'out-of-memory \(malloc\(' v_none
 VIOLATION_ENV='LUT_RS_MEMORY_RATIO=1'
 run_case fuzz-memory fuzz 'memory_bound: BREACH' v_none
 VIOLATION_ENV=
+# Two more reds for the gate's own guards (not DEC-014's three): a lock file that changes
+# during the run, and a seed corpus that is written to.
+run_case fuzz-lock fuzz 'fuzz/Cargo.lock changed during the gate' v_fuzz_lock
+run_case fuzz-corpus-order fuzz 'tests/corpus/tier1 changed during the gate' v_fuzz_corpus_order
 SKIP_CONTROL=
 
 echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"
