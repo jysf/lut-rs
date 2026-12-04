@@ -7,19 +7,19 @@
 task:
   id: SPEC-008
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -118,10 +118,20 @@ cost:
       duration_minutes: 5
       recorded_at: 2026-12-04
       notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (26 messages, each message.id counted once at its largest output), replacing the 2,278,670 floor. Verdict approved at f598611; X3c and X4 (test-side only) accepted residue. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 51279706
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 6
+shipped_at: 2026-12-04
 ---
 
 
@@ -444,34 +454,18 @@ The verify prompt for round 1 asks for every family below as one mutant family e
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-028 and its rework 1 note) and the two verify rounds (HANDOFF-029, HANDOFF-030); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Write an order mutant for every "X before Y" and "checked at A, not at B" the spec states, with a test that puts the two events on adjacent lines. All four round 1 survivors were of that kind: `TITLE` quoting before the repeat check, the domain at end of input instead of the first data row, the value of an ignored keyword converted, and line N+1 scanned before line N was handled. The spec stated each order; its "Nearest wrong behaviour" list gave only the whole-file variant of the last one, so the builder never built the per-line mutant. The parser was right on all four; only the tests were missing.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Not edited here; recorded in `guidance/signals.yaml`. The four SPEC-007 signals (`mutant-family-first-round`, `verify-stop-rule`, `spec-token-end-delimiter`, `orchestrator-tier`) were applied as a trial and now have N=2, with two rounds instead of five. New: `order-mutants-first-round`, `red-case-both-sides`, `design-probe-corpus` (the design probe found that `number_nan` and `number_inf` would have failed for the wrong reason), and `verifier-own-worktree` (process debt: a hook blocked a write to the shared verify worktree). The edits to the verify prompt, build prompt and spec template are the user's to approve.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Carried to SPEC-013 (corpus and oracle hardening): close X3c and X4 in `tests/corpus.rs` (a red case that doctors a strict-column cell, and a manifest row with no pinned outcome). SPEC-009 removes `ParseErrorKind::Unsupported`, adds `Body::Shaped`, `dialect` and `video_range`, and empties `PENDING_SPEC_009`. SPEC-010 decides whether header comments and unknown keywords need a count limit. W9 (a number word matched as a suffix) stays accepted residue.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — design (the `nan`/`inf` rows classed as keywords, found by the design probe; verify found only missing tests).
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, the crate could build tables but not read a file; now `parse` reads Adobe `.cube` files (1D and 3D) in lenient and strict modes into a validated `Cube`, with a line and column on every error, and 51 of the 54 tier-1 corpus files give the manifest's outcome in both modes (the other three are Resolve files, refused until SPEC-009).
