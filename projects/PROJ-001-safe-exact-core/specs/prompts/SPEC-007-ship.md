@@ -1,0 +1,18 @@
+Cycle: ship. PR https://github.com/jysf/lut-rs/pull/40 for SPEC-007 (Reader core) was APPROVED by verify round 5 (HANDOFF-027) at head 2edf4bc; merge PR 40 at that commit. Round 1 (HANDOFF-023) returned a PUNCH LIST of four items at a10942c: six of 72 mutants survived, and the scanner refused non-ASCII in `TITLE`. Rounds 2 to 4 (HANDOFF-024, HANDOFF-025, HANDOFF-026) each returned a test-only PUNCH LIST on the `TITLE` first-token rule (tab separator, padded columns, `#` around the closing quote, `TITLE` after line 1, `TITLE` not the first token, text after a `#`, keyword case, a quote or `#` touching the keyword, `TITLE` as another keyword's value). Rework 4 (2edf4bc) changed tests only. Round 5 re-ran all 108 mutants (round-1 72, T01 to T33, O01 to O03): every earlier survivor the punch lists named now dies. The only survivors are accepted residue: S07, T13, T14 and O03 (accepted in earlier rounds), T30, T31 and T33 (equivalent: the padding rule accepts in both modes, and trailing padding is ASCII so the text check cannot change), and T32 (a `TITLE` line over 250 bytes exempted from the line-length rule; the length check reads the raw line and does not depend on `TITLE`, and no real file is expected to reach it). All CI checks on PR 40 are green at 2edf4bc.
+
+Before shipping, settle the cost entries. The build turn recorded 7,365,594 tokens (transcript, a floor) in HANDOFF-022's front matter. The four rework turns recorded about 4.02M, 2.29M, 2.10M and 1.90M (all floors), reported with their rework rounds, not in the front matter; take the exact figures from the rework reports. Record each rework turn as its own session; do not re-sum them in the verify cycle. Verify rounds: HANDOFF-023 (5,458,024), HANDOFF-024 (3,472,791), HANDOFF-025 (3,843,892), HANDOFF-026 (3,904,983) and HANDOFF-027 (its `handback.tokens_total`), all floors.
+
+Ship steps for this cycle (coordinator, main loop):
+- Merge PR 40 at 2edf4bc.
+- Append the "## Reflection" block to the spec. Draft it from the build handback (HANDOFF-022, with all four rework notes) and the five verify rounds (HANDOFF-023 to HANDOFF-027).
+- Record the verify sessions with `just handback-sync SPEC-007`. Then add a `cycle: ship` cost session (numerics null, main-loop, not separately metered) and set cost.totals to the sum of the metered sessions. Stamp `task.complexity_actual`.
+- `just cost-audit` must pass; `just advance-cycle SPEC-007 ship --verdict approved`; `just archive-spec SPEC-007`.
+- Record template and process lessons in guidance/signals.yaml. Candidates:
+  - List every edge of a parsing rule as one mutant family in the first verify round (for a token: its start, its end delimiter, its spelling and its position). Rounds 2 to 5 found the `TITLE` first-token edges one or three at a time.
+  - Give verify rounds a stop rule from the start: a survivor goes on a punch list only if it changes output on input a real file could contain. Equivalent mutants and exotic boundaries are recorded as accepted residue.
+  - The spec's `TITLE` paragraph does not say where a token ends. "The first token ends at a space or tab" would have settled T24 and T27 without a round.
+- Update STAGE-002's backlog to mark SPEC-007 shipped.
+- Non-blocking follow-ups from verify (SPEC-008 or later; most are already in SPEC-008's "Carried from SPEC-007"):
+  - `TITLE` quoting and the text after the closing quote belong to the file-level parser.
+  - Size tokens over 10 digits, and S07 (the `TooLarge` row-count and byte-cost branch is unreachable for sizes up to 256).
+  - T32: no test has a `TITLE` line over 250 bytes. One `assert_warns_then_errors` case (`LineTooLong` at column 251) would pin it; optional.
