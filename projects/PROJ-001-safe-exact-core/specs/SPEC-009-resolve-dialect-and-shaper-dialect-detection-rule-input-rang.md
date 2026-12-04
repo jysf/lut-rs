@@ -69,11 +69,40 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 35000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "orchestrator session (design, OCIO probe, handoff, build prompt), main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-031
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 33173185
+      estimated_usd: null
+      duration_minutes: 33
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete build subagent transcript (119 messages, each message.id counted once at its largest output), replacing the 30,462,681 floor. No rework. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-032
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 11390190
+      estimated_usd: null
+      duration_minutes: 10
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (70 messages, each message.id counted once at its largest output), replacing the 9,495,096 floor. Verdict approved at 3c3b030 in round 1; 30 mutants, 25 killed, 5 equivalent residue. estimated_usd null: rates not applied."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 44563375
+    estimated_usd: 0.00
+    session_count: 3
 ---
 
 
