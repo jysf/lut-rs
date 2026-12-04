@@ -7,19 +7,19 @@
 task:
   id: SPEC-006
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -150,6 +150,7 @@ cost:
     tokens_total: 80468452
     estimated_usd: 0.00
     session_count: 8
+shipped_at: 2026-12-03
 ---
 
 # SPEC-006: Native oracle mode
@@ -336,3 +337,22 @@ It is not what developers or the default CI path run any more, and nothing requi
    (## Context is the before, ## Goal is the after): confirm the prediction,
    don't reconstruct it from memory.
    — <answer | none>
+
+## Reflection
+
+*Appended during **ship**. Drafted by the coordinator from the build handback and the three verify rounds; edit if you disagree.*
+
+1. **What would I do differently next time?**
+   — Probe the runner images' Python versions at design (macos-15's `python3` is 3.15, which has no wheel, and the first CI run failed on it), and name the test-only hooks and their exit codes in the spec. Round 2 found that a stop hook which exits 0 can end a real self-test early with a pass; it should have been designed to exit with a code no real run produces and to be shown red when a caller sets it. Also settle which self-test cases need the network at design: the builder said the venv repair case needed it, and verify showed it does not.
+
+2. **Does any template, constraint, or decision need updating?**
+   — Recorded as signals, not edited now: (a) a builder's claim that a red case needs the network should be probed with a copy of a provisioned cache; (b) a test-only hook that stops a script early should exit with a code no real run produces; (c) `gh run view --log` can drop whole step logs, so read the job logs through the API before claiming a step ran or was not skipped; (d) a harness-only mutant shows nothing alone and needs a paired real fault; (e) the self-reported cost is a floor again (build 35.4M reported, 37.4M re-summed). DEC-013 stays `proposed` until the architect decides whether the container job stays required (`native-oracle-dec`); DEC-009's "run in a pinned container in CI" no longer matches practice.
+
+3. **Is there a follow-up spec I should write now before I forget?**
+   — No new spec now. Non-blocking, for STAGE-002 or a patch: harden `nested()` to check the hook's message in passing cases; key `tests/corpus/regen_tier2.sh` host leniency to the native mode, so the default developer run on macOS no longer needs `CORPUS_ASSUME_HOST=1`; and run Linux aarch64 native mode once (its wheel hashes are pinned but it has never run).
+
+4. **Where was the worst defect caught?** — verify (round 1: six rules no case showed red; round 2: the stop hook that could pass a real run early and a repair path nothing exercised; both found by mutation, not by the build's own tests).
+
+5. **What can a user do now that they couldn't before?**
+   — Run the colour-LUT comparison oracle on a laptop or a CI runner with no container tool and no Docker memory cost: the first run builds the pinned ffmpeg and installs the hashed OCIO wheel into a cache in about a minute locally, then a run takes seconds, and the exact fractions match the container's within the documented bounds on macOS and Linux.
+
