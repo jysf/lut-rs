@@ -57,7 +57,7 @@ handback:
   pr: 48
   completed_at: 2026-12-04
   notes: "tokens_total is a FLOOR: summed from this agent's own transcript (112 messages, each message.id once, largest output_tokens: input 224, cache creation 381325, cache read 29934113, output 147019) before the last commit, the push and the closing report. estimated_usd is null because I had no list rates for claude-sonnet-5-5 and will not invent them; the orchestrator can price the four components above."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-031: Resolve dialect and shaper: dialect detection rule, `*_INPUT_RANGE`, shaper plus 3D, video-range flags, dialect recorded

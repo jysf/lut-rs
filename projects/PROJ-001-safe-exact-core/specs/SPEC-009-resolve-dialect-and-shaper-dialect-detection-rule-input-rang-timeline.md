@@ -9,5 +9,5 @@ Cycle prompts live in `prompts/SPEC-009-<cycle>.md`.
 
 - [x] **design** — completed 2026-12-04
 - [x] **build** — PR #48, completed 2026-12-04, 30,462,681 tokens (a floor, transcript basis), prompt `prompts/SPEC-009-build.md`, handoff HANDOFF-031
-- [ ] **verify**
-- [ ] **ship**
+- [x] **verify** — round 1, HANDOFF-032: APPROVED at `3c3b030`; 30 mutants run (25 killed, 5 equivalent survivors), no punch list; tokens in HANDOFF-032 (floor), 2026-12-04
+- [ ] **ship** — prompt `prompts/SPEC-009-ship.md`: merge PR #48 at `3c3b030`
