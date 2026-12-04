@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 200
   branch: feat/spec-010-fuzz-and-taxonomy
-  pr: null
+  pr: 52
   completed_at: 2026-12-04               # YYYY-MM-DD
   notes: "Floor: measured from the build session transcript before the final commit, push, PR and CI wait, so it is low by those steps. No Sonnet 5.5 list rates are in docs/cost-tracking.md, so estimated_usd is null."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
