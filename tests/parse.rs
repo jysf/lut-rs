@@ -562,6 +562,22 @@ fn value_left_to_right() {
 }
 
 #[test]
+fn keywords_and_values_split_on_tabs() {
+    let parsed = both_ok(&file(
+        "LUT_3D_SIZE\t2\nDOMAIN_MIN\t0\t0\t0\nDOMAIN_MAX\t2\t2 \t2\n",
+    ));
+    assert_eq!(d3(&parsed).domain(), domain([0.0; 3], [2.0; 3]));
+    both_err("LUT_3D_SIZE\t2\t3\n", err(1, 15, value_count(1, 2)));
+    both_err("LUT_3D_SIZE\n", err(1, 12, value_count(1, 0)));
+    // A tab ends the keyword token: this is the unknown keyword `FOO`, not `FOO\t1`.
+    let parsed = lenient(&file("LUT_3D_SIZE 2\nFOO\t1\n")).expect("accepted");
+    assert_eq!(
+        parsed.cube.extra,
+        vec![("FOO".to_string(), "1".to_string())]
+    );
+}
+
+#[test]
 fn size_token_is_digits_only() {
     both_err("LUT_3D_SIZE 2.0\n", err(1, 14, bad_char()));
     both_err("LUT_3D_SIZE +2\n", err(1, 13, bad_char()));
