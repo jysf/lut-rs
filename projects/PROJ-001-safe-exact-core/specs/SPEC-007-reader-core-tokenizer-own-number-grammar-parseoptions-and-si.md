@@ -7,7 +7,7 @@
 task:
   id: SPEC-007
   type: story                      # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -142,13 +142,15 @@ An internal `parse` module turns a `&[u8]` into a stream of classified lines and
 | valid non-ASCII in a comment | accept, `NonAsciiText` | `Strict(NonAsciiText)` |
 | invalid UTF-8 in a comment | `InvalidUtf8` | `InvalidUtf8` |
 
-**Line scanner.** `scan_lines(src, &opts, &mut sink)` yields lines in order with their 1-based number, the byte offset of the line start, the content without the terminator, and the content class: `Blank`, `Comment`, `Keyword`, `Data`. A line's terminator is LF, CRLF, or a lone CR. A BOM is removed only at byte 0 of the input. A final line without a terminator is a line. An empty input yields no lines. Classification: after removing leading spaces and tabs, empty is `Blank`; first byte `#` is `Comment` (indented if anything was removed); first byte an ASCII letter is `Keyword`; first byte a digit, `-`, `+` or `.` is `Data`; anything else is a `BadNumber { BadCharacter }` at that column (SPEC-008 decides whether a stray word is an unknown keyword; the scanner does not guess). A `#` after non-blank content is a trailing comment: the scanner strips it and reports `TrailingComment`.
+**Line scanner.** `scan_lines(src, &opts, &mut sink)` yields lines in order with their 1-based number, the byte offset of the line start, the content without the terminator, and the content class: `Blank`, `Comment`, `Keyword`, `Data`. A line's terminator is LF, CRLF, or a lone CR. A BOM is removed only at byte 0 of the input. A final line without a terminator is a line. An empty input yields no lines. Classification: after removing leading spaces and tabs, empty is `Blank`; first byte `#` is `Comment` (indented if anything was removed); first byte an ASCII letter is `Keyword`; first byte a digit, `-`, `+` or `.` is `Data`; anything else is a `BadNumber { BadCharacter }` at that column (SPEC-008 decides whether a stray word is an unknown keyword; the scanner does not guess). A `#` after non-blank content is a trailing comment: the scanner strips it and reports `TrailingComment`, except on a `TITLE` line (next paragraph).
+
+**`TITLE` lines.** On a line whose first token is the keyword `TITLE` (matched ignoring case), the rest of the line is text, not a field list. The scanner applies `check_text` to everything after the keyword token and does not strip a `#` anywhere on the line, so `TITLE "a # b"` keeps its full content and gives no `TrailingComment`. Quoting and anything after the closing quote are SPEC-008's. A keyword that merely starts with the letters (`TITLEX`) is not `TITLE`.
 
 **Warnings are bounded.** Each `WarningKind` is reported once per input, at its first occurrence. A hostile file of a million blank lines cannot produce a million warnings. The scanner still applies the rule to every line; only the report is deduplicated. In strict mode the first strict error stops the scan.
 
 **Positions.** `line` counts terminators seen so far plus one, so a lone CR advances the line number as well as LF and CRLF do. `column` is the byte offset of the first offending byte within the line plus one, counted after any BOM.
 
-**Non-ASCII.** Outside a comment or the `TITLE` value, any byte at or above 0x80 is `NonAscii` at that byte's column, in both modes. Inside a comment: well-formed UTF-8 follows the table; ill-formed UTF-8 is `InvalidUtf8` in both modes. (The `TITLE` text is SPEC-008's; this spec supplies a helper `check_text(bytes, strict)` that applies the same two rules, and the scanner calls it for comments.)
+**Non-ASCII.** Outside a comment or the `TITLE` text, any byte at or above 0x80 is `NonAscii` at that byte's column, in both modes; so non-ASCII on any other keyword line is still `NonAscii`. Inside a comment or the text of a `TITLE` line: well-formed UTF-8 follows the table (lenient warns `NonAsciiText`, strict errors); ill-formed UTF-8 is `InvalidUtf8` in both modes; the column points at the offending byte. The helper `check_text(bytes, line, column, strict, sink)` applies these two rules and the scanner calls it for comments, trailing comments and `TITLE` text. In a comment line the text check runs before the indentation rule, so in strict mode ` # caf\xC3\xA9` reports `Strict(NonAsciiText)` at column 7, not the indentation at column 1.
 
 **Number grammar** (`parse_number(token: &[u8], strict: bool, sink) -> Result<f32, ParseError>`): `[-|+] ( digits [. digits?] | . digits ) [ (e|E) [-|+] digits ]`, digits being ASCII `0-9`. Accepted and notable: `007` (leading zeros), `.75`, `-0` (keeps its sign bit), `1e-50` (a signed zero or subnormal by the standard conversion), `5.` (trailing dot; the row above). Rejected with a named reason: the empty token, any other character (`nan`, `inf`, `0x10`, `1,5`, a second dot, a second sign) as `BadCharacter`, a sign or dot with no digit as `NoDigits`, `e` with no digits as `BadExponent`. After validation the token is converted with `str::parse::<f32>`; a result that is infinite (the token overflows `f32`, as `1e39` and `1e99999999999` do) or whose magnitude is above `1e37` (the `f32` nearest to 10^37) is `TooLarge`. There is no separate not-finite reason: a validated token cannot be NaN. The magnitude test is on the converted value, so `1.00000001e37` which rounds to the `f32` for 1e37 is accepted. The token is validated before conversion, so a token the grammar rejects never reaches `str::parse`.
 
@@ -189,6 +191,9 @@ Written before build and watched failing first. Test names are the contract; inp
   - `"no_trailing_newline_is_a_line"`, `"empty_input_no_lines"`.
   - `"warning_once_per_kind"`: 100 000 blank lines in strict mode yield exactly one warning.
   - `"strict_stops_at_first_error"`.
+  - `"title_text_valid_non_ascii"`, `"title_text_keeps_hash"`, `"title_text_invalid_utf8_errors_both_modes"`, `"title_rule_is_only_for_the_title_keyword"`: the `TITLE` rule above, with columns.
+  - `"title_after_a_tab"`, `"title_text_column_counts_padding"`, `"title_hash_near_the_closing_quote"`, `"title_after_line_one"`, `"title_rule_needs_title_as_the_first_token"`, `"title_text_check_covers_text_after_a_hash"`, `"title_keyword_in_any_case"`, `"title_must_be_a_whole_token"`, `"title_as_another_keywords_value_is_not_the_keyword"`: the `TITLE` rule at the edges (tab after the keyword, padding, a `#` next to a closing quote, later lines, `TITLE` as a later token, text after a `#`, any keyword case), with exact columns.
+  - `"lone_cr_after_250_bytes_only_warns_lone_cr"`, `"final_251_byte_line_without_terminator"`, `"columns_count_leading_padding"`: terminator and padding columns.
 - **`src/parse/number.rs`** unit tests
   - One test per accepted and rejected form in the grammar paragraph with the exact `NumberError`, in both modes where the mode matters (`+5`, `5.`).
   - `"negative_zero_keeps_sign"` (`to_bits()` is `0x8000_0000`), `"leading_zeros"`, `"leading_dot"`.

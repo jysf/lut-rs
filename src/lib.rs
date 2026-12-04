@@ -1,7 +1,8 @@
 //! A small, pure-Rust library for `.cube` colour lookup tables.
 //!
 //! Status: the validated table types ([`Domain`], [`Lut1d`], [`Lut3d`]) and their
-//! construction errors exist. Reading, writing, evaluating and applying 1D and 3D LUTs
+//! construction errors exist, as do the reader's option, error and warning types
+//! ([`ParseOptions`], [`ParseError`], [`Warning`]). The `.cube` parser itself, writing, evaluating and applying 1D and 3D LUTs
 //! arrive in later changes.
 //!
 //! Design constraints that already hold:
@@ -25,6 +26,19 @@ extern crate std;
 
 mod error;
 mod model;
+mod parse;
 
 pub use error::{DomainError, SizeError, TableError};
 pub use model::{Domain, Lut1d, Lut3d};
+pub use parse::{NumberError, ParseError, ParseErrorKind, ParseOptions, Warning, WarningKind};
+
+/// Crate-internal reader items re-exported so integration tests can reach them. Not part
+/// of the documented surface and not stable: it changes or disappears without notice.
+#[doc(hidden)]
+pub mod __test_support {
+    pub use crate::parse::diag::Sink;
+    pub use crate::parse::keyword::{Case, Keyword, check_keyword, classify_keyword};
+    pub use crate::parse::limits::{declared_1d_rows, declared_3d_rows};
+    pub use crate::parse::lines::{Line, LineClass, Token, check_text, scan_lines, tokens};
+    pub use crate::parse::number::parse_number;
+}

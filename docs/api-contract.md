@@ -45,6 +45,38 @@ Deviations from the brief's API sketch: `bake` returns `TableError` (the closure
 non-finite value); `Domain` is built by `Domain::new`, not a struct literal; `Lut1d` sizes are
 `u32` because 65 536 does not fit `u16`; `into_table` and the size constants are added.
 
+## Reader core types (shipped by SPEC-007)
+
+The public `parse` function and `Cube` arrive in SPEC-008; SPEC-007 ships the types it
+returns and takes, and the line, token and number layer under it.
+
+- `ParseOptions { strict: bool, max_3d_size: u16, max_1d_size: u32 }` (`Clone, Debug,
+  PartialEq, Eq`; `Default` is `false, 65, 65536`). Fields are public and the struct is not
+  `#[non_exhaustive]`, so a struct literal and `..ParseOptions::default()` both work; adding a
+  field later is a major-version change.
+- `ParseError { line: u32, column: u32, kind: ParseErrorKind }` and
+  `Warning { line: u32, column: u32, kind: WarningKind }` (`Clone, Debug, PartialEq, Eq`,
+  `Display`; `ParseError` is also `core::error::Error`, `Send` and `Sync`). `line` and `column`
+  are 1-based and never 0; `column` is a byte offset into the line, counted after any byte
+  order mark. `Display` is one line with no trailing newline and names the line and column.
+- `ParseErrorKind` (`#[non_exhaustive]`): `BadNumber { reason: NumberError }`,
+  `SizeOutOfRange { size: u64, min: u32, max: u32 }`, `TooLarge { size: u32, limit: u32 }`,
+  `NonAscii`, `InvalidUtf8`, `LineTooLong { len: usize }`, `Strict(WarningKind)`.
+- `NumberError` (`#[non_exhaustive]`, `Copy`): `Empty`, `BadCharacter`, `NoDigits`,
+  `BadExponent`, `TooLarge`.
+- `WarningKind` (`#[non_exhaustive]`, `Copy`): `Bom`, `Crlf`, `LoneCr`, `LineTooLong`,
+  `IndentedComment`, `TrailingComment`, `BlankLine`, `KeywordCase`, `NumberTrailingDot`,
+  `NonAsciiText`. Each kind is reported once per input, at its first occurrence.
+- Every lenient-versus-strict decision is one row of the rule table in
+  `src/parse/diag.rs` (`outcome`), which mirrors the manifest's lenient and strict columns.
+  Strict mode does not simply turn warnings into errors: a blank line warns in strict mode and
+  is silent in lenient mode, and `+5` is silent in lenient mode and an error in strict mode.
+- **Unstable, not part of the surface:** `lut_rs::__test_support` (`#[doc(hidden)]`)
+  re-exports the crate-internal reader items (`scan_lines`, `parse_number`,
+  `check_keyword`, `declared_3d_rows`, `declared_1d_rows`, `check_text`, `Sink`, and their
+  types) so integration tests can reach them. It changes or disappears without notice, and
+  SPEC-008 may remove it once the public `parse` is the test entry point.
+
 ## Errors
 
 `ParseError { line, column, kind }` with a `#[non_exhaustive]` `kind`; warnings carry the
