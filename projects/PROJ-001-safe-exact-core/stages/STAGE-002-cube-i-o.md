@@ -88,15 +88,15 @@ STAGE-003 (evaluation) and STAGE-004 (GPU export) both start from a `Cube`, and 
 
 Ordered. IDs are assigned by `just frame-stage STAGE-002` once you confirm the list.
 
-- [ ] (not yet written) [M] Reader core: tokenizer, own number grammar, `ParseOptions` and size limits checked before allocation, `ParseError` and `Warning` types with line and column
-- [ ] (not yet written) [M] Adobe parser: 1D and 3D bodies, keywords, strict and lenient rows, `Cube` construction, corpus manifest check (needs the reader core)
-- [ ] (not yet written) [M] Resolve dialect and shaper: dialect detection rule, `*_INPUT_RANGE`, shaper plus 3D, video-range flags, dialect recorded, OCIO per-sample agreement
-- [ ] (not yet written) [M] Error taxonomy, security fixtures and the `parse` fuzz target (DEC-010)
-- [ ] (not yet written) [M] Writer: both dialects, `Fixed(6)` and `RoundTrip`, LF only, `parse(write(c)) == c`, OCIO and ffmpeg load every written file, parse-write-parse fuzz target
-- [ ] (not yet written) [S] Encoding metadata: `# lut-rs v1:` comment read and write, `Unknown` plus warning on a missing or malformed comment
-- [ ] (not yet written) [S] Corpus and oracle hardening patch: the carried STAGE-001 follow-ups (pin `HOST_DIFFERS`, container red case for the sidecar checksum, OCIO guard in `observe_ocio.sh --update`, `nested()` message check, `regen_tier2.sh` keyed to native mode)
+- [ ] SPEC-007 (frame) [M] Reader core: tokenizer, own number grammar, `ParseOptions` and size limits checked before allocation, `ParseError` and `Warning` types with line and column
+- [ ] SPEC-008 (frame) [M] Adobe parser: 1D and 3D bodies, keywords, strict and lenient rows, `Cube` construction, corpus manifest check (needs the reader core)
+- [ ] SPEC-009 (frame) [M] Resolve dialect and shaper: dialect detection rule, `*_INPUT_RANGE`, shaper plus 3D, video-range flags, dialect recorded, OCIO per-sample agreement
+- [ ] SPEC-010 (frame) [M] Error taxonomy, security fixtures and the `parse` fuzz target (DEC-010)
+- [ ] SPEC-011 (frame) [M] Writer: both dialects, `Fixed(6)` and `RoundTrip`, LF only, `parse(write(c)) == c`, OCIO and ffmpeg load every written file, parse-write-parse fuzz target
+- [ ] SPEC-012 (frame) [S] Encoding metadata: `# lut-rs v1:` comment read and write, `Unknown` plus warning on a missing or malformed comment
+- [ ] SPEC-013 (frame) [S] Corpus and oracle hardening patch: the carried STAGE-001 follow-ups (pin `HOST_DIFFERS`, container red case for the sidecar checksum, OCIO guard in `observe_ocio.sh --update`, `nested()` message check, `regen_tier2.sh` keyed to native mode)
 
-**Count:** 0 shipped / 0 active / 7 pending
+**Count:** 0 shipped / 7 active / 0 pending
 
 ## Design Notes
 
