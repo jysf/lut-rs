@@ -259,53 +259,53 @@ signals:
   - id: mutant-family-first-round
     type: lesson
     summary: "List every edge of a parsing rule as one mutant family in the first verify round (start, end delimiter, spelling, position), instead of finding them one to three per round."
-    evidence: "SPEC-007 verify rounds 2 to 5: the TITLE first-token rule had new surviving neighbours each round (tab, padding, # and quote touching the keyword, TITLE as a value); SPEC-008 applied it as a trial (builder ran 128 mutants before the PR, verifier 156 families in round 1) and approved in round 2"
+    evidence: "SPEC-007 verify rounds 2 to 5: the TITLE first-token rule had new surviving neighbours each round (tab, padding, # and quote touching the keyword, TITLE as a value); SPEC-008 applied it as a trial (builder ran 128 mutants before the PR, verifier 156 families in round 1) and approved in round 2; SPEC-009 approved in round 1 (30 verifier mutants, 5 equivalent)"
     bar: null
     status: open
     first_flagged: 2026-12-04
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "Candidate edit to the verify prompt template and to the build prompt (builder runs the family before opening the PR). N=2 (SPEC-007 problem, SPEC-008 trial worked)."
+    notes: "Candidate edit to the verify prompt template and to the build prompt (builder runs the family before opening the PR). N=2 (SPEC-007 problem, SPEC-008 trial worked). N=3."
   - id: verify-stop-rule
     type: lesson
     summary: "Verify rounds need a stop rule from the start: a survivor goes on a punch list only if it changes output on input a real file could contain; equivalent and exotic ones are recorded as accepted residue."
-    evidence: "SPEC-007 took five verify rounds, 24.8M tokens of verify; round 5 applied the rule and approved; SPEC-008 used it from round 1: 13 survivors accepted as residue in round 1, two in round 2, two rounds in all"
+    evidence: "SPEC-007 took five verify rounds, 24.8M tokens of verify; round 5 applied the rule and approved; SPEC-008 used it from round 1: 13 survivors accepted as residue in round 1, two in round 2, two rounds in all; SPEC-009: 5 equivalent survivors recorded as residue, approved in round 1"
     bar: null
     status: open
     first_flagged: 2026-12-04
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "Candidate edit to the verify prompt template. Round 5 of SPEC-007 is the worked example. N=2."
+    notes: "Candidate edit to the verify prompt template. Round 5 of SPEC-007 is the worked example. N=2. N=3."
   - id: spec-token-end-delimiter
     type: lesson
     summary: "A spec paragraph that defines a token rule should say where the token ends and which layer owns the rule."
-    evidence: "SPEC-007 round 1 (scanner rejected non-ASCII in TITLE) and rounds 2 to 4 (token boundary mutants); SPEC-008's design carried a token-end and rule-owner table; no round 1 survivor was a token boundary"
+    evidence: "SPEC-007 round 1 (scanner rejected non-ASCII in TITLE) and rounds 2 to 4 (token boundary mutants); SPEC-008's design carried a token-end and rule-owner table; no round 1 survivor was a token boundary; SPEC-009 kept SPEC-008's token-end table; no boundary survivor"
     bar: null
     status: open
     first_flagged: 2026-12-04
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "Candidate edit to the spec template: Behaviour paragraphs for a token rule name its start, end delimiter and owning layer. N=2."
+    notes: "Candidate edit to the spec template: Behaviour paragraphs for a token rule name its start, end delimiter and owning layer. N=2. N=3."
   - id: orchestrator-tier
     type: lesson
     summary: "The orchestrator session should run on the tier the tier map names for design."
-    evidence: "SPEC-007: .repo-context.yaml tier_map.design is claude-opus-4-7, the session ran on Sonnet 5.5; one design gap cost a rework round; SPEC-008 ran the orchestrator on Opus 5.5: one design probe found the number_nan/number_inf trap before build"
+    evidence: "SPEC-007: .repo-context.yaml tier_map.design is claude-opus-4-7, the session ran on Sonnet 5.5; one design gap cost a rework round; SPEC-008 ran the orchestrator on Opus 5.5: one design probe found the number_nan/number_inf trap before build; SPEC-009 design on Opus 5.5 with an OCIO probe; approved in round 1"
     bar: null
     status: open
     first_flagged: 2026-12-04
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "User decision (model picker); record the design session's real agent in cost.sessions. N=2."
+    notes: "User decision (model picker); record the design session's real agent in cost.sessions. N=2. N=3."
   - id: order-mutants-first-round
     type: lesson
     summary: "For every 'X before Y' and every 'checked at A, not at B' in a spec, write an order mutant in the first verify round and a test that pins the order with the two events close together."
-    evidence: "SPEC-008 round 1: all four punch-listed survivors were order mutants (TITLE quoting before repeat, domain at end of input, value converted on an ignored line, line N+1 scanned before line N handled); the existing order test put its two errors seven lines apart"
+    evidence: "SPEC-008 round 1: all four punch-listed survivors were order mutants (TITLE quoting before repeat, domain at end of input, value converted on an ignored line, line N+1 scanned before line N handled); the existing order test put its two errors seven lines apart; SPEC-009 applied it (each X-before-Y tested on adjacent lines): no order survivor changed output, approved in round 1"
     bar: null
     status: open
     first_flagged: 2026-12-04
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "Candidate edit to the spec template's 'Nearest wrong behaviour' guidance: list per-line orderings, not only whole-file ones."
+    notes: "Candidate edit to the spec template's 'Nearest wrong behaviour' guidance: list per-line orderings, not only whole-file ones. N=2 (problem in SPEC-008, trial worked in SPEC-009)."
   - id: red-case-both-sides
     type: lesson
     summary: "A red case for a two-sided comparison (lenient and strict columns, expected and observed) should doctor each side, or a check that compares only one side passes."
@@ -319,20 +319,30 @@ signals:
   - id: design-probe-corpus
     type: lesson
     summary: "Before pinning expected outcomes, run the existing layer over every corpus file at design time; a coarse manifest column can pass for the wrong reason."
-    evidence: "SPEC-008 design: number_nan.cube and number_inf.cube start with a letter, so the scanner classed their row as a keyword; a letter-first-is-keyword parser would have failed them for the wrong reason while the error/error manifest columns still passed"
+    evidence: "SPEC-008 design: number_nan.cube and number_inf.cube start with a letter, so the scanner classed their row as a keyword; a letter-first-is-keyword parser would have failed them for the wrong reason while the error/error manifest columns still passed; SPEC-009 design probed OCIO on the Resolve edge cases (shaper row order, ranges, flags) and pinned what it found; the verifier's hand check matched"
     bar: null
     status: open
     first_flagged: 2026-12-04
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "AGENTS.md section 12 behavioural pre-flight already says this in general; candidate addition to the parser spec checklist."
+    notes: "AGENTS.md section 12 behavioural pre-flight already says this in general; candidate addition to the parser spec checklist. N=2."
   - id: verifier-own-worktree
     type: process-debt
     summary: "Run each verifier in its own isolated worktree, not a shared worktree the orchestrator created, so the worktree-isolation hook does not block its writes."
-    evidence: "SPEC-008 round 2: the hook refused a Write to the shared verify worktree; the verifier copied the file in with Bash, around the guard"
+    evidence: "SPEC-008 round 2: the hook refused a Write to the shared verify worktree; the verifier copied the file in with Bash, around the guard; SPEC-009 ran the verifier in an isolated agent worktree on a local verify branch: no hook block"
     bar: null
     status: open
     first_flagged: 2026-12-04
     last_touched: 2026-12-04
     raised_by: claude
-    notes: "Orchestrator practice change from SPEC-009: cut verify/spec-NNN inside an isolated agent worktree."
+    notes: "Orchestrator practice change from SPEC-009: cut verify/spec-NNN inside an isolated agent worktree. Practice change applied from SPEC-009; candidate to close at stage close."
+  - id: spec-test-names-mode
+    type: lesson
+    summary: "A spec test line that states an expected outcome must name the mode when lenient and strict differ."
+    evidence: "SPEC-009: mix_domain_value_still_converted said BadNumber; strict correctly gives Strict(DialectMix) because the mix rule runs before the values. Builder and verifier both had to judge it."
+    bar: null
+    status: open
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "Candidate edit to the spec template's Failing Tests guidance."

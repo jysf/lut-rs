@@ -7,19 +7,19 @@
 task:
   id: SPEC-009
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 10
       recorded_at: 2026-12-04
       notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (70 messages, each message.id counted once at its largest output), replacing the 9,495,096 floor. Verdict approved at 3c3b030 in round 1; 30 mutants, 25 killed, 5 equivalent residue. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 44563375
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-04
 ---
 
 
@@ -447,34 +457,26 @@ The verifier also re-checks the OCIO structure listed above by hand.
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-031) and verify round 1 (HANDOFF-032); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Name the mode in every Failing Tests line whose two modes differ. `mix_domain_value_still_converted` said `BadNumber`. In strict mode the spec's own keyword-line order (the mix rule before the values) gives `Strict(DialectMix)` instead, and both the builder and the verifier had to stop and judge it. Otherwise this spec went as designed. Probing OCIO at design settled the shaper row order, the input ranges, and the flags OCIO rejects before build. The order-mutant rule meant the builder's tests already killed every ordering mutant that changes output.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Not edited here; recorded in `guidance/signals.yaml`.
+   - These signals now stand at N=3: `mutant-family-first-round`, `verify-stop-rule`, `spec-token-end-delimiter`, `orchestrator-tier`.
+   - These stand at N=2: `order-mutants-first-round`, `design-probe-corpus`.
+   - `verifier-own-worktree` is applied, and is a candidate to close at stage close.
+   - New: `spec-test-names-mode`.
+   - The edits these propose to the spec template and the verify and build prompts are the user's to approve.
+   - The STAGE-002 success criterion was reworded in the design PR: per-sample OCIO agreement moves to STAGE-003.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec.
+   - **SPEC-010:** consider a combined limit for a shaper plus a 3D table. Each is bounded only by its own `max_*`.
+   - **Architect questions:** `resolve-official-docs` stays open. The video-range flags rest on P-02 alone, and OCIO rejects them. `corpus-resolve-3d-only-identical` is answered by this spec (Adobe, by DEC-005's rule) and can be closed.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — design. The only issue was a wording slip in one test line, and verify found no code defect.
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, `parse` refused every Resolve keyword and every shaper file. Now it reads Resolve `.cube` files into the same `Cube`: input ranges become per-table domains, a 1D shaper becomes `Body::Shaped`, the video-range flags are kept as metadata, and the dialect is recorded. All 62 tier-1 corpus files give the manifest's outcome in both modes.
