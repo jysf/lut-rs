@@ -22,8 +22,8 @@
 )]
 
 use lut_rs::{
-    Body, Domain, DomainError, Lut1d, Lut3d, NumberError, ParseError, ParseErrorKind, ParseOptions,
-    Parsed, Warning, WarningKind, parse,
+    Body, Dialect, Domain, DomainError, Lut1d, Lut3d, NumberError, ParseError, ParseErrorKind,
+    ParseOptions, Parsed, VideoRange, Warning, WarningKind, parse,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -247,6 +247,13 @@ fn reader_cases() -> Vec<Case> {
     let mut trailing = NODES.to_vec();
     trailing[1] = "1 0 0 # note";
     let with_nodes = |header: &[&str]| join(header, &NODES);
+    // A shaper's two rows, then the first `count` of the 3D table's eight.
+    let shaper_then_nodes = |shaper: [&'static str; 2], count: usize| -> Vec<&'static str> {
+        shaper
+            .into_iter()
+            .chain(NODES.into_iter().take(count))
+            .collect()
+    };
     let crlf = base().replace('\n', "\r\n");
     let lone_cr = base().replace('\n', "\r");
     let mut bom = vec![0xEF, 0xBB, 0xBF];
@@ -292,6 +299,30 @@ fn reader_cases() -> Vec<Case> {
             "accept",
             with_nodes(&["LUT_3D_SIZE 2", "LUT_3D_INPUT_RANGE -0.5 1.5"]),
         ),
+        case(
+            "input_range_1d.cube",
+            "`DOMAIN_*` and `*_INPUT_RANGE` / Resolve 1D range alone",
+            "accept",
+            "accept",
+            join(
+                &["LUT_1D_SIZE 2", "LUT_1D_INPUT_RANGE -0.5 1.5"],
+                &["0 0 0", "1 1 1"],
+            ),
+        ),
+        case(
+            "input_range_unused.cube",
+            "`DOMAIN_*` and `*_INPUT_RANGE` / range for a table the file does not have",
+            "accept+warn",
+            "error",
+            with_nodes(&["LUT_3D_SIZE 2", "LUT_1D_INPUT_RANGE -0.5 1.5"]),
+        ),
+        case(
+            "video_range.cube",
+            "DEC-005 / dialect: video-range flags",
+            "accept",
+            "accept",
+            with_nodes(&["LUT_3D_SIZE 2", "LUT_IN_VIDEO_RANGE", "LUT_OUT_VIDEO_RANGE"]),
+        ),
         // 2. min >= max in a domain.
         case(
             "domain_min_ge_max.cube",
@@ -307,6 +338,13 @@ fn reader_cases() -> Vec<Case> {
             "error",
             with_nodes(&["LUT_3D_SIZE 2", "DOMAIN_MIN 0 0 0.5", "DOMAIN_MAX 1 1 0.5"]),
         ),
+        case(
+            "input_range_inverted.cube",
+            "min ≥ max in a domain / inverted input range",
+            "error",
+            "error",
+            with_nodes(&["LUT_3D_SIZE 2", "LUT_3D_INPUT_RANGE 1.5 -0.5"]),
+        ),
         // 3. 1D shaper + 3D.
         case(
             "shaper_3d.cube",
@@ -316,6 +354,46 @@ fn reader_cases() -> Vec<Case> {
             join(
                 &["LUT_1D_SIZE 2", "LUT_3D_SIZE 2", "0 0 0", "1 1 1"],
                 &NODES,
+            ),
+        ),
+        case(
+            "shaper_3d_reversed.cube",
+            "1D shaper + 3D / size keywords in the other order",
+            "accept",
+            "accept",
+            join(
+                &["LUT_3D_SIZE 2", "LUT_1D_SIZE 2"],
+                &shaper_then_nodes(["0 0 0", "1 1 1"], 8),
+            ),
+        ),
+        case(
+            "shaper_ranges.cube",
+            "1D shaper + 3D / with both input ranges",
+            "accept",
+            "accept",
+            join(
+                &[
+                    "LUT_1D_SIZE 2",
+                    "LUT_3D_SIZE 2",
+                    "LUT_1D_INPUT_RANGE -0.5 1.5",
+                    "LUT_3D_INPUT_RANGE 0 2",
+                ],
+                &shaper_then_nodes(["0 0 0", "2 2 2"], 8),
+            ),
+        ),
+        case(
+            "domain_and_shaper.cube",
+            "`DOMAIN_*` and `*_INPUT_RANGE` / `DOMAIN_*` with a shaper",
+            "accept+warn",
+            "error",
+            join(
+                &[
+                    "DOMAIN_MIN 0 0 0",
+                    "DOMAIN_MAX 1 1 1",
+                    "LUT_1D_SIZE 2",
+                    "LUT_3D_SIZE 2",
+                ],
+                &shaper_then_nodes(["0 0 0", "1 1 1"], 8),
             ),
         ),
         // 4. Sizes: no rows follow, so the reader must refuse before it could allocate.
@@ -480,6 +558,16 @@ fn reader_cases() -> Vec<Case> {
             "error",
             "error",
             join(&["LUT_1D_SIZE 2"], &["0 0 0", "0.5 0.5 0.5", "1 1 1"]),
+        ),
+        case(
+            "rows_shaper_short.cube",
+            "Row count ≠ N or N³ / shaper plus 3D, one row short",
+            "error",
+            "error",
+            join(
+                &["LUT_1D_SIZE 2", "LUT_3D_SIZE 2"],
+                &shaper_then_nodes(["0 0 0", "1 1 1"], 7),
+            ),
         ),
         // 18. Keyword after data.
         case(
@@ -715,6 +803,70 @@ fn check_property(stem: &str, b: &[u8]) -> Result<(), String> {
         "input_range_only" => ensure(
             has_line_starting(b, "LUT_3D_INPUT_RANGE") && !has_line_starting(b, "DOMAIN_"),
             || "needs LUT_3D_INPUT_RANGE and no DOMAIN_ line".into(),
+        ),
+        "shaper_3d_reversed" => {
+            let lines = lines_of(b);
+            let at = |key: &str| lines.iter().position(|l| first_word(l) == key.as_bytes());
+            ensure(
+                size_of(b, "LUT_1D_SIZE") == Some(2)
+                    && size_of(b, "LUT_3D_SIZE") == Some(2)
+                    && data_rows(b) == 2 + 8
+                    && at("LUT_3D_SIZE") < at("LUT_1D_SIZE"),
+                || "needs LUT_3D_SIZE 2 before LUT_1D_SIZE 2 and 2 + 8 data rows".into(),
+            )
+        }
+        "shaper_ranges" => ensure(
+            size_of(b, "LUT_1D_SIZE") == Some(2)
+                && size_of(b, "LUT_3D_SIZE") == Some(2)
+                && has_line_starting(b, "LUT_1D_INPUT_RANGE")
+                && has_line_starting(b, "LUT_3D_INPUT_RANGE")
+                && data_rows(b) == 2 + 8,
+            || "needs both sizes, both input ranges and 2 + 8 data rows".into(),
+        ),
+        "input_range_1d" => ensure(
+            size_of(b, "LUT_1D_SIZE") == Some(2)
+                && has_line_starting(b, "LUT_1D_INPUT_RANGE")
+                && !has_line_starting(b, "LUT_3D_")
+                && !has_line_starting(b, "DOMAIN_")
+                && data_rows(b) == 2,
+            || {
+                "needs LUT_1D_SIZE 2, a LUT_1D_INPUT_RANGE line and 2 rows, with no 3D keyword"
+                    .into()
+            },
+        ),
+        "input_range_inverted" => ensure(
+            range_pair(b, "LUT_3D_INPUT_RANGE").is_some_and(|(lo, hi)| lo >= hi)
+                && !has_line_starting(b, "DOMAIN_"),
+            || "needs a LUT_3D_INPUT_RANGE line with min >= max".into(),
+        ),
+        "input_range_unused" => ensure(
+            size_of(b, "LUT_3D_SIZE") == Some(2)
+                && has_line_starting(b, "LUT_1D_INPUT_RANGE")
+                && !has_line_starting(b, "LUT_1D_SIZE")
+                && !has_line_starting(b, "LUT_3D_INPUT_RANGE"),
+            || "needs a 3D file with a LUT_1D_INPUT_RANGE line and no 1D size".into(),
+        ),
+        "video_range" => ensure(
+            has_line_starting(b, "LUT_IN_VIDEO_RANGE")
+                && has_line_starting(b, "LUT_OUT_VIDEO_RANGE")
+                && !has_line_starting(b, "DOMAIN_")
+                && size_of(b, "LUT_3D_SIZE") == Some(2),
+            || "needs both video-range flags, LUT_3D_SIZE 2 and no DOMAIN_ line".into(),
+        ),
+        "domain_and_shaper" => ensure(
+            has_line_starting(b, "DOMAIN_MIN")
+                && size_of(b, "LUT_1D_SIZE") == Some(2)
+                && size_of(b, "LUT_3D_SIZE") == Some(2)
+                && !has_line_starting(b, "LUT_1D_INPUT_RANGE")
+                && !has_line_starting(b, "LUT_3D_INPUT_RANGE")
+                && data_rows(b) == 2 + 8,
+            || "needs DOMAIN_MIN, both sizes, no input range and 2 + 8 data rows".into(),
+        ),
+        "rows_shaper_short" => ensure(
+            size_of(b, "LUT_1D_SIZE") == Some(2)
+                && size_of(b, "LUT_3D_SIZE") == Some(2)
+                && data_rows(b) == 2 + 7,
+            || "needs both sizes 2 with 2 + 7 rows".into(),
         ),
         "domain_min_ge_max" | "domain_min_eq_max" => {
             let (lo, hi) = (
@@ -954,6 +1106,16 @@ fn check_property(stem: &str, b: &[u8]) -> Result<(), String> {
         other => Err(format!("no property is defined for file `{other}`")),
     };
     result.map_err(|why| format!("property `{stem}`: {why}"))
+}
+
+/// The two numbers of a `KEYWORD lo hi` line.
+fn range_pair(bytes: &[u8], keyword: &str) -> Option<(f32, f32)> {
+    let line = lines_of(bytes)
+        .into_iter()
+        .find(|l| first_word(l) == keyword.as_bytes())?;
+    let text = std::str::from_utf8(line).ok()?;
+    let mut words = text.split_ascii_whitespace().skip(1);
+    Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
 }
 
 fn domain_triplet(bytes: &[u8], keyword: &str) -> Option<[f32; 3]> {
@@ -1304,14 +1466,6 @@ fn check_manifest(root: &Path) -> Vec<String> {
 
 // ---------------------------------------------------------------- the parser against the corpus
 
-/// Tier-1 files that use Resolve keywords. SPEC-009 reads them; until then the parser refuses
-/// them with `Unsupported` in both modes, whatever the manifest says.
-const PENDING_SPEC_009: [&str; 3] = [
-    "shaper_3d.cube",
-    "input_range_only.cube",
-    "domain_and_range.cube",
-];
-
 fn parse_with(bytes: &[u8], strict: bool) -> Result<Parsed, ParseError> {
     parse(
         bytes,
@@ -1331,12 +1485,8 @@ fn class_of(result: &Result<Parsed, ParseError>) -> &'static str {
     }
 }
 
-fn is_unsupported(result: &Result<Parsed, ParseError>) -> bool {
-    matches!(result, Err(e) if e.kind == ParseErrorKind::Unsupported)
-}
-
 /// Parses every tier-1 file named in the manifest in both modes and reports a file whose class
-/// differs from its column. The Resolve files must instead be refused with `Unsupported`.
+/// differs from its column.
 fn check_parse(root: &Path) -> Vec<String> {
     let text = match read_text(root, "tier1/MANIFEST.tsv") {
         Ok(text) => text,
@@ -1347,13 +1497,6 @@ fn check_parse(root: &Path) -> Vec<String> {
         Err(errors) => return errors,
     };
     let mut errors = Vec::new();
-    for name in PENDING_SPEC_009 {
-        if !rows.iter().any(|row| row.file == name) {
-            errors.push(format!(
-                "{name}: listed as SPEC-009's but not in the manifest"
-            ));
-        }
-    }
     for row in &rows {
         let bytes = match fs::read(root.join("tier1").join(&row.file)) {
             Ok(bytes) => bytes,
@@ -1367,14 +1510,7 @@ fn check_parse(root: &Path) -> Vec<String> {
             ("strict", true, &row.strict),
         ] {
             let result = parse_with(&bytes, strict);
-            if PENDING_SPEC_009.contains(&row.file.as_str()) {
-                if !is_unsupported(&result) {
-                    errors.push(format!(
-                        "{}: {mode} parse should be refused as Unsupported until SPEC-009, got {result:?}",
-                        row.file
-                    ));
-                }
-            } else if class_of(&result) != column {
+            if class_of(&result) != column {
                 errors.push(format!(
                     "{}: {mode} parse gave {} but the manifest says {column}: {result:?}",
                     row.file,
@@ -1477,17 +1613,42 @@ fn pinned_outcomes() -> Vec<(&'static str, Pin, Pin)> {
         pin_ok(),
         pin_warn(2, 1, WarningKind::BlankLine),
     ));
-    table.push(same(
-        "domain_and_range.cube",
-        pin_err(4, 1, ParseErrorKind::Unsupported),
-    ));
-    table.push(same(
-        "input_range_only.cube",
-        pin_err(2, 1, ParseErrorKind::Unsupported),
-    ));
-    table.push(same(
+    // SPEC-009: the Resolve dialect.
+    for file in [
         "shaper_3d.cube",
-        pin_err(2, 1, ParseErrorKind::Unsupported),
+        "shaper_3d_reversed.cube",
+        "shaper_ranges.cube",
+        "input_range_only.cube",
+        "input_range_1d.cube",
+        "video_range.cube",
+    ] {
+        table.push(same(file, pin_ok()));
+    }
+    table.push(warns(
+        "domain_and_range.cube",
+        4,
+        1,
+        WarningKind::DialectMix,
+    ));
+    table.push(warns(
+        "domain_and_shaper.cube",
+        4,
+        1,
+        WarningKind::DialectMix,
+    ));
+    table.push(same(
+        "input_range_inverted.cube",
+        pin_err(2, 24, inverted(0)),
+    ));
+    table.push(warns(
+        "input_range_unused.cube",
+        2,
+        1,
+        WarningKind::UnusedRange,
+    ));
+    table.push(same(
+        "rows_shaper_short.cube",
+        pin_err(2, 13, row_count(10, 9)),
     ));
     table.push(same("domain_min_ge_max.cube", pin_err(3, 14, inverted(1))));
     table.push(same("domain_min_eq_max.cube", pin_err(3, 16, inverted(2))));
@@ -1601,7 +1762,7 @@ fn pin_of(result: Result<Parsed, ParseError>) -> Pin {
 }
 
 /// Each tier-1 file gives its pinned outcome in both modes, and every pinned entry agrees with
-/// the manifest's columns (the Resolve files, SPEC-009's, excepted).
+/// the manifest's columns.
 fn check_pinned(root: &Path) -> Vec<String> {
     let mut errors = Vec::new();
     let pins = pinned_outcomes();
@@ -1632,9 +1793,6 @@ fn check_pinned(root: &Path) -> Vec<String> {
         match pins.iter().find(|(file, _, _)| *file == row.file) {
             None => errors.push(format!("{}: no pinned outcome", row.file)),
             Some((file, lenient, strict)) => {
-                if PENDING_SPEC_009.contains(file) {
-                    continue;
-                }
                 if pin_class(lenient) != row.lenient || pin_class(strict) != row.strict {
                     errors.push(format!(
                         "{file}: pinned classes ({}, {}) differ from the manifest ({}, {})",
@@ -1668,6 +1826,15 @@ fn table_of(parsed: &Parsed) -> &[[f32; 3]] {
     match &parsed.cube.body {
         Body::D1(lut) => lut.table(),
         Body::D3(lut) => lut.table(),
+        Body::Shaped { .. } => panic!("a shaped body has two tables; use shaped_of"),
+    }
+}
+
+/// The shaper and the 3D table of a `Shaped` body.
+fn shaped_of(parsed: &Parsed) -> (&Lut1d, &Lut3d) {
+    match &parsed.cube.body {
+        Body::Shaped { shaper, lut } => (shaper, lut),
+        other => panic!("expected a shaped body, got {other:?}"),
     }
 }
 
@@ -1675,6 +1842,7 @@ fn domain_of(parsed: &Parsed) -> Domain {
     match &parsed.cube.body {
         Body::D1(lut) => lut.domain(),
         Body::D3(lut) => lut.domain(),
+        Body::Shaped { .. } => panic!("a shaped body has two domains; use shaped_of"),
     }
 }
 
@@ -2526,14 +2694,6 @@ fn public_friendly_text() {
 fn parse_matches_manifest() {
     let root = corpus_root();
     assert_clean(&check_parse(&root));
-    assert_eq!(
-        PENDING_SPEC_009,
-        [
-            "shaper_3d.cube",
-            "input_range_only.cube",
-            "domain_and_range.cube"
-        ]
-    );
 }
 
 #[test]
@@ -2565,29 +2725,21 @@ fn parse_matches_manifest_red() {
     assert_names(&errors, &["rows_short.cube", "lenient"]);
     assert_names(&errors, &["rows_short.cube", "strict"]);
 
-    // Red: a Resolve file that parses (a repaired copy) is reported, because the parser must
-    // refuse it until SPEC-009.
-    let copy = corpus_copy("parse-pending");
-    edit(copy.path(), "tier1/input_range_only.cube", |_| {
-        base().into_bytes()
-    });
-    let errors = check_parse(copy.path());
-    assert_names(&errors, &["input_range_only.cube", "Unsupported"]);
-
-    // Red: a name in the pending list that the manifest does not hold.
-    let copy = corpus_copy("parse-missing");
+    // Red: a Resolve file's strict cell flipped to error is reported, and only that file in
+    // that mode (the Resolve files are checked like every other file).
+    let copy = corpus_copy("parse-resolve-cell");
     let path = copy.path().join("tier1/MANIFEST.tsv");
     let text = fs::read_to_string(&path).expect("manifest is readable");
-    let without: String = text
-        .lines()
-        .filter(|l| !l.starts_with("shaper_3d.cube\t"))
-        .map(|l| format!("{l}\n"))
-        .collect();
-    fs::write(&path, without).expect("manifest is writable");
-    assert_names(
-        &check_parse(copy.path()),
-        &["shaper_3d.cube", "not in the manifest"],
+    let flipped = text.replacen(
+        "input_range_only.cube\t`DOMAIN_*` and `*_INPUT_RANGE` / Resolve form alone\taccept\taccept\t",
+        "input_range_only.cube\t`DOMAIN_*` and `*_INPUT_RANGE` / Resolve form alone\taccept\terror\t",
+        1,
     );
+    assert_ne!(flipped, text, "the row to flip exists");
+    fs::write(&path, flipped).expect("manifest is writable");
+    let errors = check_parse(copy.path());
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_names(&errors, &["input_range_only.cube", "strict"]);
 }
 
 #[test]
@@ -2673,6 +2825,8 @@ fn parsed_tables_are_exact() {
         );
     }
 
+    resolve_files_are_exact();
+
     // The ignored DOMAIN_MAX after the data changed nothing.
     let parsed = parse_file("tier1/keyword_after_data.cube", false);
     assert_eq!(domain_of(&parsed), Domain::UNIT);
@@ -2700,6 +2854,98 @@ fn parsed_tables_are_exact() {
         parsed.cube.extra,
         vec![("FOO_BAR".to_string(), "1 2 3".to_string())]
     );
+}
+
+/// SPEC-009: what each Resolve fixture reads as, and that every other tier-1 file that parses
+/// is Adobe with the default video range.
+fn resolve_files_are_exact() {
+    let range = |lo: f32, hi: f32| Domain::new([lo; 3], [hi; 3]).expect("valid range");
+    let identity_2 = Lut3d::identity(2).expect("size");
+    let shaper_01 = [[0.0_f32; 3], [1.0; 3]];
+    let resolve = [
+        "shaper_3d.cube",
+        "shaper_3d_reversed.cube",
+        "shaper_ranges.cube",
+        "input_range_only.cube",
+        "input_range_1d.cube",
+        "input_range_unused.cube",
+        "domain_and_range.cube",
+        "domain_and_shaper.cube",
+        "video_range.cube",
+    ];
+
+    for file in ["shaper_3d", "shaper_3d_reversed"] {
+        for strict in [false, true] {
+            let parsed = parse_file(&format!("tier1/{file}.cube"), strict);
+            let (shaper, lut) = shaped_of(&parsed);
+            assert_eq!(shaper.size(), 2, "{file}");
+            assert_eq!(shaper.table(), shaper_01, "{file}");
+            assert_eq!(shaper.domain(), Domain::UNIT, "{file}");
+            assert_eq!(lut, &identity_2, "{file}");
+            assert_eq!(parsed.cube.dialect, Dialect::Resolve, "{file}");
+            assert_eq!(parsed.cube.video_range, VideoRange::default(), "{file}");
+        }
+    }
+    for strict in [false, true] {
+        let parsed = parse_file("tier1/shaper_ranges.cube", strict);
+        let (shaper, lut) = shaped_of(&parsed);
+        assert_eq!(shaper.table(), [[0.0_f32; 3], [2.0; 3]]);
+        assert_eq!(shaper.domain(), range(-0.5, 1.5));
+        assert_eq!(lut.table(), identity_2.table());
+        assert_eq!(lut.domain(), range(0.0, 2.0));
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+
+        let parsed = parse_file("tier1/input_range_only.cube", strict);
+        assert!(matches!(parsed.cube.body, Body::D3(_)));
+        assert_eq!(table_of(&parsed), identity_2.table());
+        assert_eq!(domain_of(&parsed), range(-0.5, 1.5));
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+
+        let parsed = parse_file("tier1/input_range_1d.cube", strict);
+        assert!(matches!(parsed.cube.body, Body::D1(_)));
+        assert_eq!(table_of(&parsed), shaper_01);
+        assert_eq!(domain_of(&parsed), range(-0.5, 1.5));
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+
+        let parsed = parse_file("tier1/video_range.cube", strict);
+        assert_eq!(
+            parsed.cube.video_range,
+            VideoRange {
+                input: true,
+                output: true
+            }
+        );
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+        assert_eq!(domain_of(&parsed), Domain::UNIT);
+    }
+    // The warned files, lenient: Resolve wins and the unused or ignored values change nothing.
+    let parsed = parse_file("tier1/domain_and_range.cube", false);
+    assert!(matches!(parsed.cube.body, Body::D3(_)));
+    assert_eq!(domain_of(&parsed), Domain::UNIT);
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    let parsed = parse_file("tier1/domain_and_shaper.cube", false);
+    let (shaper, lut) = shaped_of(&parsed);
+    assert_eq!(shaper.domain(), Domain::UNIT);
+    assert_eq!(lut.domain(), Domain::UNIT);
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    let parsed = parse_file("tier1/input_range_unused.cube", false);
+    assert!(matches!(parsed.cube.body, Body::D3(_)));
+    assert_eq!(domain_of(&parsed), Domain::UNIT);
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+
+    // Every other file that parses is Adobe, with both video-range flags false.
+    for (file, lenient, strict) in pinned_outcomes() {
+        if resolve.contains(&file) {
+            continue;
+        }
+        for (strict_mode, pin) in [(false, lenient), (true, strict)] {
+            if matches!(pin, Pin::Ok(_)) {
+                let parsed = parse_file(&format!("tier1/{file}"), strict_mode);
+                assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{file}");
+                assert_eq!(parsed.cube.video_range, VideoRange::default(), "{file}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -2751,6 +2997,8 @@ fn other_tiers_parse() {
             ]
         );
         assert_eq!(parsed.warnings, blank_line_warning(3, strict), "{rel}");
+        assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{rel}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default(), "{rel}");
         first_and_last(rel, &parsed);
 
         let rel = "tier3/gyroflow_legal_to_full.cube";
@@ -2760,6 +3008,8 @@ fn other_tiers_parse() {
         };
         assert_eq!(lut.size(), 4096);
         assert_eq!(parsed.warnings, blank_line_warning(2, strict), "{rel}");
+        assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{rel}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default(), "{rel}");
         first_and_last(rel, &parsed);
 
         for (file, three_d) in [
@@ -2771,6 +3021,9 @@ fn other_tiers_parse() {
             let rel = format!("tier2/{file}.cube");
             let parsed = parse_file(&rel, strict);
             assert_eq!(parsed.warnings, Vec::new(), "{rel}");
+            // No dialect keyword at all: DEC-005 reads these as Adobe.
+            assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{rel}");
+            assert_eq!(parsed.cube.video_range, VideoRange::default(), "{rel}");
             match (&parsed.cube.body, three_d) {
                 (Body::D3(lut), true) => assert_eq!(lut.size(), 17, "{rel}"),
                 (Body::D1(lut), false) => assert_eq!(lut.size(), 17, "{rel}"),
@@ -2779,15 +3032,37 @@ fn other_tiers_parse() {
             first_and_last(&rel, &parsed);
         }
 
-        let bytes = fs::read(tier_path("tier2/resolve_shaper_3d_17.cube")).expect("readable");
+        let rel = "tier2/resolve_shaper_3d_17.cube";
+        let parsed = parse_file(rel, strict);
+        assert_eq!(parsed.warnings, Vec::new(), "{rel}");
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve, "{rel}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default(), "{rel}");
+        let (shaper, lut) = shaped_of(&parsed);
+        assert_eq!(shaper.size(), 1024, "{rel}");
         assert_eq!(
-            parse_with(&bytes, strict),
-            Err(ParseError {
-                line: 2,
-                column: 1,
-                kind: ParseErrorKind::Unsupported
-            })
+            shaper.domain(),
+            Domain::new([-0.006_917_f32; 3], [222.860_901_f32; 3]).expect("valid range"),
+            "{rel}"
         );
+        assert_eq!(lut.size(), 17, "{rel}");
+        assert_eq!(lut.domain(), Domain::UNIT, "{rel}");
+        // The shaper's rows come first in the file, then the lut's.
+        let lines = data_lines(rel);
+        let entry = |line: &String| -> [f32; 3] {
+            let mut tokens = line
+                .split_whitespace()
+                .map(|t| t.parse::<f32>().expect("plain decimal"));
+            [
+                tokens.next().expect("three tokens"),
+                tokens.next().expect("three tokens"),
+                tokens.next().expect("three tokens"),
+            ]
+        };
+        assert_eq!(lines.len(), 1024 + 17 * 17 * 17, "{rel}");
+        assert_eq!(shaper.table().first(), lines.first().map(entry).as_ref());
+        assert_eq!(shaper.table().last(), lines.get(1023).map(entry).as_ref());
+        assert_eq!(lut.table().first(), lines.get(1024).map(entry).as_ref());
+        assert_eq!(lut.table().last(), lines.last().map(entry).as_ref());
     }
 }
 
@@ -2816,4 +3091,33 @@ fn pinned_classes_match_manifest_red() {
     let errors = check_pinned(copy.path());
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert_names(&errors, &["bom.cube", "differ from the manifest"]);
+
+    // Red: a doctored strict cell is reported, and only that file (a Resolve file's, since
+    // the strict column is where an unused range is refused).
+    let copy = corpus_copy("pinned-class-strict");
+    let path = copy.path().join("tier1/MANIFEST.tsv");
+    let text = fs::read_to_string(&path).expect("manifest is readable");
+    let doctored = text.replacen(
+        "input_range_unused.cube\t`DOMAIN_*` and `*_INPUT_RANGE` / range for a table the file does not have\taccept+warn\terror",
+        "input_range_unused.cube\t`DOMAIN_*` and `*_INPUT_RANGE` / range for a table the file does not have\taccept+warn\taccept",
+        1,
+    );
+    assert_ne!(doctored, text, "the strict cell to doctor exists");
+    fs::write(&path, doctored).expect("manifest is writable");
+    let errors = check_pinned(copy.path());
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_names(
+        &errors,
+        &["input_range_unused.cube", "differ from the manifest"],
+    );
+
+    // Red: a manifest row with no pinned entry is reported, and only that row.
+    let copy = corpus_copy("pinned-no-entry");
+    let path = copy.path().join("tier1/MANIFEST.tsv");
+    let mut text = fs::read_to_string(&path).expect("manifest is readable");
+    text.push_str("unpinned.cube\tSynthetic / unpinned\taccept\taccept\taccept\t\n");
+    fs::write(&path, text).expect("manifest is writable");
+    let errors = check_pinned(copy.path());
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_names(&errors, &["unpinned.cube", "no pinned outcome"]);
 }

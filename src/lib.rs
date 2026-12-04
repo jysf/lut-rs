@@ -32,7 +32,7 @@ mod model;
 mod parse;
 
 pub use error::{DomainError, SizeError, TableError};
-pub use model::{Body, Cube, Domain, Lut1d, Lut3d};
+pub use model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 pub use parse::{
     NumberError, ParseError, ParseErrorKind, ParseOptions, Parsed, Warning, WarningKind, parse,
 };

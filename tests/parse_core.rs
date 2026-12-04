@@ -27,7 +27,7 @@ fn options_default() {
     assert_eq!(strict.max_3d_size, 65);
 }
 
-const WARNING_KINDS: [WarningKind; 14] = [
+const WARNING_KINDS: [WarningKind; 16] = [
     WarningKind::Bom,
     WarningKind::Crlf,
     WarningKind::LoneCr,
@@ -42,6 +42,8 @@ const WARNING_KINDS: [WarningKind; 14] = [
     WarningKind::UnquotedTitle,
     WarningKind::TitleTrailingText,
     WarningKind::KeywordAfterData,
+    WarningKind::DialectMix,
+    WarningKind::UnusedRange,
 ];
 
 #[test]
@@ -72,7 +74,6 @@ fn display_is_one_line() {
             expected: 3,
             found: 2,
         },
-        ParseErrorKind::Unsupported,
     ];
     for reason in [
         NumberError::Empty,
@@ -216,7 +217,12 @@ fn exercise_parse(input: &[u8], opts: &ParseOptions) {
 
 /// `exercise` after a valid header, so the line-level rules reach the file-level parser.
 fn exercise_after_header(input: &[u8]) {
-    for header in [&b"LUT_3D_SIZE 2\n"[..], b"LUT_1D_SIZE 2\n"] {
+    for header in [
+        &b"LUT_3D_SIZE 2\n"[..],
+        b"LUT_1D_SIZE 2\n",
+        // A shaper header, so the bytes reach the shaper and 3D rows.
+        b"LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n",
+    ] {
         let mut full = header.to_vec();
         full.extend_from_slice(input);
         exercise(&full);

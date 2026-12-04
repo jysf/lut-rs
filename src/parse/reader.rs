@@ -40,7 +40,7 @@ const _: () = {
 /// and column (the domain and the row count are checked when the header and the input end).
 /// Lenient mode (the default) tolerates what the rule table in `diag.rs` tolerates and
 /// reports it in [`Parsed::warnings`]; strict mode turns those conditions into errors. The
-/// Resolve keywords are refused with [`ParseErrorKind::Unsupported`].
+/// Resolve keywords are refused with [`ParseErrorKind::MissingSize`].
 ///
 /// # Errors
 ///
@@ -197,14 +197,14 @@ impl<'o> Reader<'o> {
                 | Keyword::LutInVideoRange
                 | Keyword::LutOutVideoRange
         ) {
-            return Err(at(ParseErrorKind::Unsupported));
+            return Err(at(ParseErrorKind::MissingSize));
         }
         if self.mark_seen(keyword) {
             decide(Rule::RepeatedKeyword, strict, line.number, key.column, sink)?;
         }
         match keyword {
-            Keyword::Lut1dSize if self.seen.size_3d => Err(at(ParseErrorKind::Unsupported)),
-            Keyword::Lut3dSize if self.seen.size_1d => Err(at(ParseErrorKind::Unsupported)),
+            Keyword::Lut1dSize if self.seen.size_3d => Err(at(ParseErrorKind::MissingSize)),
+            Keyword::Lut3dSize if self.seen.size_1d => Err(at(ParseErrorKind::MissingSize)),
             Keyword::Title => self.title(line, key, sink),
             Keyword::Lut1dSize => self.size_value(line, Dim::One),
             Keyword::Lut3dSize => self.size_value(line, Dim::Three),
@@ -220,7 +220,7 @@ impl<'o> Reader<'o> {
             Keyword::Lut1dInputRange
             | Keyword::Lut3dInputRange
             | Keyword::LutInVideoRange
-            | Keyword::LutOutVideoRange => Err(at(ParseErrorKind::Unsupported)),
+            | Keyword::LutOutVideoRange => Err(at(ParseErrorKind::MissingSize)),
         }
     }
 
