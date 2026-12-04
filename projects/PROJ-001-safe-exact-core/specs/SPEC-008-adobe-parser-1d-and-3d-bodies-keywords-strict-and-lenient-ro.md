@@ -103,11 +103,11 @@ cost:
       agent: claude-opus-5-5
       interface: other
       basis: transcript
-      tokens_total: 12192151
+      tokens_total: 12681206
       estimated_usd: null
       duration_minutes: 18
       recorded_at: 2026-12-04
-      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (65 messages, each message.id counted once at its largest output), replacing the 10,997,622 floor. Verdict punch list at 2dc83ec: 4 missing tests; 156 mutants, 139 killed, 4 punch-listed, 13 accepted residue. estimated_usd null: rates not applied."
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (67 messages, each message.id counted once at its largest output), replacing the 10,997,622 floor. Verdict punch list at 2dc83ec: 4 missing tests; 156 mutants, 139 killed, 4 punch-listed, 13 accepted residue. estimated_usd null: rates not applied."
     - cycle: verify
       handoff: HANDOFF-030
       agent: claude-opus-5-5
@@ -119,7 +119,7 @@ cost:
       recorded_at: 2026-12-04
       notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (26 messages, each message.id counted once at its largest output), replacing the 2,278,670 floor. Verdict approved at f598611; X3c and X4 (test-side only) accepted residue. estimated_usd null: rates not applied."
   totals:
-    tokens_total: 50790651
+    tokens_total: 51279706
     estimated_usd: 0.00
     session_count: 5
 ---
