@@ -1,0 +1,17 @@
+Cycle: verify, round 2. The implementer built SPEC-008 (Adobe parser). You are a fresh reviewer; review cold.
+
+Your instructions are in `projects/PROJ-001-safe-exact-core/handoffs/HANDOFF-030-verify-adobe-parser-r2.md`. Read it first, then the spec, HANDOFF-029 (round 1) and HANDOFF-028 (build, including its rework 1 note), the stage, the decisions and constraints it lists, and `guidance/toolchain-brief.md`.
+
+Before reading code, mark verify `[~]` in `projects/PROJ-001-safe-exact-core/specs/SPEC-008-adobe-parser-1d-and-3d-bodies-keywords-strict-and-lenient-ro-timeline.md`.
+
+Review PR https://github.com/jysf/lut-rs/pull/44 at head f598611 (`gh pr diff 44`); the PR code is already checked out on branch `verify/spec-008` (with the verify handoff and this prompt committed on top). Run the checks yourself. Put the toolchain's own bin first in PATH for any cargo command (`export PATH="$HOME/.cargo/bin:$PATH"`).
+
+This round checks rework 1 only (HANDOFF-030, "How to run this round"): rebuild your own versions of O4, D12, K8 and S3 and the X3/X4 red case, confirm the new tests kill them, and apply the same stop rule. Do not start new mutant families or reopen round 1's accepted residue. Restore every mutation.
+
+Before returning, fill the HANDOFF-030 `handback:` block and `## Handback` section (the mutants you rebuilt and what killed them) with a real `tokens_total` (sum after your last commit, or label it a floor). Do not append to `cost.sessions`.
+
+Output exactly ONE of: APPROVED — merge at commit <SHA>; PUNCH LIST (numbered, specific, each with the input that shows it; do not rewrite code); REJECTED because [reason].
+
+If APPROVED: write the ship prompt to `projects/PROJ-001-safe-exact-core/specs/prompts/SPEC-008-ship.md` (model it on `SPEC-007-ship.md`), mark verify `[x]` in the timeline with the approved SHA, and add the ship line. Otherwise leave verify `[~]` (or `[?]` with a reason).
+
+Make edits only on branch `verify/spec-008`, and commit them there. Do not push, do not merge, do not modify the PR branch on the remote. Give one final report when finished; do not send interim notifications.

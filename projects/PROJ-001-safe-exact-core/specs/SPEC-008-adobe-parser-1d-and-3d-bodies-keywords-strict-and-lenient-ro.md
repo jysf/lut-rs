@@ -69,11 +69,59 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 40000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "orchestrator session (design, handoff, build prompt), main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-028
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 30304851
+      estimated_usd: null
+      duration_minutes: 49
+      recorded_at: 2026-12-04
+      notes: "First build turn, re-summed by the orchestrator from the complete build subagent transcript (106 messages, each message.id counted once at its largest output), replacing the 24,571,092 floor. Rework 1 is the next session. estimated_usd null: rates not applied."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 5635748
+      estimated_usd: null
+      duration_minutes: 3
+      recorded_at: 2026-12-04
+      notes: "Rework 1 after verify round 1 (14 messages in this turn, split at the SendMessage resume, from the complete builder transcript), replacing the 2,388,774 floor the builder reported. Tests only. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-029
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 12681206
+      estimated_usd: null
+      duration_minutes: 18
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (67 messages, each message.id counted once at its largest output), replacing the 10,997,622 floor. Verdict punch list at 2dc83ec: 4 missing tests; 156 mutants, 139 killed, 4 punch-listed, 13 accepted residue. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-030
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 2657901
+      estimated_usd: null
+      duration_minutes: 5
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (26 messages, each message.id counted once at its largest output), replacing the 2,278,670 floor. Verdict approved at f598611; X3c and X4 (test-side only) accepted residue. estimated_usd null: rates not applied."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 51279706
+    estimated_usd: 0.00
+    session_count: 5
 ---
 
 
