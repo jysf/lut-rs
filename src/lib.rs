@@ -1,12 +1,12 @@
 //! A small, pure-Rust library for `.cube` colour lookup tables.
 //!
 //! Status: the validated table types ([`Domain`], [`Lut1d`], [`Lut3d`]) and their
-//! construction errors exist, and so does the Adobe `.cube` reader: [`parse`] turns the bytes of
-//! a 1D or 3D file into a [`Cube`] (a title, header comments, unknown keywords and a [`Body`])
-//! with the warnings it tolerated ([`Parsed`], [`ParseOptions`], [`ParseError`], [`Warning`]),
-//! in a lenient or a strict mode. The Resolve keywords are refused as
-//! [`ParseErrorKind::Unsupported`] for now. Writing, evaluating and applying 1D and 3D LUTs
-//! arrive in later changes.
+//! construction errors exist, and so does the `.cube` reader: [`parse`] turns the bytes of an
+//! Adobe or a Resolve file (a 1D table, a 3D table, or a 1D shaper followed by a 3D table) into a
+//! [`Cube`] (a title, header comments, unknown keywords, a [`Body`], the [`Dialect`] and the
+//! [`VideoRange`] flags) with the warnings it tolerated ([`Parsed`], [`ParseOptions`],
+//! [`ParseError`], [`Warning`]), in a lenient or a strict mode. Writing, evaluating and applying
+//! 1D and 3D LUTs arrive in later changes.
 //!
 //! Design constraints that already hold:
 //!

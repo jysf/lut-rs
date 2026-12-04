@@ -16,7 +16,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Area | Items | Decision |
 |---|---|---|
 | Construction | `Domain::new`, `Lut3d::identity`, `bake`, `from_table`; `Lut1d` equivalents; `size`, `domain`, `table`, `into_table` accessors | DEC-004, DEC-006 |
-| Model | `Cube`, `Body` (SPEC-008); `Encoding`, `Dialect`, `VideoRange` to come | DEC-004, DEC-007 |
+| Model | `Cube`, `Body` (SPEC-008); `Dialect`, `VideoRange`, `Body::Shaped` (SPEC-009); `Encoding` to come | DEC-004, DEC-007 |
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `Precision::{Fixed(6), RoundTrip}` | DEC-007 |
 | Evaluation | `Lut3d::eval`, `Cube::eval(rgb, Interp)`; `Interp::{Trilinear, Tetrahedral}` | DEC-006 |
@@ -45,27 +45,49 @@ Deviations from the brief's API sketch: `bake` returns `TableError` (the closure
 non-finite value); `Domain` is built by `Domain::new`, not a struct literal; `Lut1d` sizes are
 `u32` because 65 536 does not fit `u16`; `into_table` and the size constants are added.
 
-## Reading (shipped by SPEC-008)
+## Reading (shipped by SPEC-008 and SPEC-009)
 
-- `parse(src: &[u8], opts: &ParseOptions) -> Result<Parsed, ParseError>`: turns the bytes of an
-  Adobe `.cube` file (1D or 3D) into a validated table or returns the first error in file order
-  with its line and column. The domain is checked when the header ends and the row count at the
-  end of the input; any other error anywhere in the file is reported instead. The parser walks
+- `parse(src: &[u8], opts: &ParseOptions) -> Result<Parsed, ParseError>`: turns the bytes of a
+  `.cube` file (Adobe or Resolve; 1D, 3D, or a 1D shaper plus a 3D table) into a validated table
+  or returns the first error in file order with its line and column. The `DOMAIN_*` pair and the
+  unused input ranges are checked when the header ends and the row count at the end of the
+  input; any other error anywhere in the file is reported instead. The parser walks
   the input once through `LineScanner` and never holds a vector of lines, and it does not reserve
   the declared row count up front. It never panics.
 - `Parsed { cube: Cube, warnings: Vec<Warning> }` (`#[non_exhaustive]`, `Clone, Debug,
   PartialEq`, `Send + Sync`): warnings are in the order first seen, one per kind.
 - `Cube { title: Option<String>, comments: Vec<String>, body: Body, extra: Vec<(String,
-  String)> }` (`#[non_exhaustive]`, `Clone, Debug, PartialEq`, `Send + Sync`) with
-  `Cube::new(body) -> Cube` (no title, no comments, no extra). The fields are public.
-- `Body { D1(Lut1d), D3(Lut3d) }` (`Clone, Debug, PartialEq`, `Send + Sync`), not
-  `#[non_exhaustive]`; SPEC-009 adds `Shaped` in the change that produces it.
+  String)>, dialect: Dialect, video_range: VideoRange }` (`#[non_exhaustive]`, `Clone, Debug,
+  PartialEq`, `Send + Sync`) with `Cube::new(body) -> Cube` (no title, no comments, no extra;
+  `dialect` is `Resolve` for a `Shaped` body and `Adobe` otherwise; `video_range` is both flags
+  false). The fields are public.
+- `Body { D1(Lut1d), D3(Lut3d), Shaped { shaper: Lut1d, lut: Lut3d } }` (`Clone, Debug,
+  PartialEq`, `Send + Sync`), not `#[non_exhaustive]` (DEC-004). A `Shaped` body is a 1D shaper
+  applied first, then the 3D table.
+- `Dialect { Adobe, Resolve }` (`#[non_exhaustive]`, `Clone, Copy, Debug, PartialEq, Eq`) and
+  `VideoRange { input: bool, output: bool }` (`Clone, Copy, Debug, Default, PartialEq, Eq`; not
+  `#[non_exhaustive]`, so a struct literal works; `Default` is both false), both `Send + Sync`.
 - New `WarningKind`s: `UnknownKeyword`, `UnquotedTitle`, `TitleTrailingText`,
-  `KeywordAfterData`. New `ParseErrorKind`s: `RepeatedKeyword`, `RowCount { expected, found }`,
-  `BadDomain { reason: DomainError }`, `MissingSize`, `ValueCount { expected, found }` and
-  `Unsupported`. `Unsupported` is returned for a Resolve keyword (`LUT_1D_INPUT_RANGE`,
-  `LUT_3D_INPUT_RANGE`, `LUT_IN_VIDEO_RANGE`, `LUT_OUT_VIDEO_RANGE`) and for a file with both
-  size keywords, in both modes, until SPEC-009 reads them; SPEC-009 removes it.
+  `KeywordAfterData` (SPEC-008) and `DialectMix`, `UnusedRange` (SPEC-009). New
+  `ParseErrorKind`s: `RepeatedKeyword`, `RowCount { expected, found }`,
+  `BadDomain { reason: DomainError }`, `MissingSize` and `ValueCount { expected, found }`.
+  `ParseErrorKind::Unsupported`, which SPEC-008 returned for the Resolve keywords, is gone.
+- Dialect (DEC-005, SPEC-009): a file is `Resolve` if its header holds `LUT_1D_INPUT_RANGE`,
+  `LUT_3D_INPUT_RANGE`, `LUT_IN_VIDEO_RANGE` or `LUT_OUT_VIDEO_RANGE`, or both size keywords;
+  otherwise it is `Adobe`, with or without `DOMAIN_*` (so a file with no dialect keyword at all is
+  `Adobe`). A keyword after the first data row never counts. `LUT_IN_VIDEO_RANGE` and
+  `LUT_OUT_VIDEO_RANGE` take no value and set `video_range.input` and `.output` (metadata only).
+- Input ranges: `LUT_1D_INPUT_RANGE lo hi` is the domain of the 1D table (the `D1` body or the
+  shaper) and `LUT_3D_INPUT_RANGE lo hi` of the 3D table, one pair for all three channels, checked
+  on its own line (`BadDomain` at the `hi` token for `lo >= hi`). A Resolve file ignores its
+  `DOMAIN_*` values. A range for a table the body does not have warns `UnusedRange` and is
+  ignored (strict: error), at the range keyword, when the header ends.
+- Mix: a header with a `DOMAIN_*` keyword and a Resolve keyword (or both sizes) warns
+  `DialectMix` at the keyword that completes the mix (strict: error); the Resolve keywords win.
+- Shaper: with both size keywords, in either order, the first `LUT_1D_SIZE` rows are the shaper's
+  and the next `LUT_3D_SIZE^3` the 3D table's. The row count is the sum; too few rows is reported
+  at the size value of the table that is incomplete (`LUT_1D_SIZE` if fewer than the shaper's
+  rows were found, otherwise `LUT_3D_SIZE`).
 - Rules (the rows live in `diag.rs`): an unknown keyword warns and is kept in `extra`, strict
   refuses it; an unquoted `TITLE` and text after the closing quote warn (the text is dropped),
   strict refuses both; a keyword line after the first data row warns and is ignored, strict
@@ -95,14 +117,14 @@ under it.
 - `ParseErrorKind` (`#[non_exhaustive]`): `BadNumber { reason: NumberError }`,
   `SizeOutOfRange { size: u64, min: u32, max: u32 }`, `TooLarge { size: u32, limit: u32 }`,
   `NonAscii`, `InvalidUtf8`, `LineTooLong { len: usize }`, `Strict(WarningKind)`, and
-  (SPEC-008) `RepeatedKeyword`, `RowCount`, `BadDomain`, `MissingSize`, `ValueCount`,
-  `Unsupported`.
+  (SPEC-008) `RepeatedKeyword`, `RowCount`, `BadDomain`, `MissingSize`, `ValueCount`.
 - `NumberError` (`#[non_exhaustive]`, `Copy`): `Empty`, `BadCharacter`, `NoDigits`,
   `BadExponent`, `TooLarge`.
 - `WarningKind` (`#[non_exhaustive]`, `Copy`): `Bom`, `Crlf`, `LoneCr`, `LineTooLong`,
   `IndentedComment`, `TrailingComment`, `BlankLine`, `KeywordCase`, `NumberTrailingDot`,
   `NonAsciiText`, and (SPEC-008) `UnknownKeyword`, `UnquotedTitle`, `TitleTrailingText`,
-  `KeywordAfterData`. Each kind is reported once per input, at its first occurrence.
+  `KeywordAfterData`, and (SPEC-009) `DialectMix`, `UnusedRange`. Each kind is reported once per
+  input, at its first occurrence.
 - Every lenient-versus-strict decision is one row of the rule table in
   `src/parse/diag.rs` (`outcome`), which mirrors the manifest's lenient and strict columns.
   Strict mode does not simply turn warnings into errors: a blank line warns in strict mode and

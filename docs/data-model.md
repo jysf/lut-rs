@@ -12,25 +12,36 @@ classDiagram
         comments: Vec~String~
         body: Body
         extra: Vec~(String, String)~
+        dialect: Dialect
+        video_range: VideoRange
     }
     class Body {
         <<enum>>
         D1(Lut1d)
         D3(Lut3d)
+        Shaped(shaper Lut1d, lut Lut3d)
     }
+    class Dialect {
+        <<enum>>
+        Adobe
+        Resolve
+    }
+    class VideoRange { input bool; output bool }
     class Lut1d { size u32; domain; table }
     class Lut3d { size u16; domain; table }
     class Domain { lo [f32;3]; hi [f32;3] }
     Cube --> Body
+    Cube --> Dialect
+    Cube --> VideoRange
     Body --> Lut1d
     Body --> Lut3d
     Lut1d --> Domain
     Lut3d --> Domain
 ```
 
-What shipped (SPEC-008): `Cube { title, comments, body, extra }` and `Body::{D1, D3}`. The fields
-`encoding`, `dialect` and `video_range` and the variant `Body::Shaped` arrive with the specs that
-read or write them (SPEC-009, SPEC-012); `Cube` is `#[non_exhaustive]` so they add no break, and
+What shipped: `Cube { title, comments, body, extra }` and `Body::{D1, D3}` (SPEC-008), then
+`dialect`, `video_range` and `Body::Shaped` (SPEC-009). The `encoding` field arrives with the
+spec that reads or writes it (SPEC-012); `Cube` is `#[non_exhaustive]` so it adds no break, and
 `Body` is deliberately not (a downstream `match` is checked by the compiler).
 
 ## Invariants
@@ -40,14 +51,15 @@ read or write them (SPEC-009, SPEC-012); `Cube` is `#[non_exhaustive]` so they a
 | `Domain` | every bound finite; `lo < hi` per channel (equal bounds rejected); `hi - lo` finite | `Domain::new` |
 | `Lut3d` | size in [2, 256]; table length is `size^3`; every entry finite; red fastest | `identity`, `bake`, `from_table` |
 | `Lut1d` | size in [2, 65536] (`u32`); table length equals size; every entry finite | `identity`, `bake`, `from_table` |
-| `Body::Shaped` (SPEC-009) | a shaper only exists together with a 3D table | the enum |
-| `Cube` | metadata (`title`, `comments`, `extra`, later `video_range`, `encoding`) never affects evaluation | evaluation code |
+| `Body::Shaped` | a shaper only exists together with a 3D table; the shaper is applied first | the enum |
+| `Cube` | metadata (`title`, `comments`, `extra`, `dialect`, `video_range`, later `encoding`) never affects evaluation | evaluation code |
 
 Table values may lie outside [0, 1] (HDR, negative); they are never clamped, and `-0.0`
 and subnormals are stored bit for bit.
 
 The table types' fields are private. `Cube`'s are public, because no invariant crosses them
-(metadata only); `Cube::new(body)` builds one with no title, no comments and no extra keywords.
+(metadata only); `Cube::new(body)` builds one with no title, no comments and no extra keywords,
+`dialect` `Resolve` for a `Shaped` body and `Adobe` otherwise, and `video_range` both false.
 `Lut1d` and `Lut3d` expose `size()`, `domain()`, `table()` and `into_table()`; `Domain` exposes `lo()` and `hi()`.
 `bake` node coordinates follow DEC-006 with the first and last nodes pinned to `lo` and `hi`.
 
