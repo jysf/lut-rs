@@ -225,7 +225,7 @@ questions:
   - id: corpus-brief-vs-dec005-rows
     question: "The brief's reader table and DEC-005 differ on two rows: a mix of DOMAIN_* and *_INPUT_RANGE (brief: strict accepts the form matching the dialect; DEC-005: strict error, lenient warning) and keyword case (brief: open; DEC-005: lenient any case with a warning, strict upper case). Which text should the reader specs follow, and should the brief's table be updated?"
     priority: medium
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-03
     assigned_to: null
@@ -233,6 +233,9 @@ questions:
       SPEC-005 build. DEC-005 says the decisions take precedence over the brief where they differ, so
       tests/corpus/tier1/MANIFEST.tsv records DEC-005 for domain_and_range.cube and keyword_case.cube and
       starts each note with OPEN:. Nothing was edited in the brief or in DEC-005.
+      Answered 2026-12-04 (user): follow DEC-005 on both rows. Mix of DOMAIN_* and *_INPUT_RANGE: lenient
+      warns, strict errors. Keyword case: lenient any case with a warning, strict upper case only. The
+      brief's table is updated to match. The OPEN: prefix in the two manifest notes is dropped by SPEC-008.
 
   - id: corpus-ocio-accept-reject
     question: "OpenColorIO 2.6.0 disagrees with DEC-005 and the brief on 14 of the minimal reader files; which of those rows should the STAGE-002 accept/reject comparison with OCIO cover, and which are known divergences?"
@@ -254,7 +257,7 @@ questions:
   - id: corpus-line-length-terminator
     question: "Does the 250-byte line limit count the line terminator, so that a 250-byte line plus LF (or CRLF) is over the limit?"
     priority: low
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-03
     assigned_to: null
@@ -263,6 +266,8 @@ questions:
       unverified). tests/corpus/tier1/long_line_250.cube (250 bytes before the LF, accept) and
       long_line.cube (251, accept with warning) assume the terminator is not counted. If it is, the
       boundary files shift by one or two bytes.
+      Answered 2026-12-04 (user): the terminator is not counted; a 250-byte line plus LF or CRLF is
+      within the limit. The boundary files stand. The brief's table row notes this.
 
   - id: corpus-resolve-3d-only-identical
     question: "OCIO's resolve_cube writer, run without a shaper, writes a 3D-only file byte-identical to its iridas_cube file, with no Resolve keyword; is that file an Adobe-dialect or a Resolve-dialect fixture for the reader specs?"

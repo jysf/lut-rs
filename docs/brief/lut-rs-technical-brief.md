@@ -159,7 +159,7 @@ The default reader is lenient and returns warnings; `strict` turns warnings into
 
 | Case | Lenient | Strict |
 |---|---|---|
-| `DOMAIN_*` and `*_INPUT_RANGE` | Accept both; normalise to a per-channel domain | Accept the form that matches the detected dialect |
+| `DOMAIN_*` and `*_INPUT_RANGE` | Accept both with a warning; normalise to a per-channel domain | Error (DEC-005) |
 | min ≥ max in a domain | Error | Error |
 | 1D shaper + 3D | Accept as `shaper` | Accept as `shaper` (the Resolve dialect) |
 | Size outside the spec range or above `max_*_size` | Error, before allocating | Error |
@@ -174,12 +174,12 @@ The default reader is lenient and returns warnings; `strict` turns warnings into
 | CRLF or lone CR | Accept, warn | Error (the spec is LF-only) |
 | Leading UTF-8 BOM | Strip, warn | Error |
 | Non-ASCII outside comments and `TITLE` | Error | Error |
-| Line longer than 250 bytes | Accept, warn | Error |
+| Line longer than 250 bytes (LF or CRLF not counted; decided 2026-12-04) | Accept, warn | Error |
 | Row count ≠ N or N³ | Error with expected and found; no partial LUT | Error |
 | Keyword after data | Warning | Error |
 | No trailing newline | Accept | Accept |
 | Out-of-range table values (HDR, negative) | Keep; never clamp table entries | Keep |
-| Keyword case | *Open question* | *Open question* |
+| Keyword case | Accept any case, warn (DEC-005) | Upper case only; otherwise error (DEC-005) |
 
 **Number grammar.** Numbers are parsed by this crate's own grammar, not passed directly
 to `str::parse::<f32>`, which accepts `nan`, `inf`, `infinity`, a leading `+`, `5.` and
