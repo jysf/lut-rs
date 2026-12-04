@@ -140,6 +140,12 @@ expand this one.
 
 - ...
 
+## Carried from SPEC-007
+
+- **`TITLE`.** The scanner hands over a `TITLE` line whole: the text after the keyword has been through `check_text` (non-ASCII and UTF-8 only) and no `#` was stripped. Quoting, the text after a closing quote, and what an unquoted `TITLE` warns are this spec's.
+- **Size tokens over 10 digits.** `declared_3d_rows` and `declared_1d_rows` refuse a token longer than 10 digits even when its value is small (`00000000017`); that is the SPEC-007 text taken literally, and this spec may relax it.
+- **Unreachable branch.** The `TooLarge` branch for a row count or byte cost that does not fit is unreachable for sizes up to 256 and has no test (verify mutant S07, accepted).
+
 ## Notes for the Implementer
 
 Gotchas, style preferences, reuse opportunities. Keep short — the full

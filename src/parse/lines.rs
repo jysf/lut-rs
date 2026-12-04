@@ -3,6 +3,7 @@
 use super::diag::{
     NumberError, ParseError, ParseErrorKind, Rule, Sink, advance, column_at, decide,
 };
+use super::keyword::{Keyword, classify_keyword};
 use super::options::ParseOptions;
 use alloc::vec::Vec;
 
@@ -150,8 +151,12 @@ pub fn scan_lines<'a>(
 }
 
 /// Classifies one line and applies its rules. Checks run in this order: classification
-/// and the bytes of the content from left to right, then the line length, then the
-/// terminator.
+/// and the bytes of the content from left to right (in a comment line the text check comes
+/// before the indentation rule), then the line length, then the terminator.
+///
+/// A line whose keyword is `TITLE` is text after the keyword: the rest of the line goes
+/// through [`check_text`] and no `#` on it starts a comment. Quoting and anything after a
+/// closing quote are the file-level parser's.
 fn scan_line<'a>(
     raw: &'a [u8],
     number: u32,
@@ -162,11 +167,25 @@ fn scan_line<'a>(
 ) -> Result<Line<'a>, ParseError> {
     let lead = raw.iter().take_while(|b| is_padding(**b)).count();
     let body = raw.get(lead..).unwrap_or_default();
-    let hash = body.iter().position(|b| *b == b'#');
+    let first_token_len = body.iter().take_while(|b| !is_padding(**b)).count();
+    let is_title = body
+        .get(..first_token_len)
+        .is_some_and(|token| classify_keyword(token).0 == Some(Keyword::Title));
+    let hash = if is_title {
+        None
+    } else {
+        body.iter().position(|b| *b == b'#')
+    };
     // Everything before the first `#`: the part of the line that is not a comment.
     let code = hash.and_then(|h| body.get(..h)).unwrap_or(body);
 
-    if let Some(i) = code.iter().position(|b| !b.is_ascii()) {
+    // The TITLE keyword token is ASCII; the rest of a TITLE line is text, checked below.
+    let non_ascii = if is_title {
+        None
+    } else {
+        code.iter().position(|b| !b.is_ascii())
+    };
+    if let Some(i) = non_ascii {
         decide(
             Rule::NonAscii,
             strict,
@@ -178,10 +197,10 @@ fn scan_line<'a>(
 
     let (class, content) = if code.is_empty() {
         if hash.is_some() {
+            check_text(body, number, column_at(lead), strict, sink)?;
             if lead > 0 {
                 decide(Rule::IndentedComment, strict, number, 1, sink)?;
             }
-            check_text(body, number, column_at(lead), strict, sink)?;
             (LineClass::Comment, body)
         } else {
             if lead > 0 {
@@ -214,6 +233,11 @@ fn scan_line<'a>(
         if trailing > 0 {
             let column = column_at(lead.saturating_add(trimmed.len()));
             decide(Rule::Padding, strict, number, column, sink)?;
+        }
+        if is_title {
+            let rest_at = lead.saturating_add(first_token_len);
+            let rest = body.get(first_token_len..).unwrap_or_default();
+            check_text(rest, number, column_at(rest_at), strict, sink)?;
         }
         if let Some(h) = hash {
             let column = column_at(lead.saturating_add(h));
@@ -601,6 +625,112 @@ mod tests {
         let (result, warnings) = scan(b"\n# a\r\n \n# \xFF\n", true);
         assert_eq!(result, Err(strict_err(2, 4, WarningKind::Crlf)));
         assert_eq!(warnings, vec![warning(1, 1, WarningKind::BlankLine)]);
+    }
+
+    #[test]
+    fn lone_cr_after_250_bytes_only_warns_lone_cr() {
+        let mut src = b"#".to_vec();
+        src.extend(core::iter::repeat_n(b'x', 249));
+        src.push(b'\r');
+        let lines = assert_warns_then_errors(&src, warning(1, 251, WarningKind::LoneCr));
+        assert_eq!(lines.len(), 1);
+    }
+
+    #[test]
+    fn final_251_byte_line_without_terminator() {
+        let mut src = b"#".to_vec();
+        src.extend(core::iter::repeat_n(b'x', 250));
+        let (lenient, warnings) = scan(&src, false);
+        assert_eq!(lenient.expect("accepted").len(), 1);
+        assert_eq!(warnings, vec![warning(1, 251, WarningKind::LineTooLong)]);
+        assert_eq!(
+            scan(&src, true).0,
+            Err(error(1, 251, ParseErrorKind::LineTooLong { len: 251 }))
+        );
+    }
+
+    #[test]
+    fn columns_count_leading_padding() {
+        assert_errors_both(b"  \xC3\xA9\n", error(1, 3, ParseErrorKind::NonAscii));
+        // In a comment line the text check runs before the indentation rule, so strict mode
+        // reports the text first.
+        let src = b" # caf\xC3\xA9\n";
+        let (lenient, warnings) = scan(src, false);
+        assert!(lenient.is_ok());
+        assert_eq!(
+            warnings,
+            vec![
+                warning(1, 7, WarningKind::NonAsciiText),
+                warning(1, 1, WarningKind::IndentedComment)
+            ]
+        );
+        assert_eq!(
+            scan(src, true).0,
+            Err(strict_err(1, 7, WarningKind::NonAsciiText))
+        );
+        assert_errors_both(b" # \xFF\n", error(1, 4, ParseErrorKind::InvalidUtf8));
+        let (lenient, warnings) = scan(b"  1 0 0 # x\n", false);
+        assert!(lenient.is_ok());
+        assert_eq!(warnings, vec![warning(1, 9, WarningKind::TrailingComment)]);
+        assert_eq!(
+            scan(b"  1 0 0 # x\n", true).0,
+            Err(strict_err(1, 9, WarningKind::TrailingComment))
+        );
+    }
+
+    #[test]
+    fn title_text_valid_non_ascii() {
+        let lines = assert_warns_then_errors(
+            b"TITLE \"caf\xC3\xA9\"\n",
+            warning(1, 11, WarningKind::NonAsciiText),
+        );
+        let line = lines.first().expect("one line");
+        assert_eq!(line.class, LineClass::Keyword);
+        assert_eq!(line.content, b"TITLE \"caf\xC3\xA9\"");
+    }
+
+    #[test]
+    fn title_text_keeps_hash() {
+        for src in [
+            &b"TITLE \"a # b\"\n"[..],
+            b"  title a # b  \n",
+            b"TITLE # b\n",
+        ] {
+            let lines = assert_silent(src);
+            let line = lines.first().expect("one line");
+            assert_eq!(line.class, LineClass::Keyword);
+            assert!(line.content.ends_with(b"b") || line.content.ends_with(b"b\""));
+            assert!(line.content.contains(&b'#'));
+        }
+        assert_eq!(
+            assert_silent(b"TITLE \"a # b\"\n")
+                .first()
+                .expect("line")
+                .content,
+            b"TITLE \"a # b\""
+        );
+    }
+
+    #[test]
+    fn title_text_invalid_utf8_errors_both_modes() {
+        assert_errors_both(
+            b"TITLE \"ab\xFF\"\n",
+            error(1, 10, ParseErrorKind::InvalidUtf8),
+        );
+    }
+
+    #[test]
+    fn title_rule_is_only_for_the_title_keyword() {
+        assert_errors_both(
+            b"DOMAIN_MIN 0 \xC3\xA9\n",
+            error(1, 14, ParseErrorKind::NonAscii),
+        );
+        // `TITLEX` is not the keyword, so its `#` still starts a trailing comment.
+        let lines = assert_warns_then_errors(
+            b"TITLEX \"a # b\"\n",
+            warning(1, 11, WarningKind::TrailingComment),
+        );
+        assert_eq!(lines.first().expect("one line").content, b"TITLEX \"a");
     }
 
     #[test]

@@ -209,3 +209,10 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 4. **Which kind of context problem was the worst one above?**
    — actionability
+
+### Rework note (verify round 1, punch list at a10942c)
+
+- **Tests added first:** `lone_cr_after_250_bytes_only_warns_lone_cr`, `final_251_byte_line_without_terminator`, `columns_count_leading_padding`, and the four `title_*` tests. On the unchanged code the `title_*` tests and the strict half of the indented-comment case failed; the terminator and padding-column tests passed at once, because the code already counted columns after padding, so they pin behaviour rather than drive a fix.
+- **Code changes (`src/parse/lines.rs` only):** a line whose first token is `TITLE` (any case) is text after the keyword: `check_text` runs on the rest and no `#` is stripped, so there is no `TrailingComment`; other keyword lines keep `NonAscii`. In a comment line the text check now runs before the indentation rule, so strict mode reports `Strict(NonAsciiText)` at column 7 for ` # caf\xC3\xA9`, as asked. The surface is unchanged, so `docs/api-contract.md` is untouched.
+- **Spec and SPEC-008:** SPEC-007's Behaviour (line scanner, a new `TITLE lines` paragraph, Non-ASCII) and test list updated; a "Carried from SPEC-007" section added to the SPEC-008 outline.
+- **Mutants re-run (my own reconstructions; the verifier's L03, L24, L13, L15, L16 definitions were not given to me):** length counting the terminator, length skipped without a terminator, non-ASCII, comment-text and trailing-comment columns ignoring padding, `TITLE` not recognised, `TITLE` text not checked. Each failed at least one of the new tests; the original 14 rule-table mutations were not re-run (the table is unchanged).
