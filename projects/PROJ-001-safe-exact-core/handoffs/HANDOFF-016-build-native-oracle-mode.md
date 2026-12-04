@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
   verdict: null
   basis: transcript
-  tokens_total: 35418350
+  tokens_total: 37434672
   estimated_usd: null
   duration_minutes: 42
   branch: feat/spec-006-native-oracle-mode
   pr: 33
   completed_at: 2026-12-03
-  notes: "A floor: summed from the agent's own transcript (each message.id once, largest output_tokens) before the final commit, so the last few messages are not in it. estimated_usd null: the list rates of the model that ran are not known to the build agent. No Docker was started; the container job ran only in CI."
-  synced_at: null
+  notes: "Re-summed by the orchestrator from the complete build subagent transcript (148 messages before the first rework turn, each message.id counted once at its largest output), replacing the 35,418,350 floor. The two rework turns after verify rounds 1 and 2 (7,591,380 and 5,745,693) are recorded as separate build sessions in the spec; this handback.tokens_total is the first build session only. estimated_usd null: list rates were not available."
+  synced_at: 2026-12-03
 ---
 
 # HANDOFF-016: Native oracle mode

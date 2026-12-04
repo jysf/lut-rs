@@ -69,11 +69,87 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 12000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "separate design session, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-016
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 37434672
+      estimated_usd: null
+      duration_minutes: 42
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete build subagent transcript (148 messages before the first rework turn, each message.id counted once at its largest output), replacing the 35,418,350 floor. The two rework turns after verify rounds 1 and 2 (7,591,380 and 5,745,693) are recorded as separate build sessions in the spec; this handback.tokens_total is the first build session only. estimated_usd null: list rates were not available."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 7591380
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "Rework 1 after verify round 1. Re-summed by the orchestrator from the complete builder transcript (21 unique message ids in this turn, each counted once at its largest output). estimated_usd null: rates not applied."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 5745693
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "Rework 2 after verify round 2. Re-summed by the orchestrator from the complete builder transcript (15 unique message ids in this turn, each counted once at its largest output). estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-019
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 13413400
+      estimated_usd: null
+      duration_minutes: 60
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (81 messages, each message.id counted once at its largest output), replacing the 11,530,113 floor. Reviewed PR 33 at b55c5b3; verdict punch list. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-020
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 8259083
+      estimated_usd: null
+      duration_minutes: 15
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (57 messages, each message.id counted once at its largest output), replacing the 6,449,733 floor. Reviewed PR 33 at df99bf8; verdict punch list. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-021
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 8024224
+      estimated_usd: null
+      duration_minutes: 11
+      recorded_at: 2026-12-03
+      notes: "Re-summed by the orchestrator from the complete verify round 3 subagent transcript (57 messages, each message.id counted once at its largest output), replacing the 7,089,240 floor. Reviewed PR 33 at f1b671d; verdict approved. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-03
+      notes: "main-loop, not separately metered"
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 80468452
+    estimated_usd: 0.00
+    session_count: 8
 ---
 
 # SPEC-006: Native oracle mode
