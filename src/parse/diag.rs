@@ -71,6 +71,10 @@ pub enum WarningKind {
     TitleTrailingText,
     /// A keyword line after the first data row; ignored.
     KeywordAfterData,
+    /// `DOMAIN_*` and a Resolve keyword in one header; the Resolve keywords win.
+    DialectMix,
+    /// An input range for a table the file does not have; ignored.
+    UnusedRange,
 }
 
 impl fmt::Display for WarningKind {
@@ -90,6 +94,8 @@ impl fmt::Display for WarningKind {
             Self::UnquotedTitle => "title is not a quoted string",
             Self::TitleTrailingText => "text after the closing quote of the title",
             Self::KeywordAfterData => "keyword after the first data row",
+            Self::DialectMix => "DOMAIN_* mixed with a Resolve keyword",
+            Self::UnusedRange => "input range for a table the file does not have",
         })
     }
 }
@@ -154,8 +160,6 @@ pub enum ParseErrorKind {
         /// The value tokens on the line.
         found: usize,
     },
-    /// A Resolve keyword or a combination of size keywords the reader does not read yet.
-    Unsupported,
 }
 
 impl fmt::Display for ParseErrorKind {
@@ -186,7 +190,6 @@ impl fmt::Display for ParseErrorKind {
             Self::ValueCount { expected, found } => {
                 write!(f, "expected {expected} values but found {found}")
             }
-            Self::Unsupported => f.write_str("keyword or keyword combination not supported yet"),
         }
     }
 }
@@ -312,6 +315,10 @@ pub enum Rule {
     KeywordAfterData,
     /// A known keyword seen twice in the header.
     RepeatedKeyword,
+    /// `DOMAIN_*` and a Resolve keyword (or both size keywords) in one header.
+    DialectMix,
+    /// An input range for a table the body does not have.
+    UnusedRange,
     /// The data row count differs from the declared count.
     RowCount {
         /// The rows the size keyword declares.
@@ -422,6 +429,8 @@ pub fn outcome(rule: Rule, strict: bool) -> Outcome {
             Error(ParseErrorKind::RepeatedKeyword),
             Error(ParseErrorKind::RepeatedKeyword),
         ),
+        Rule::DialectMix => pick(strict, Warn(W::DialectMix), strict_error(W::DialectMix)),
+        Rule::UnusedRange => pick(strict, Warn(W::UnusedRange), strict_error(W::UnusedRange)),
         Rule::RowCount { expected, found } => pick(
             strict,
             Error(ParseErrorKind::RowCount { expected, found }),
@@ -477,7 +486,7 @@ mod tests {
     use super::*;
     use alloc::string::ToString;
 
-    const ALL_WARNINGS: [WarningKind; 14] = [
+    const ALL_WARNINGS: [WarningKind; 16] = [
         WarningKind::Bom,
         WarningKind::Crlf,
         WarningKind::LoneCr,
@@ -492,13 +501,15 @@ mod tests {
         WarningKind::UnquotedTitle,
         WarningKind::TitleTrailingText,
         WarningKind::KeywordAfterData,
+        WarningKind::DialectMix,
+        WarningKind::UnusedRange,
     ];
 
     #[test]
     fn rule_table_rows() {
         use Outcome::{Accept, Error, Warn};
         let strict = |w| Error(ParseErrorKind::Strict(w));
-        let rows: [(Rule, Outcome, Outcome); 14] = [
+        let rows: [(Rule, Outcome, Outcome); 16] = [
             (Rule::Bom, Warn(WarningKind::Bom), strict(WarningKind::Bom)),
             (
                 Rule::Crlf,
@@ -558,6 +569,16 @@ mod tests {
                 Rule::CommentInvalidUtf8,
                 Error(ParseErrorKind::InvalidUtf8),
                 Error(ParseErrorKind::InvalidUtf8),
+            ),
+            (
+                Rule::DialectMix,
+                Warn(WarningKind::DialectMix),
+                strict(WarningKind::DialectMix),
+            ),
+            (
+                Rule::UnusedRange,
+                Warn(WarningKind::UnusedRange),
+                strict(WarningKind::UnusedRange),
             ),
         ];
         for (rule, lenient, strict_outcome) in rows {

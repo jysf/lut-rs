@@ -11,8 +11,8 @@
 )]
 
 use lut_rs::{
-    Body, Cube, Domain, DomainError, Lut1d, Lut3d, NumberError, ParseError, ParseErrorKind,
-    ParseOptions, Parsed, Warning, WarningKind, parse,
+    Body, Cube, Dialect, Domain, DomainError, Lut1d, Lut3d, NumberError, ParseError,
+    ParseErrorKind, ParseOptions, Parsed, VideoRange, Warning, WarningKind, parse,
 };
 
 const ROWS: &str = "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
@@ -101,14 +101,14 @@ fn warns_then_errors(src: &str, warnings: &[Warning], strict_error: ParseError) 
 fn d3(parsed: &Parsed) -> &Lut3d {
     match &parsed.cube.body {
         Body::D3(lut) => lut,
-        Body::D1(_) => panic!("expected a 3D body"),
+        other => panic!("expected a 3D body, got {other:?}"),
     }
 }
 
 fn d1(parsed: &Parsed) -> &Lut1d {
     match &parsed.cube.body {
         Body::D1(lut) => lut,
-        Body::D3(_) => panic!("expected a 1D body"),
+        other => panic!("expected a 1D body, got {other:?}"),
     }
 }
 
@@ -130,6 +130,8 @@ fn parse_signature_and_defaults() {
     assert_eq!(parsed.cube.title, None);
     assert_eq!(parsed.cube.comments, Vec::<String>::new());
     assert_eq!(parsed.cube.extra, Vec::<(String, String)>::new());
+    assert_eq!(parsed.cube.dialect, Dialect::Adobe);
+    assert_eq!(parsed.cube.video_range, VideoRange::default());
     assert_eq!(parsed.warnings, Vec::new());
 }
 
@@ -150,6 +152,8 @@ fn types_are_send_sync() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<Cube>();
     assert_send_sync::<Body>();
+    assert_send_sync::<Dialect>();
+    assert_send_sync::<VideoRange>();
     assert_send_sync::<Parsed>();
 }
 
@@ -361,66 +365,1071 @@ fn unknown_keyword_with_trailing_comment() {
     );
 }
 
-// ---------------------------------------------------------------- Resolve keywords
+// ---------------------------------------------------------------- Resolve dialect (SPEC-009)
+
+/// The two shaper rows used when a test does not care about their values.
+const SHAPER_ROWS: &str = "0 0 0\n1 1 1\n";
+
+/// `header`, a 2-entry shaper, then the eight 3D rows.
+fn shaped_file(header: &str) -> String {
+    format!("{header}{SHAPER_ROWS}{ROWS}")
+}
+
+/// `header` then the two rows of a 2-point 1D table.
+fn file_1d(header: &str) -> String {
+    format!("{header}{SHAPER_ROWS}")
+}
+
+fn shaped(parsed: &Parsed) -> (&Lut1d, &Lut3d) {
+    match &parsed.cube.body {
+        Body::Shaped { shaper, lut } => (shaper, lut),
+        other => panic!("expected a shaped body, got {other:?}"),
+    }
+}
+
+fn range(lo: f32, hi: f32) -> Domain {
+    domain([lo; 3], [hi; 3])
+}
+
+fn flags(input: bool, output: bool) -> VideoRange {
+    VideoRange { input, output }
+}
+
+fn run_with(src: &str, opts: &ParseOptions) -> Result<Parsed, ParseError> {
+    parse(src.as_bytes(), opts)
+}
+
+/// Both modes give exactly this error, with `opts` limits.
+fn both_err_with(src: &str, expected: &ParseError, limits: (u16, u32)) {
+    for strict in [false, true] {
+        let opts = ParseOptions {
+            strict,
+            max_3d_size: limits.0,
+            max_1d_size: limits.1,
+        };
+        assert_eq!(run_with(src, &opts).as_ref(), Err(expected), "{src:?}");
+    }
+}
+
+// ---- detection
 
 #[test]
-fn resolve_keywords_unsupported() {
-    for keyword in [
-        "LUT_1D_INPUT_RANGE",
-        "LUT_3D_INPUT_RANGE",
+fn detect_each_resolve_keyword() {
+    for header in [
+        "LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\n",
+        "LUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE\n",
+        "LUT_3D_SIZE 2\nLUT_OUT_VIDEO_RANGE\n",
+        // Before the size keyword, too.
+        "LUT_IN_VIDEO_RANGE\nLUT_3D_SIZE 2\n",
+        "LUT_OUT_VIDEO_RANGE\nLUT_3D_SIZE 2\n",
+        "LUT_3D_INPUT_RANGE 0 1\nLUT_3D_SIZE 2\n",
+    ] {
+        let parsed = both_ok(&file(header));
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve, "{header:?}");
+    }
+    for header in [
+        "LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\n",
+        "LUT_1D_INPUT_RANGE 0 1\nLUT_1D_SIZE 2\n",
+        "LUT_1D_SIZE 2\nLUT_IN_VIDEO_RANGE\n",
+    ] {
+        let parsed = both_ok(&file_1d(header));
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve, "{header:?}");
+    }
+    // A range for a table the file does not have still makes the file Resolve.
+    let parsed = warns_then_errors(
+        &file("LUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\n"),
+        &[warn(2, 1, WarningKind::UnusedRange)],
+        strict_err(2, 1, WarningKind::UnusedRange),
+    );
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    let parsed = warns_then_errors(
+        &file_1d("LUT_1D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\n"),
+        &[warn(2, 1, WarningKind::UnusedRange)],
+        strict_err(2, 1, WarningKind::UnusedRange),
+    );
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+}
+
+#[test]
+fn detect_both_sizes() {
+    for header in [
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n",
+        "LUT_3D_SIZE 2\nLUT_1D_SIZE 2\n",
+    ] {
+        let parsed = both_ok(&shaped_file(header));
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve, "{header:?}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default());
+        let (shaper, lut) = shaped(&parsed);
+        assert_eq!(shaper.size(), 2);
+        assert_eq!(lut.size(), 2);
+    }
+}
+
+#[test]
+fn one_size_is_adobe() {
+    let parsed = both_ok(BASE);
+    assert_eq!(parsed.cube.dialect, Dialect::Adobe);
+    let parsed = both_ok("LUT_1D_SIZE 2\n0 0 0\n1 1 1\n");
+    assert_eq!(parsed.cube.dialect, Dialect::Adobe);
+    assert_eq!(parsed.cube.video_range, VideoRange::default());
+}
+
+#[test]
+fn no_dialect_keyword_is_adobe() {
+    // No `DOMAIN_*` and no Resolve keyword: Adobe (DEC-005 read literally).
+    let parsed = both_ok(BASE);
+    assert_eq!(parsed.cube.dialect, Dialect::Adobe);
+    // `DOMAIN_*` alone is Adobe, with the domain applied.
+    let parsed = both_ok(&file("LUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\n"));
+    assert_eq!(parsed.cube.dialect, Dialect::Adobe);
+    assert_eq!(d3(&parsed).domain(), range(0.0, 2.0));
+    assert_eq!(parsed.cube.video_range, VideoRange::default());
+}
+
+#[test]
+fn keyword_after_data_does_not_change_dialect() {
+    for line in [
         "LUT_IN_VIDEO_RANGE",
         "LUT_OUT_VIDEO_RANGE",
-    ] {
-        both_err(
-            &file(&format!("LUT_3D_SIZE 2\n{keyword} 0 1\n")),
-            err(2, 1, ParseErrorKind::Unsupported),
-        );
-        // Before the size keyword, and with no value.
-        both_err(
-            &file(&format!("{keyword}\nLUT_3D_SIZE 2\n")),
-            err(1, 1, ParseErrorKind::Unsupported),
-        );
-    }
-    // The case rule comes first: strict refuses the spelling, lenient reaches `Unsupported`.
-    let src = file("LUT_3D_SIZE 2\nlut_3d_input_range 0 1\n");
-    assert_eq!(lenient(&src), Err(err(2, 1, ParseErrorKind::Unsupported)));
-    assert_eq!(
-        strict(&src),
-        Err(strict_err(2, 1, WarningKind::KeywordCase))
-    );
-}
-
-#[test]
-fn second_size_keyword_unsupported() {
-    both_err(
-        &file("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n"),
-        err(2, 1, ParseErrorKind::Unsupported),
-    );
-    both_err(
-        &file("LUT_3D_SIZE 2\nLUT_1D_SIZE 2\n"),
-        err(2, 1, ParseErrorKind::Unsupported),
-    );
-    // Not read as a repeat, whatever the values.
-    both_err(
-        &file("LUT_3D_SIZE 2\n  LUT_1D_SIZE 999\n"),
-        err(2, 3, ParseErrorKind::Unsupported),
-    );
-}
-
-#[test]
-fn resolve_keyword_after_data_is_keyword_after_data() {
-    for line in [
-        "LUT_3D_INPUT_RANGE 0 1",
+        "LUT_3D_INPUT_RANGE 0 2",
+        "LUT_1D_INPUT_RANGE 0 2",
         "LUT_1D_SIZE 2",
-        "LUT_IN_VIDEO_RANGE",
     ] {
         let src = format!("{BASE}{line}\n");
-        warns_then_errors(
+        let parsed = warns_then_errors(
             &src,
             &[warn(10, 1, WarningKind::KeywordAfterData)],
             strict_err(10, 1, WarningKind::KeywordAfterData),
         );
+        assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{line}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default(), "{line}");
+        assert_eq!(
+            parsed.cube.body,
+            Body::D3(Lut3d::identity(2).expect("size"))
+        );
     }
+    // After the data, a `DOMAIN_*` line is no mix either.
+    let src = format!(
+        "{}DOMAIN_MIN 0 0 0\n",
+        file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 2\n")
+    );
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(11, 1, WarningKind::KeywordAfterData)],
+        strict_err(11, 1, WarningKind::KeywordAfterData),
+    );
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    // And a Resolve keyword after the data does not complete a mix with a header `DOMAIN_*`.
+    let src = format!(
+        "{}LUT_IN_VIDEO_RANGE\n",
+        file("LUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\n")
+    );
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(11, 1, WarningKind::KeywordAfterData)],
+        strict_err(11, 1, WarningKind::KeywordAfterData),
+    );
+    assert_eq!(parsed.cube.dialect, Dialect::Adobe);
+    assert_eq!(parsed.cube.video_range, VideoRange::default());
+}
+
+#[test]
+fn keyword_after_the_first_data_row_does_not_change_dialect() {
+    // The very first data row ends the header, so the keyword on the next line is late.
+    for line in [
+        "LUT_IN_VIDEO_RANGE",
+        "LUT_3D_INPUT_RANGE 0 2",
+        "LUT_1D_SIZE 2",
+    ] {
+        let src = format!(
+            "LUT_3D_SIZE 2\n0 0 0\n{line}\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+        );
+        let parsed = warns_then_errors(
+            &src,
+            &[warn(3, 1, WarningKind::KeywordAfterData)],
+            strict_err(3, 1, WarningKind::KeywordAfterData),
+        );
+        assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{line}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default(), "{line}");
+        assert_eq!(d3(&parsed).domain(), Domain::UNIT, "{line}");
+    }
+}
+
+#[test]
+fn resolve_keyword_token_must_be_whole() {
+    // A longer or shorter token is an unknown keyword, which does not make the file Resolve.
+    for token in [
+        "LUT_IN_VIDEO_RANGE2",
+        "LUT_IN_VIDEO_RANG",
+        "XLUT_OUT_VIDEO_RANGE",
+        "LUT_3D_INPUT_RANGES 0 1",
+        "LUT_1D_INPUT_RANG 0 1",
+    ] {
+        let src = file(&format!("LUT_3D_SIZE 2\n{token}\n"));
+        let parsed = warns_then_errors(
+            &src,
+            &[warn(2, 1, WarningKind::UnknownKeyword)],
+            strict_err(2, 1, WarningKind::UnknownKeyword),
+        );
+        assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{token}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default(), "{token}");
+    }
+    // Tabs end the token, and a trailing comment is a trailing comment.
+    let parsed = both_ok(&file("LUT_3D_SIZE 2\nLUT_OUT_VIDEO_RANGE\t\n"));
+    assert_eq!(parsed.cube.video_range, flags(false, true));
+    let src = file("LUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE # note\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(2, 20, WarningKind::TrailingComment)],
+        strict_err(2, 20, WarningKind::TrailingComment),
+    );
+    assert_eq!(parsed.cube.video_range, flags(true, false));
+}
+
+#[test]
+fn cube_new_dialect() {
+    let d3_body = Body::D3(Lut3d::identity(2).expect("size"));
+    let d1_body = Body::D1(Lut1d::identity(2).expect("size"));
+    let shaped_body = Body::Shaped {
+        shaper: Lut1d::identity(2).expect("size"),
+        lut: Lut3d::identity(2).expect("size"),
+    };
+    for (body, dialect) in [
+        (d3_body, Dialect::Adobe),
+        (d1_body, Dialect::Adobe),
+        (shaped_body, Dialect::Resolve),
+    ] {
+        let cube = Cube::new(body);
+        assert_eq!(cube.dialect, dialect);
+        assert_eq!(cube.video_range, VideoRange::default());
+        assert_eq!(cube.video_range, flags(false, false));
+    }
+}
+
+// ---- the mix rule
+
+#[test]
+fn mix_domain_then_range() {
+    let src = file("LUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nLUT_3D_INPUT_RANGE 0 2\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(3, 1, WarningKind::DialectMix)],
+        strict_err(3, 1, WarningKind::DialectMix),
+    );
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    assert_eq!(d3(&parsed).domain(), range(0.0, 2.0));
+    // Indented, with DOMAIN_MAX and every Resolve keyword: the position is the completing
+    // keyword token.
+    for resolve in [
+        "  LUT_3D_INPUT_RANGE 0 2",
+        "LUT_1D_INPUT_RANGE 0 2",
+        "LUT_IN_VIDEO_RANGE",
+        "LUT_OUT_VIDEO_RANGE",
+    ] {
+        let column = if resolve.starts_with(' ') { 3 } else { 1 };
+        let src = file(&format!("LUT_3D_SIZE 2\nDOMAIN_MAX 1 1 1\n{resolve}\n"));
+        let l = lenient(&src).expect("lenient accepts");
+        assert_eq!(
+            l.warnings[0],
+            warn(3, column, WarningKind::DialectMix),
+            "{resolve}"
+        );
+        assert_eq!(
+            strict(&src),
+            Err(strict_err(3, column, WarningKind::DialectMix)),
+            "{resolve}"
+        );
+    }
+}
+
+#[test]
+fn mix_range_then_domain() {
+    let src = file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 2\nDOMAIN_MIN 0 0 0\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(3, 1, WarningKind::DialectMix)],
+        strict_err(3, 1, WarningKind::DialectMix),
+    );
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    assert_eq!(d3(&parsed).domain(), range(0.0, 2.0));
+    for resolve in [
+        "LUT_IN_VIDEO_RANGE",
+        "LUT_OUT_VIDEO_RANGE",
+        "LUT_1D_INPUT_RANGE 0 1",
+    ] {
+        for domain_line in ["DOMAIN_MIN 0 0 0", "DOMAIN_MAX 1 1 1", "  DOMAIN_MAX 1 1 1"] {
+            let column = if domain_line.starts_with(' ') { 3 } else { 1 };
+            let src = file(&format!("LUT_3D_SIZE 2\n{resolve}\n{domain_line}\n"));
+            let l = lenient(&src).expect("lenient accepts");
+            assert_eq!(
+                l.warnings[0],
+                warn(3, column, WarningKind::DialectMix),
+                "{src:?}"
+            );
+            assert_eq!(
+                strict(&src),
+                Err(strict_err(3, column, WarningKind::DialectMix)),
+                "{src:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mix_domain_then_second_size() {
+    // The first size keyword is not a mix; the second one completes it.
+    let src = shaped_file("DOMAIN_MIN 0 0 0\nLUT_1D_SIZE 2\nLUT_3D_SIZE 2\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(3, 1, WarningKind::DialectMix)],
+        strict_err(3, 1, WarningKind::DialectMix),
+    );
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    let src = shaped_file("DOMAIN_MAX 1 1 1\nLUT_3D_SIZE 2\n  LUT_1D_SIZE 2\n");
+    warns_then_errors(
+        &src,
+        &[warn(3, 3, WarningKind::DialectMix)],
+        strict_err(3, 3, WarningKind::DialectMix),
+    );
+}
+
+#[test]
+fn mix_both_sizes_then_domain() {
+    let src = shaped_file("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(3, 1, WarningKind::DialectMix)],
+        strict_err(3, 1, WarningKind::DialectMix),
+    );
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    // One size keyword and a `DOMAIN_*` line are not a mix.
+    let parsed = both_ok(&file("LUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\n"));
+    assert_eq!(parsed.cube.dialect, Dialect::Adobe);
+    let src = shaped_file("LUT_3D_SIZE 2\nLUT_1D_SIZE 2\n  DOMAIN_MAX 1 1 1\n");
+    warns_then_errors(
+        &src,
+        &[warn(3, 3, WarningKind::DialectMix)],
+        strict_err(3, 3, WarningKind::DialectMix),
+    );
+}
+
+#[test]
+fn mix_domain_values_ignored() {
+    // An inverted `DOMAIN_MIN` and `DOMAIN_MAX` next to a range: Ok, with the range's domain.
+    let src = file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 2\nDOMAIN_MIN 5 5 5\nDOMAIN_MAX 0 0 0\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(3, 1, WarningKind::DialectMix)],
+        strict_err(3, 1, WarningKind::DialectMix),
+    );
+    assert_eq!(d3(&parsed).domain(), range(0.0, 2.0));
+    // The same with the `DOMAIN_*` lines first.
+    let src = file("LUT_3D_SIZE 2\nDOMAIN_MIN 5 5 5\nDOMAIN_MAX 0 0 0\nLUT_3D_INPUT_RANGE 0 2\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(4, 1, WarningKind::DialectMix)],
+        strict_err(4, 1, WarningKind::DialectMix),
+    );
+    assert_eq!(d3(&parsed).domain(), range(0.0, 2.0));
+    // No range: the table keeps the unit domain, whatever the `DOMAIN_*` values are.
+    let src = file("LUT_3D_SIZE 2\nDOMAIN_MIN -1 -1 -1\nDOMAIN_MAX 2 2 2\nLUT_IN_VIDEO_RANGE\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(4, 1, WarningKind::DialectMix)],
+        strict_err(4, 1, WarningKind::DialectMix),
+    );
+    assert_eq!(d3(&parsed).domain(), Domain::UNIT);
+    let src = file("LUT_3D_SIZE 2\nDOMAIN_MIN 2 2 2\nLUT_OUT_VIDEO_RANGE\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(3, 1, WarningKind::DialectMix)],
+        strict_err(3, 1, WarningKind::DialectMix),
+    );
+    assert_eq!(d3(&parsed).domain(), Domain::UNIT);
+    // A shaper next to `DOMAIN_*`: both tables keep the unit domain.
+    let src = shaped_file("DOMAIN_MIN -1 -1 -1\nDOMAIN_MAX 3 3 3\nLUT_1D_SIZE 2\nLUT_3D_SIZE 2\n");
+    let parsed = lenient(&src).expect("lenient accepts");
+    let (shaper, lut) = shaped(&parsed);
+    assert_eq!(shaper.domain(), Domain::UNIT);
+    assert_eq!(lut.domain(), Domain::UNIT);
+}
+
+#[test]
+fn mix_domain_value_still_converted() {
+    // Lenient: the `DOMAIN_*` values are read on their line, so a bad number is a bad number.
+    let src = file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\nDOMAIN_MIN 0 nan 0\n");
+    assert_eq!(lenient(&src), Err(err(3, 14, bad_char())));
+    // Strict: the mix rule comes before the values, so it is the mix that is refused.
+    assert_eq!(strict(&src), Err(strict_err(3, 1, WarningKind::DialectMix)));
+    // `DOMAIN_*` first: no mix yet, so the bad number is reported in both modes.
+    both_err(
+        &file("LUT_3D_SIZE 2\nDOMAIN_MIN 0 nan 0\nLUT_3D_INPUT_RANGE 0 1\n"),
+        err(2, 14, bad_char()),
+    );
+    // The value count is checked on a `DOMAIN_*` line in a Resolve file too (lenient).
+    let src = file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\nDOMAIN_MAX 1 1\n");
+    assert_eq!(lenient(&src), Err(err(3, 15, value_count(3, 2))));
+    assert_eq!(strict(&src), Err(strict_err(3, 1, WarningKind::DialectMix)));
+}
+
+#[test]
+fn mix_then_repeat() {
+    let src = file("LUT_3D_INPUT_RANGE 0 1\nDOMAIN_MIN 0 0 0\nDOMAIN_MIN 0 0 0\nLUT_3D_SIZE 2\n");
+    assert_eq!(strict(&src), Err(strict_err(2, 1, WarningKind::DialectMix)));
+    // Lenient: the mix is a warning on line 2, and the repeat on line 3 is the error.
+    assert_eq!(
+        lenient(&src),
+        Err(err(3, 1, ParseErrorKind::RepeatedKeyword))
+    );
+    // The same repeat without the mix: `DOMAIN_MIN` twice in an Adobe file.
+    both_err(
+        &file("DOMAIN_MIN 0 0 0\nDOMAIN_MIN 0 0 0\nLUT_3D_SIZE 2\n"),
+        err(2, 1, ParseErrorKind::RepeatedKeyword),
+    );
+}
+
+#[test]
+fn mix_warned_once() {
+    let src = file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n");
+    let parsed = lenient(&src).expect("lenient accepts");
+    assert_eq!(parsed.warnings, [warn(3, 1, WarningKind::DialectMix)]);
+    let src = file(
+        "DOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\nLUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE\nLUT_OUT_VIDEO_RANGE\n",
+    );
+    let parsed = lenient(&src).expect("lenient accepts");
+    assert_eq!(parsed.warnings, [warn(4, 1, WarningKind::DialectMix)]);
+}
+
+#[test]
+fn mix_checked_after_the_case_rule() {
+    // Lenient: the spelling warns first, then the mix, both at the keyword token.
+    let src = file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\ndomain_min 0 0 0\n");
+    let parsed = lenient(&src).expect("lenient accepts");
+    assert_eq!(
+        parsed.warnings,
+        [
+            warn(3, 1, WarningKind::KeywordCase),
+            warn(3, 1, WarningKind::DialectMix)
+        ]
+    );
+    // Strict: the case rule refuses the line before the mix rule sees it.
+    assert_eq!(
+        strict(&src),
+        Err(strict_err(3, 1, WarningKind::KeywordCase))
+    );
+}
+
+// ---- input ranges
+
+#[test]
+fn range_3d_applies_to_all_channels() {
+    let parsed = both_ok(&file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE -0.5 1.5\n"));
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    assert_eq!(d3(&parsed).domain(), range(-0.5, 1.5));
+    assert_eq!(d3(&parsed).domain().lo(), [-0.5; 3]);
+    assert_eq!(d3(&parsed).domain().hi(), [1.5; 3]);
+    assert_eq!(
+        d3(&parsed).table(),
+        Lut3d::identity(2).expect("size").table()
+    );
+}
+
+#[test]
+fn range_1d_on_d1() {
+    let parsed = both_ok(&file_1d("LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE -0.5 1.5\n"));
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    assert_eq!(d1(&parsed).domain(), range(-0.5, 1.5));
+    // Values go through the number grammar: `+0.5` and `2.` are lenient-only.
+    let src = file_1d("LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE +0.5 2.\n");
+    let l = lenient(&src).expect("lenient accepts");
+    assert_eq!(l.warnings, [warn(2, 26, WarningKind::NumberTrailingDot)]);
+    assert_eq!(d1(&l).domain(), range(0.5, 2.0));
+    assert_eq!(strict(&src), Err(err(2, 20, bad_char())));
+}
+
+#[test]
+fn range_before_size() {
+    let parsed = both_ok(&file("LUT_3D_INPUT_RANGE 0 2\nLUT_3D_SIZE 2\n"));
+    assert_eq!(d3(&parsed).domain(), range(0.0, 2.0));
+    let parsed = both_ok(&file_1d("LUT_1D_INPUT_RANGE 0 2\nLUT_1D_SIZE 2\n"));
+    assert_eq!(d1(&parsed).domain(), range(0.0, 2.0));
+    let parsed = both_ok(&shaped_file(
+        "LUT_3D_INPUT_RANGE 0 2\nLUT_1D_INPUT_RANGE -1 3\nLUT_1D_SIZE 2\nLUT_3D_SIZE 2\n",
+    ));
+    let (shaper, lut) = shaped(&parsed);
+    assert_eq!(shaper.domain(), range(-1.0, 3.0));
+    assert_eq!(lut.domain(), range(0.0, 2.0));
+}
+
+#[test]
+fn range_value_count() {
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0\n"),
+        err(2, 21, value_count(2, 1)),
+    );
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1 2\n"),
+        err(2, 24, value_count(2, 3)),
+    );
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE\n"),
+        err(2, 19, value_count(2, 0)),
+    );
+    both_err(
+        &file_1d("LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE 0\n"),
+        err(2, 21, value_count(2, 1)),
+    );
+    both_err(
+        &file_1d("LUT_1D_SIZE 2\n  LUT_1D_INPUT_RANGE 0 1 2 3\n"),
+        err(2, 26, value_count(2, 4)),
+    );
+    // The first two values are converted before the count is judged.
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 nan 1\n"),
+        err(2, 22, bad_char()),
+    );
+}
+
+#[test]
+fn range_inverted_at_hi_token() {
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 1.5 -0.5\n"),
+        err(2, 24, inverted(0)),
+    );
+    both_err(
+        &file("LUT_3D_SIZE 2\n  LUT_3D_INPUT_RANGE 2 1\n"),
+        err(2, 24, inverted(0)),
+    );
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE\t2\t1\n"),
+        err(2, 22, inverted(0)),
+    );
+    both_err(
+        &file_1d("LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE 1 0\n"),
+        err(2, 22, inverted(0)),
+    );
+    // Before the size keyword, in a shaped file.
+    both_err(
+        &shaped_file("LUT_1D_INPUT_RANGE 3 2\nLUT_1D_SIZE 2\nLUT_3D_SIZE 2\n"),
+        err(1, 22, inverted(0)),
+    );
+}
+
+#[test]
+fn range_equal_bounds() {
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 1 1\n"),
+        err(2, 22, inverted(0)),
+    );
+    both_err(
+        &file_1d("LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE -0 0\n"),
+        err(2, 23, inverted(0)),
+    );
+    // One step above the lower bound is a range.
+    both_ok(&file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 0.0001\n"));
+}
+
+#[test]
+fn range_inverted_checked_on_its_line() {
+    // The bad row on line 3 would be reported if the range were judged at the end of the header.
+    both_err(
+        "LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 1.5 -0.5\nnan 0 0\n",
+        err(2, 24, inverted(0)),
+    );
+    // A strict-only error on the next header line does not come first either.
+    both_err(
+        "LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 2 1\nFOO 1\n",
+        err(2, 22, inverted(0)),
+    );
+    // With no rows at all, the range, not the row count.
+    both_err(
+        "LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 2 1\n",
+        err(2, 22, inverted(0)),
+    );
+    // The two values are converted before the pair is checked.
+    both_err(
+        "LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 2 1x\n",
+        err(2, 23, bad_char()),
+    );
+}
+
+#[test]
+fn range_inverted_even_if_unused() {
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE 1 0\n"),
+        err(2, 22, inverted(0)),
+    );
+    both_err(
+        &file_1d("LUT_1D_SIZE 2\nLUT_3D_INPUT_RANGE 3 3\n"),
+        err(2, 22, inverted(0)),
+    );
+}
+
+#[test]
+fn range_repeated() {
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\nLUT_3D_INPUT_RANGE 0 2\n"),
+        err(3, 1, ParseErrorKind::RepeatedKeyword),
+    );
+    both_err(
+        &file_1d("LUT_1D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\nLUT_1D_INPUT_RANGE 0 1\n"),
+        err(3, 1, ParseErrorKind::RepeatedKeyword),
+    );
+    // Any case, lenient only (strict stops at the spelling), and before the values.
+    assert_eq!(
+        lenient(&file(
+            "LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\nlut_3d_input_range nan\n"
+        )),
+        Err(err(3, 1, ParseErrorKind::RepeatedKeyword))
+    );
+    // The 1D and 3D ranges are different keywords.
+    both_ok(&shaped_file(
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\nLUT_3D_INPUT_RANGE 0 1\n",
+    ));
+}
+
+// ---- unused ranges
+
+#[test]
+fn unused_3d_range_on_d1() {
+    let src = file_1d("LUT_1D_SIZE 2\nLUT_3D_INPUT_RANGE 0 2\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(2, 1, WarningKind::UnusedRange)],
+        strict_err(2, 1, WarningKind::UnusedRange),
+    );
+    assert_eq!(d1(&parsed).domain(), Domain::UNIT);
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+}
+
+#[test]
+fn unused_1d_range_on_d3() {
+    let src = file("LUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE 0 2\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(2, 1, WarningKind::UnusedRange)],
+        strict_err(2, 1, WarningKind::UnusedRange),
+    );
+    assert_eq!(d3(&parsed).domain(), Domain::UNIT);
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+}
+
+#[test]
+fn shaped_uses_both_ranges() {
+    for header in [
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE -1 3\nLUT_3D_INPUT_RANGE 0 2\n",
+        "LUT_3D_SIZE 2\nLUT_1D_SIZE 2\nLUT_3D_INPUT_RANGE 0 2\nLUT_1D_INPUT_RANGE -1 3\n",
+    ] {
+        let parsed = both_ok(&shaped_file(header));
+        let (shaper, lut) = shaped(&parsed);
+        assert_eq!(shaper.domain(), range(-1.0, 3.0), "{header:?}");
+        assert_eq!(lut.domain(), range(0.0, 2.0), "{header:?}");
+    }
+    // One range of the two: the other table keeps the unit domain, and nothing is unused.
+    let parsed = both_ok(&shaped_file(
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE -1 3\n",
+    ));
+    let (shaper, lut) = shaped(&parsed);
+    assert_eq!(shaper.domain(), range(-1.0, 3.0));
+    assert_eq!(lut.domain(), Domain::UNIT);
+    let parsed = both_ok(&shaped_file(
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 2\n",
+    ));
+    let (shaper, lut) = shaped(&parsed);
+    assert_eq!(shaper.domain(), Domain::UNIT);
+    assert_eq!(lut.domain(), range(0.0, 2.0));
+}
+
+#[test]
+fn unused_range_position_is_the_keyword() {
+    // Not the first data row, not a later header line, not the value token.
+    let src = file("LUT_3D_SIZE 2\n  LUT_1D_INPUT_RANGE 0 1\nTITLE \"x\"\n");
+    warns_then_errors(
+        &src,
+        &[warn(2, 3, WarningKind::UnusedRange)],
+        strict_err(2, 3, WarningKind::UnusedRange),
+    );
+    // Before the size keyword: the keyword's own line.
+    let src = file("LUT_1D_INPUT_RANGE 0 1\nLUT_3D_SIZE 2\n");
+    warns_then_errors(
+        &src,
+        &[warn(1, 1, WarningKind::UnusedRange)],
+        strict_err(1, 1, WarningKind::UnusedRange),
+    );
+    let src = file_1d("LUT_1D_SIZE 2\nTITLE \"x\"\nLUT_3D_INPUT_RANGE 0 1\n\n");
+    let l = lenient(&src).expect("lenient accepts");
+    assert_eq!(l.warnings, [warn(3, 1, WarningKind::UnusedRange)]);
+}
+
+#[test]
+fn unused_range_is_judged_when_the_header_ends() {
+    // A strict error on a later header line comes first in file order.
+    let src = file("LUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\nFOO 1\n");
+    assert_eq!(
+        strict(&src),
+        Err(strict_err(3, 1, WarningKind::UnknownKeyword))
+    );
+    let l = lenient(&src).expect("lenient accepts");
+    assert_eq!(
+        l.warnings,
+        [
+            warn(3, 1, WarningKind::UnknownKeyword),
+            warn(2, 1, WarningKind::UnusedRange)
+        ]
+    );
+    // A missing size is reported before the unused range.
+    both_err(
+        &format!("LUT_1D_INPUT_RANGE 0 1\n{ROWS}"),
+        err(2, 1, ParseErrorKind::MissingSize),
+    );
+    // The unused range is judged before the first data row's own errors.
+    let src = "LUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\nnan 0 0\n";
+    assert_eq!(strict(src), Err(strict_err(2, 1, WarningKind::UnusedRange)));
+    assert_eq!(lenient(src), Err(err(3, 1, bad_char())));
+}
+
+// ---- video-range flags
+
+#[test]
+fn video_flags_set_fields() {
+    for (header, expected) in [
+        ("LUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE\n", flags(true, false)),
+        ("LUT_3D_SIZE 2\nLUT_OUT_VIDEO_RANGE\n", flags(false, true)),
+        (
+            "LUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE\nLUT_OUT_VIDEO_RANGE\n",
+            flags(true, true),
+        ),
+        (
+            "LUT_OUT_VIDEO_RANGE\nLUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE\n",
+            flags(true, true),
+        ),
+    ] {
+        let parsed = both_ok(&file(header));
+        assert_eq!(parsed.cube.video_range, expected, "{header:?}");
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve, "{header:?}");
+        assert_eq!(d3(&parsed).domain(), Domain::UNIT, "{header:?}");
+    }
+    // On a 1D table and on a shaped one.
+    let parsed = both_ok(&file_1d("LUT_1D_SIZE 2\nLUT_OUT_VIDEO_RANGE\n"));
+    assert_eq!(parsed.cube.video_range, flags(false, true));
+    let parsed = both_ok(&shaped_file(
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE\n",
+    ));
+    assert_eq!(parsed.cube.video_range, flags(true, false));
+    // Without a flag the field stays false, whatever else is Resolve.
+    let parsed = both_ok(&file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 2\n"));
+    assert_eq!(parsed.cube.video_range, flags(false, false));
+}
+
+#[test]
+fn video_flag_with_value_is_value_count() {
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE 1\n"),
+        err(2, 20, value_count(0, 1)),
+    );
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_OUT_VIDEO_RANGE 0 1\n"),
+        err(2, 21, value_count(0, 2)),
+    );
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_OUT_VIDEO_RANGE nan\n"),
+        err(2, 21, value_count(0, 1)),
+    );
+    both_err(
+        &file("LUT_3D_SIZE 2\n  LUT_IN_VIDEO_RANGE\t1\n"),
+        err(2, 22, value_count(0, 1)),
+    );
+}
+
+#[test]
+fn video_flag_repeated() {
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE\nLUT_IN_VIDEO_RANGE\n"),
+        err(3, 1, ParseErrorKind::RepeatedKeyword),
+    );
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_OUT_VIDEO_RANGE\nLUT_OUT_VIDEO_RANGE\n"),
+        err(3, 1, ParseErrorKind::RepeatedKeyword),
+    );
+    // Before the value count, so a value on the repeat is still a repeat.
+    both_err(
+        &file("LUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE\nLUT_IN_VIDEO_RANGE 1\n"),
+        err(3, 1, ParseErrorKind::RepeatedKeyword),
+    );
+}
+
+#[test]
+fn video_flag_any_case() {
+    for (line, expected) in [
+        ("lut_in_video_range", flags(true, false)),
+        ("Lut_Out_Video_Range", flags(false, true)),
+    ] {
+        let src = file(&format!("LUT_3D_SIZE 2\n{line}\n"));
+        let parsed = warns_then_errors(
+            &src,
+            &[warn(2, 1, WarningKind::KeywordCase)],
+            strict_err(2, 1, WarningKind::KeywordCase),
+        );
+        assert_eq!(parsed.cube.video_range, expected, "{line}");
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve, "{line}");
+    }
+    let src = file("LUT_3D_SIZE 2\nlut_3d_input_range 0 2\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(2, 1, WarningKind::KeywordCase)],
+        strict_err(2, 1, WarningKind::KeywordCase),
+    );
+    assert_eq!(d3(&parsed).domain(), range(0.0, 2.0));
+}
+
+// ---- the shaper
+
+#[test]
+fn shaper_rows_first_in_both_keyword_orders() {
+    let shaper_rows = "0 0 0\n0.25 0.5 0.75\n1 1 1\n";
+    for header in [
+        "LUT_1D_SIZE 3\nLUT_3D_SIZE 2\n",
+        "LUT_3D_SIZE 2\nLUT_1D_SIZE 3\n",
+    ] {
+        let src = format!("{header}{shaper_rows}{ROWS}");
+        let parsed = both_ok(&src);
+        let (shaper, lut) = shaped(&parsed);
+        assert_eq!(shaper.size(), 3, "{header:?}");
+        assert_eq!(
+            shaper.table(),
+            [[0.0, 0.0, 0.0], [0.25, 0.5, 0.75], [1.0, 1.0, 1.0]],
+            "{header:?}"
+        );
+        assert_eq!(lut, &Lut3d::identity(2).expect("size"), "{header:?}");
+        assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    }
+}
+
+#[test]
+fn shaper_row_count_total() {
+    // The expected count is N1 + N3^3, both for too many and too few.
+    let src = shaped_file("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n");
+    both_ok(&src);
+    let extra = format!("{src}0.5 0.5 0.5\n");
+    both_err(&extra, err(13, 1, row_count(10, 11)));
+    let extra = format!("{src}0.5 0.5 0.5\n0.5 0.5 0.5\n");
+    both_err(&extra, err(13, 1, row_count(10, 12)));
+    // Eight rows would be right for the 3D table alone.
+    both_err(
+        &format!("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n{ROWS}"),
+        err(2, 13, row_count(10, 8)),
+    );
+    // Three-point shaper and 3-point lut: 3 + 27.
+    both_err(
+        "LUT_1D_SIZE 3\nLUT_3D_SIZE 3\n0 0 0\n",
+        err(1, 13, row_count(30, 1)),
+    );
+}
+
+#[test]
+fn shaper_too_few_in_shaper_points_at_1d_size() {
+    // Fewer rows than the shaper holds: the 1D size's value token, whatever the keyword order.
+    both_err(
+        "LUT_1D_SIZE 3\nLUT_3D_SIZE 2\n0 0 0\n1 1 1\n",
+        err(1, 13, row_count(11, 2)),
+    );
+    both_err(
+        "LUT_3D_SIZE 2\nLUT_1D_SIZE 3\n0 0 0\n1 1 1\n",
+        err(2, 13, row_count(11, 2)),
+    );
+    both_err(
+        "LUT_1D_SIZE 2\n  LUT_3D_SIZE 2\n0 0 0\n",
+        err(1, 13, row_count(10, 1)),
+    );
+    // No rows at all.
+    both_err(
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n",
+        err(1, 13, row_count(10, 0)),
+    );
+}
+
+#[test]
+fn shaper_too_few_in_lut_points_at_3d_size() {
+    both_err(
+        &format!(
+            "LUT_1D_SIZE 3\nLUT_3D_SIZE 2\n0 0 0\n1 1 1\n1 1 1\n{}",
+            "0 0 0\n".repeat(4)
+        ),
+        err(2, 13, row_count(11, 7)),
+    );
+    both_err(
+        &format!(
+            "LUT_3D_SIZE 2\nLUT_1D_SIZE 3\n0 0 0\n1 1 1\n1 1 1\n{}",
+            "0 0 0\n".repeat(4)
+        ),
+        err(1, 13, row_count(11, 7)),
+    );
+    // One row short of the whole file, in each keyword order.
+    both_err(
+        &format!("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n{}", "0 0 0\n".repeat(9)),
+        err(2, 13, row_count(10, 9)),
+    );
+    both_err(
+        &format!("LUT_3D_SIZE 2\nLUT_1D_SIZE 2\n{}", "0 0 0\n".repeat(9)),
+        err(1, 13, row_count(10, 9)),
+    );
+}
+
+#[test]
+fn shaper_too_few_at_boundary() {
+    // found == N1: the shaper is complete and the lut has no rows, so the 3D size is blamed.
+    both_err(
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n0 0 0\n1 1 1\n",
+        err(2, 13, row_count(10, 2)),
+    );
+    both_err(
+        "LUT_3D_SIZE 2\nLUT_1D_SIZE 2\n0 0 0\n1 1 1\n",
+        err(1, 13, row_count(10, 2)),
+    );
+    // found == N1 - 1: the shaper is short, so the 1D size is blamed.
+    both_err(
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n0 0 0\n",
+        err(1, 13, row_count(10, 1)),
+    );
+    both_err(
+        "LUT_3D_SIZE 2\nLUT_1D_SIZE 2\n0 0 0\n",
+        err(2, 13, row_count(10, 1)),
+    );
+    // found == N1 + 1.
+    both_err(
+        "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n0 0 0\n1 1 1\n0 0 0\n",
+        err(2, 13, row_count(10, 3)),
+    );
+}
+
+#[test]
+fn shaper_too_many() {
+    let src = shaped_file("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n");
+    both_err(&format!("{src}0 0 0\n"), err(13, 1, row_count(10, 11)));
+    both_err(
+        &format!("{src}  0 0 0\n0 0 0\n"),
+        err(13, 3, row_count(10, 12)),
+    );
+    // A bad extra row is a bad number first.
+    both_err(&format!("{src}0 x 0\n"), err(13, 3, bad_char()));
+}
+
+#[test]
+fn keyword_between_shaper_and_lut_rows() {
+    // Nothing separates the two tables: a keyword there is a keyword after data.
+    let src = format!("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n{SHAPER_ROWS}LUT_3D_INPUT_RANGE 0 2\n{ROWS}");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(5, 1, WarningKind::KeywordAfterData)],
+        strict_err(5, 1, WarningKind::KeywordAfterData),
+    );
+    let (shaper, lut) = shaped(&parsed);
+    assert_eq!(shaper.table(), [[0.0; 3], [1.0; 3]]);
+    assert_eq!(lut.domain(), Domain::UNIT);
+    assert_eq!(parsed.cube.dialect, Dialect::Resolve);
+    // A comment between them is dropped, as any comment after the first data row is.
+    let src = format!("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n{SHAPER_ROWS}# between\n{ROWS}");
+    let parsed = both_ok(&src);
+    assert_eq!(parsed.cube.comments, Vec::<String>::new());
+    assert_eq!(shaped(&parsed).1, &Lut3d::identity(2).expect("size"));
+}
+
+#[test]
+fn shaper_limits_each_size() {
+    let big = |n1: u32, n3: u16| format!("LUT_1D_SIZE {n1}\nLUT_3D_SIZE {n3}\n");
+    // Each size is checked against its own limit.
+    both_err_with(
+        &big(3, 2),
+        &err(1, 13, ParseErrorKind::TooLarge { size: 3, limit: 2 }),
+        (65, 2),
+    );
+    both_err_with(
+        &big(2, 3),
+        &err(2, 13, ParseErrorKind::TooLarge { size: 3, limit: 2 }),
+        (2, 65_536),
+    );
+    // The 1D limit does not apply to the 3D size, nor the 3D limit to the 1D size: these reach
+    // the row count.
+    both_err_with(&big(4, 2), &err(1, 13, row_count(12, 0)), (2, 65_536));
+    both_err_with(&big(2, 4), &err(1, 13, row_count(66, 0)), (65, 2));
+    // The specification's range applies to the shaper too.
+    both_err(
+        "LUT_1D_SIZE 1\nLUT_3D_SIZE 2\n",
+        err(
+            1,
+            13,
+            ParseErrorKind::SizeOutOfRange {
+                size: 1,
+                min: 2,
+                max: 65_536,
+            },
+        ),
+    );
+    both_err(
+        "LUT_3D_SIZE 1\nLUT_1D_SIZE 2\n",
+        err(
+            1,
+            13,
+            ParseErrorKind::SizeOutOfRange {
+                size: 1,
+                min: 2,
+                max: 256,
+            },
+        ),
+    );
+}
+
+#[test]
+fn second_size_keyword_is_not_a_repeat() {
+    // A second, different size keyword is the shaper, whatever its value.
+    both_err(
+        &file("LUT_3D_SIZE 2\n  LUT_1D_SIZE 999\n"),
+        err(2, 15, row_count(1_007, 8)),
+    );
+    // The same size keyword twice is still a repeat, in a shaped file too.
+    both_err(
+        &shaped_file("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\nLUT_1D_SIZE 2\n"),
+        err(3, 1, ParseErrorKind::RepeatedKeyword),
+    );
+    both_err(
+        &shaped_file("LUT_1D_SIZE 2\nLUT_3D_SIZE 2\nLUT_3D_SIZE 2\n"),
+        err(3, 1, ParseErrorKind::RepeatedKeyword),
+    );
+    both_err(
+        &shaped_file("LUT_3D_SIZE 2\nLUT_1D_SIZE 2\nLUT_3D_SIZE 2\n"),
+        err(3, 1, ParseErrorKind::RepeatedKeyword),
+    );
+}
+
+#[test]
+fn rule_table_new_rows() {
+    // DialectMix: lenient warns, strict refuses.
+    let src = file("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\nDOMAIN_MIN 0 0 0\n");
+    assert_eq!(
+        lenient(&src).map(|p| p.warnings),
+        Ok(vec![warn(3, 1, WarningKind::DialectMix)])
+    );
+    assert_eq!(strict(&src), Err(strict_err(3, 1, WarningKind::DialectMix)));
+    // UnusedRange: lenient warns, strict refuses.
+    let src = file("LUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\n");
+    assert_eq!(
+        lenient(&src).map(|p| p.warnings),
+        Ok(vec![warn(2, 1, WarningKind::UnusedRange)])
+    );
+    assert_eq!(
+        strict(&src),
+        Err(strict_err(2, 1, WarningKind::UnusedRange))
+    );
+    // Both warnings together, in the order first seen.
+    let src = file("LUT_3D_SIZE 2\nLUT_1D_INPUT_RANGE 0 1\nDOMAIN_MIN 0 0 0\n");
+    assert_eq!(
+        lenient(&src).map(|p| p.warnings),
+        Ok(vec![
+            warn(3, 1, WarningKind::DialectMix),
+            warn(2, 1, WarningKind::UnusedRange)
+        ])
+    );
+    assert_eq!(strict(&src), Err(strict_err(3, 1, WarningKind::DialectMix)));
 }
 
 // ---------------------------------------------------------------- repeated keywords

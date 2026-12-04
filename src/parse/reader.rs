@@ -2,10 +2,14 @@
 //!
 //! The parser walks the input once through [`LineScanner`], one line at a time, and never
 //! holds the lines. For each line the scanner's rules run first, then the rules here, left
-//! to right along the line. The first error ends the parse, with two exceptions that can
-//! only be decided later: the domain (checked when the header ends) and the row count
-//! (checked at the end of input). Every lenient-versus-strict decision is a [`Rule`] passed
-//! through [`decide`]; nothing here looks at the mode.
+//! to right along the line. The first error ends the parse, with these exceptions that can
+//! only be decided later: the `DOMAIN_*` pair and the unused input ranges (both checked when
+//! the header ends) and the row count (checked at the end of input). Every
+//! lenient-versus-strict decision is a [`Rule`] passed through [`decide`]; nothing here looks
+//! at the mode.
+//!
+//! The dialect is a fact about the header, kept in [`Seen`] as the header is read: any
+//! Resolve keyword, or both size keywords, makes the file Resolve (DEC-005).
 
 use super::diag::{NumberError, ParseError, ParseErrorKind, Rule, Sink, Warning, advance, decide};
 use super::keyword::{Keyword, check_keyword};
@@ -14,7 +18,7 @@ use super::lines::{Line, LineClass, LineScanner, Token, is_padding, tokens};
 use super::number::parse_number;
 use super::options::ParseOptions;
 use crate::error::{DomainError, SizeError, TableError};
-use crate::model::{Body, Cube, Domain, Lut1d, Lut3d};
+use crate::model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 use alloc::{string::String, vec::Vec};
 
 /// The result of a successful [`parse`]: the cube and the conditions that were tolerated.
@@ -34,13 +38,13 @@ const _: () = {
     assert_send_sync::<Parsed>();
 };
 
-/// Reads the bytes of an Adobe `.cube` file.
+/// Reads the bytes of a `.cube` file, in the Adobe or the Resolve dialect.
 ///
 /// Returns the table and the text around it, or the first error in file order with its line
-/// and column (the domain and the row count are checked when the header and the input end).
-/// Lenient mode (the default) tolerates what the rule table in `diag.rs` tolerates and
-/// reports it in [`Parsed::warnings`]; strict mode turns those conditions into errors. The
-/// Resolve keywords are refused with [`ParseErrorKind::Unsupported`].
+/// and column (the `DOMAIN_*` pair, the unused input ranges and the row count are checked when
+/// the header and the input end). Lenient mode (the default) tolerates what the rule table in
+/// `diag.rs` tolerates and reports it in [`Parsed::warnings`]; strict mode turns those
+/// conditions into errors. The dialect is recorded in [`Cube::dialect`].
 ///
 /// # Errors
 ///
@@ -68,6 +72,27 @@ struct Seen {
     domain_max: bool,
     size_1d: bool,
     size_3d: bool,
+    range_1d: bool,
+    range_3d: bool,
+    video_in: bool,
+    video_out: bool,
+}
+
+impl Seen {
+    /// A `DOMAIN_*` keyword: the Adobe side of the mix.
+    fn domain(&self) -> bool {
+        self.domain_min || self.domain_max
+    }
+
+    /// Both size keywords: a shaper and a 3D table.
+    fn both_sizes(&self) -> bool {
+        self.size_1d && self.size_3d
+    }
+
+    /// The Resolve side of the mix: one of the four Resolve keywords, or both sizes.
+    fn resolve(&self) -> bool {
+        self.range_1d || self.range_3d || self.video_in || self.video_out || self.both_sizes()
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -79,7 +104,6 @@ enum Dim {
 /// The size keyword's value, with the position the row-count error points at.
 #[derive(Debug, Clone, Copy)]
 struct Size {
-    dim: Dim,
     size: u32,
     rows: usize,
     line: u32,
@@ -94,6 +118,15 @@ struct DomainLine {
     columns: [u32; 3],
 }
 
+/// One `LUT_1D_INPUT_RANGE` or `LUT_3D_INPUT_RANGE` line: the domain it gives, and where its
+/// keyword is (an unused range is reported there).
+#[derive(Debug, Clone, Copy)]
+struct RangeLine {
+    domain: Domain,
+    line: u32,
+    column: u32,
+}
+
 #[derive(Debug)]
 struct Reader<'o> {
     opts: &'o ParseOptions,
@@ -102,11 +135,19 @@ struct Reader<'o> {
     comments: Vec<String>,
     extra: Vec<(String, String)>,
     seen: Seen,
-    size: Option<Size>,
+    size_1d: Option<Size>,
+    size_3d: Option<Size>,
     domain_min: Option<DomainLine>,
     domain_max: Option<DomainLine>,
-    domain: Domain,
+    range_1d: Option<RangeLine>,
+    range_3d: Option<RangeLine>,
+    /// The domain of the 1D table (the `D1` body or the shaper), set when the header ends.
+    domain_1d: Domain,
+    /// The domain of the 3D table (the `D3` body or the lut), set when the header ends.
+    domain_3d: Domain,
     header_ended: bool,
+    /// The rows the size keywords declare in all, set when the header ends.
+    declared: usize,
     rows: Vec<[f32; 3]>,
     /// Every data row in the file, stored or not.
     found: usize,
@@ -123,11 +164,16 @@ impl<'o> Reader<'o> {
             comments: Vec::new(),
             extra: Vec::new(),
             seen: Seen::default(),
-            size: None,
+            size_1d: None,
+            size_3d: None,
             domain_min: None,
             domain_max: None,
-            domain: Domain::UNIT,
+            range_1d: None,
+            range_3d: None,
+            domain_1d: Domain::UNIT,
+            domain_3d: Domain::UNIT,
             header_ended: false,
+            declared: 0,
             rows: Vec::new(),
             found: 0,
             first_extra: None,
@@ -173,8 +219,8 @@ impl<'o> Reader<'o> {
         Ok(())
     }
 
-    /// A keyword line in the header, in this order: the case rule, unknown keywords, the
-    /// Resolve keywords, repeats, a second size keyword, then the values.
+    /// A keyword line in the header, in this order: the case rule, unknown keywords, repeats,
+    /// the dialect mix, then the values.
     fn header_keyword(
         &mut self,
         line: &Line<'_>,
@@ -182,29 +228,16 @@ impl<'o> Reader<'o> {
         sink: &mut Sink,
     ) -> Result<(), ParseError> {
         let strict = self.opts.strict;
-        let at = |kind| ParseError {
-            line: line.number,
-            column: key.column,
-            kind,
-        };
         let Some(keyword) = check_keyword(key.text, strict, line.number, key.column, sink)? else {
             return self.unknown_keyword(line, key, sink);
         };
-        if matches!(
-            keyword,
-            Keyword::Lut1dInputRange
-                | Keyword::Lut3dInputRange
-                | Keyword::LutInVideoRange
-                | Keyword::LutOutVideoRange
-        ) {
-            return Err(at(ParseErrorKind::Unsupported));
-        }
         if self.mark_seen(keyword) {
             decide(Rule::RepeatedKeyword, strict, line.number, key.column, sink)?;
         }
+        if self.completes_mix(keyword) {
+            decide(Rule::DialectMix, strict, line.number, key.column, sink)?;
+        }
         match keyword {
-            Keyword::Lut1dSize if self.seen.size_3d => Err(at(ParseErrorKind::Unsupported)),
-            Keyword::Lut3dSize if self.seen.size_1d => Err(at(ParseErrorKind::Unsupported)),
             Keyword::Title => self.title(line, key, sink),
             Keyword::Lut1dSize => self.size_value(line, Dim::One),
             Keyword::Lut3dSize => self.size_value(line, Dim::Three),
@@ -216,11 +249,19 @@ impl<'o> Reader<'o> {
                 self.domain_max = Some(self.domain_line(line, sink)?);
                 Ok(())
             }
-            // Handled above; the arm keeps the match total without a panic path.
-            Keyword::Lut1dInputRange
-            | Keyword::Lut3dInputRange
-            | Keyword::LutInVideoRange
-            | Keyword::LutOutVideoRange => Err(at(ParseErrorKind::Unsupported)),
+            Keyword::Lut1dInputRange => {
+                self.range_1d = Some(self.range_line(line, key, sink)?);
+                Ok(())
+            }
+            Keyword::Lut3dInputRange => {
+                self.range_3d = Some(self.range_line(line, key, sink)?);
+                Ok(())
+            }
+            // The flags take no value; whether they were seen is in `Seen`.
+            Keyword::LutInVideoRange | Keyword::LutOutVideoRange => {
+                read_values::<(), 0>(line, 1, |_| Ok(()))?;
+                Ok(())
+            }
         }
     }
 
@@ -232,11 +273,30 @@ impl<'o> Reader<'o> {
             Keyword::DomainMax => &mut self.seen.domain_max,
             Keyword::Lut1dSize => &mut self.seen.size_1d,
             Keyword::Lut3dSize => &mut self.seen.size_3d,
-            _ => return false,
+            Keyword::Lut1dInputRange => &mut self.seen.range_1d,
+            Keyword::Lut3dInputRange => &mut self.seen.range_3d,
+            Keyword::LutInVideoRange => &mut self.seen.video_in,
+            Keyword::LutOutVideoRange => &mut self.seen.video_out,
         };
         let before = *flag;
         *flag = true;
         before
+    }
+
+    /// Whether this keyword line (already marked as seen) completes a mix of the two key
+    /// sets: a `DOMAIN_*` line when the Resolve side is there, or a Resolve keyword, or the
+    /// second size keyword, when a `DOMAIN_*` line is.
+    fn completes_mix(&self, keyword: Keyword) -> bool {
+        match keyword {
+            Keyword::DomainMin | Keyword::DomainMax => self.seen.resolve(),
+            Keyword::Lut1dInputRange
+            | Keyword::Lut3dInputRange
+            | Keyword::LutInVideoRange
+            | Keyword::LutOutVideoRange => self.seen.domain(),
+            // The first size keyword is not a mix; the one that makes the pair is.
+            Keyword::Lut1dSize | Keyword::Lut3dSize => self.seen.both_sizes() && self.seen.domain(),
+            Keyword::Title => false,
+        }
     }
 
     /// An unknown keyword: warned (strict: refused) and kept with the rest of its line.
@@ -309,18 +369,21 @@ impl<'o> Reader<'o> {
                 Dim::One => declared_1d_rows(token.text, opts, line.number, token.column),
                 Dim::Three => declared_3d_rows(token.text, opts, line.number, token.column),
             })?;
-        self.size = Some(Size {
-            dim,
+        let size = Some(Size {
             size,
             rows,
             line: line.number,
             column,
         });
+        match dim {
+            Dim::One => self.size_1d = size,
+            Dim::Three => self.size_3d = size,
+        }
         Ok(())
     }
 
     /// The three values of `DOMAIN_MIN` or `DOMAIN_MAX`. The domain is not checked here: the
-    /// pair is only valid together.
+    /// pair is only valid together, and a Resolve file ignores it.
     fn domain_line(&self, line: &Line<'_>, sink: &mut Sink) -> Result<DomainLine, ParseError> {
         let strict = self.opts.strict;
         let values = read_values::<f32, 3>(line, 1, |token| {
@@ -333,12 +396,39 @@ impl<'o> Reader<'o> {
         })
     }
 
+    /// The two values of `LUT_1D_INPUT_RANGE` or `LUT_3D_INPUT_RANGE`, checked on their own
+    /// line: nothing later can fix an inverted range, whether or not the file uses it. One
+    /// pair applies to all three channels.
+    fn range_line(
+        &self,
+        line: &Line<'_>,
+        key: &Token<'_>,
+        sink: &mut Sink,
+    ) -> Result<RangeLine, ParseError> {
+        let strict = self.opts.strict;
+        let [(lo, _), (hi, hi_column)] = read_values::<f32, 2>(line, 1, |token| {
+            parse_number(token.text, strict, line.number, token.column, sink)
+        })?;
+        let domain = match Domain::new([lo; 3], [hi; 3]) {
+            Ok(domain) => domain,
+            Err(error) => {
+                domain_failure(error, line.number, hi_column, strict, sink)?;
+                Domain::UNIT
+            }
+        };
+        Ok(RangeLine {
+            domain,
+            line: line.number,
+            column: key.column,
+        })
+    }
+
     /// A data row. The first one ends the header.
     fn data_row(&mut self, line: &Line<'_>, sink: &mut Sink) -> Result<(), ParseError> {
         let strict = self.opts.strict;
         let first = !self.header_ended;
         self.end_header((line.number, line.column), sink)?;
-        let declared = self.size.map_or(0, |size| size.rows);
+        let declared = self.declared;
         if first {
             // A row takes at least 6 bytes with its terminator, so the rest of the input
             // bounds the rows that can follow: a short file that declares a large table must
@@ -360,24 +450,70 @@ impl<'o> Reader<'o> {
         Ok(())
     }
 
-    /// The header-end checks, run once: a size keyword was seen, then the domain. `at` is where
-    /// a missing size is reported (the first data row, or the end of the input).
+    /// Whether the header made this a Resolve file.
+    fn is_resolve(&self) -> bool {
+        self.seen.resolve()
+    }
+
+    /// The header-end checks, run once, in this order: a size keyword was seen, the rows the
+    /// body declares, the domains, the input ranges the body does not use. `at` is where a
+    /// missing size is reported (the first data row, or the end of the input).
     fn end_header(&mut self, at: (u32, u32), sink: &mut Sink) -> Result<(), ParseError> {
         if self.header_ended {
             return Ok(());
         }
         self.header_ended = true;
-        if self.size.is_none() {
+        let strict = self.opts.strict;
+        if self.size_1d.is_none() && self.size_3d.is_none() {
             return Err(ParseError {
                 line: at.0,
                 column: at.1,
                 kind: ParseErrorKind::MissingSize,
             });
         }
+        // The shaper's rows come first, then the lut's: the declared count is both.
+        self.declared = match (self.size_1d, self.size_3d) {
+            (Some(one), Some(three)) => one.rows.checked_add(three.rows).ok_or(ParseError {
+                line: three.line,
+                column: three.column,
+                kind: ParseErrorKind::TooLarge {
+                    size: three.size,
+                    limit: u32::from(self.opts.max_3d_size),
+                },
+            })?,
+            (Some(only), None) | (None, Some(only)) => only.rows,
+            (None, None) => 0,
+        };
+        if self.is_resolve() {
+            // `DOMAIN_*` values are ignored; each table takes its own range, or the unit
+            // domain.
+            self.domain_1d = self.range_1d.map_or(Domain::UNIT, |r| r.domain);
+            self.domain_3d = self.range_3d.map_or(Domain::UNIT, |r| r.domain);
+        } else {
+            let domain = self.adobe_domain(at, sink)?;
+            self.domain_1d = domain;
+            self.domain_3d = domain;
+        }
+        // A range for a table the body does not have is ignored with a warning.
+        if self.size_1d.is_none()
+            && let Some(range) = self.range_1d
+        {
+            decide(Rule::UnusedRange, strict, range.line, range.column, sink)?;
+        }
+        if self.size_3d.is_none()
+            && let Some(range) = self.range_3d
+        {
+            decide(Rule::UnusedRange, strict, range.line, range.column, sink)?;
+        }
+        Ok(())
+    }
+
+    /// The `DOMAIN_MIN` and `DOMAIN_MAX` pair of an Adobe file, checked when the header ends.
+    fn adobe_domain(&self, at: (u32, u32), sink: &mut Sink) -> Result<Domain, ParseError> {
         let lo = self.domain_min.map_or([0.0; 3], |d| d.values);
         let hi = self.domain_max.map_or([1.0; 3], |d| d.values);
         match Domain::new(lo, hi) {
-            Ok(domain) => self.domain = domain,
+            Ok(domain) => Ok(domain),
             Err(error) => {
                 let (DomainError::Inverted { channel }
                 | DomainError::NonFinite { channel }
@@ -392,74 +528,134 @@ impl<'o> Reader<'o> {
                     let column = d.columns.get(usize::from(channel)).copied();
                     (d.line, column.unwrap_or(at.1))
                 });
-                if let DomainError::Inverted { channel } = error {
-                    decide(
-                        Rule::DomainInverted { channel },
-                        self.opts.strict,
-                        line,
-                        column,
-                        sink,
-                    )?;
-                } else {
-                    return Err(ParseError {
-                        line,
-                        column,
-                        kind: ParseErrorKind::BadDomain { reason: error },
-                    });
-                }
+                domain_failure(error, line, column, self.opts.strict, sink)?;
+                Ok(Domain::UNIT)
             }
         }
-        Ok(())
     }
 
     /// The end of the input: the header-end checks if the header never ended, the row count,
     /// then the table.
     fn finish(mut self, end: (u32, u32), sink: &mut Sink) -> Result<Cube, ParseError> {
         self.end_header(end, sink)?;
-        let Some(size) = self.size else {
-            return Err(ParseError {
-                line: end.0,
-                column: end.1,
-                kind: ParseErrorKind::MissingSize,
-            });
+        let missing_size = || ParseError {
+            line: end.0,
+            column: end.1,
+            kind: ParseErrorKind::MissingSize,
         };
-        if self.found != size.rows {
-            // Too many rows: the first extra row. Too few, none included: the size's value.
+        if self.found != self.declared {
+            // Too many rows: the first extra row. Too few, none included: the value of the
+            // size keyword whose table is incomplete, the shaper's if it is short and the
+            // 3D table's otherwise.
+            let short_size = match (self.size_1d, self.size_3d) {
+                (Some(one), Some(_)) if self.found < one.rows => one,
+                (_, Some(three)) => three,
+                (Some(one), None) => one,
+                (None, None) => return Err(missing_size()),
+            };
             let (line, column) = match self.first_extra {
-                Some(at) if self.found > size.rows => at,
-                _ => (size.line, size.column),
+                Some(at) if self.found > self.declared => at,
+                _ => (short_size.line, short_size.column),
             };
             let rule = Rule::RowCount {
-                expected: size.rows,
+                expected: self.declared,
                 found: self.found,
             };
             decide(rule, self.opts.strict, line, column, sink)?;
         }
-        let at_size = |kind| ParseError {
-            line: size.line,
-            column: size.column,
-            kind,
+        let resolve = self.is_resolve();
+        let video_range = VideoRange {
+            input: self.seen.video_in,
+            output: self.seen.video_out,
         };
-        let table = self.rows.into_boxed_slice();
-        // The constructors repeat checks that have already passed, so their errors cannot
-        // happen for input that got here; they are mapped, not trusted.
-        let body = match size.dim {
-            Dim::One => Lut1d::from_table(size.size, self.domain, table).map(Body::D1),
-            Dim::Three => match u16::try_from(size.size) {
-                Ok(size_3d) => Lut3d::from_table(size_3d, self.domain, table).map(Body::D3),
-                Err(_) => Err(TableError::Size(SizeError::OutOfRange {
-                    size: size.size,
-                    min: u32::from(Lut3d::MIN_SIZE),
-                    max: u32::from(Lut3d::MAX_SIZE),
-                })),
-            },
-        }
-        .map_err(|error| at_size(table_error(&error)))?;
+        let body = self.body()?;
         let mut cube = Cube::new(body);
         cube.title = self.title;
         cube.comments = self.comments;
         cube.extra = self.extra;
+        cube.dialect = if resolve {
+            Dialect::Resolve
+        } else {
+            Dialect::Adobe
+        };
+        cube.video_range = video_range;
         Ok(cube)
+    }
+
+    /// The body, from the size keywords: the first rows are the shaper's, the rest the 3D
+    /// table's. The constructors repeat checks that have already passed, so their errors
+    /// cannot happen for input that got here; they are mapped, not trusted.
+    fn body(&mut self) -> Result<Body, ParseError> {
+        let mut shaper_rows = core::mem::take(&mut self.rows);
+        let lut_rows = match self.size_1d {
+            Some(one) if self.size_3d.is_some() => {
+                shaper_rows.split_off(one.rows.min(shaper_rows.len()))
+            }
+            _ => Vec::new(),
+        };
+        match (self.size_1d, self.size_3d) {
+            (Some(one), Some(three)) => {
+                let shaper =
+                    Lut1d::from_table(one.size, self.domain_1d, shaper_rows.into_boxed_slice())
+                        .map_err(|error| at_size(&one, &error))?;
+                let lut = lut_3d(&three, self.domain_3d, lut_rows)?;
+                Ok(Body::Shaped { shaper, lut })
+            }
+            (Some(one), None) => {
+                Lut1d::from_table(one.size, self.domain_1d, shaper_rows.into_boxed_slice())
+                    .map(Body::D1)
+                    .map_err(|error| at_size(&one, &error))
+            }
+            (None, Some(three)) => lut_3d(&three, self.domain_3d, shaper_rows).map(Body::D3),
+            // `end_header` refused a file with no size keyword.
+            (None, None) => Err(ParseError {
+                line: 1,
+                column: 1,
+                kind: ParseErrorKind::MissingSize,
+            }),
+        }
+    }
+}
+
+/// A `LUT_3D_SIZE` table from its rows, with a refusal reported at the size's value.
+fn lut_3d(size: &Size, domain: Domain, rows: Vec<[f32; 3]>) -> Result<Lut3d, ParseError> {
+    match u16::try_from(size.size) {
+        Ok(size_3d) => Lut3d::from_table(size_3d, domain, rows.into_boxed_slice()),
+        Err(_) => Err(TableError::Size(SizeError::OutOfRange {
+            size: size.size,
+            min: u32::from(Lut3d::MIN_SIZE),
+            max: u32::from(Lut3d::MAX_SIZE),
+        })),
+    }
+    .map_err(|error| at_size(size, &error))
+}
+
+/// A table constructor's refusal, positioned at the value of the size keyword.
+fn at_size(size: &Size, error: &TableError) -> ParseError {
+    ParseError {
+        line: size.line,
+        column: size.column,
+        kind: table_error(error),
+    }
+}
+
+/// Reports a domain that `Domain::new` refused. An inverted or equal range goes through the
+/// rule table; a non-finite bound or span is an error in both modes.
+fn domain_failure(
+    error: DomainError,
+    line: u32,
+    column: u32,
+    strict: bool,
+    sink: &mut Sink,
+) -> Result<(), ParseError> {
+    if let DomainError::Inverted { channel } = error {
+        decide(Rule::DomainInverted { channel }, strict, line, column, sink)
+    } else {
+        Err(ParseError {
+            line,
+            column,
+            kind: ParseErrorKind::BadDomain { reason: error },
+        })
     }
 }
 

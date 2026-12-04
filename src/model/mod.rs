@@ -5,7 +5,7 @@ mod domain;
 mod lut1d;
 mod lut3d;
 
-pub use cube::{Body, Cube};
+pub use cube::{Body, Cube, Dialect, VideoRange};
 pub use domain::Domain;
 pub use lut1d::Lut1d;
 pub use lut3d::Lut3d;

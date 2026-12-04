@@ -1,9 +1,9 @@
 # Test corpus
 
 Files the reader, writer and evaluators are checked against (DEC-009, SPEC-005). The reader
-(`parse`) is checked against tiers 1 to 3 by `tests/corpus.rs` (SPEC-008): every tier-1 file in
-both modes against the manifest's `lenient` and `strict` columns and against a pinned outcome,
-with the three Resolve files refused as `Unsupported` until SPEC-009. No writer exists yet;
+(`parse`) is checked against tiers 1 to 3 by `tests/corpus.rs` (SPEC-008, SPEC-009): every
+tier-1 file, the Resolve ones included, in both modes against the manifest's `lenient` and
+`strict` columns and against a pinned outcome. No writer exists yet;
 STAGE-002 adds the tests that use one. The suite passes with tiers 1 to 3 only; tier 4 is never
 needed.
 
@@ -31,7 +31,9 @@ platform.
   `corpus-identity-65-not-committed` in `guidance/questions.yaml`.
 - Analytic transforms at size 17: channel swap, invert, gamma 2 and a saturation matrix.
 - One minimal file per row of the brief's reader-behaviour table, plus variants and the DEC-005
-  number-grammar and text-field cases. A reader file is the smallest valid `.cube` (a 2-point 3D
+  number-grammar, text-field and Resolve-dialect cases (the shaper in both keyword orders, with
+  both input ranges and one row short; a 1D input range; an inverted and an unused range; the
+  video-range flags; `DOMAIN_*` with a shaper). A reader file is the smallest valid `.cube` (a 2-point 3D
   table, eight rows) that shows only that row's condition.
 - `tier1/MANIFEST.tsv`: `file`, `row` (the brief's row name, or `<row> / <variant>`, or
   `DEC-005 / ...`), `lenient` and `strict` (`accept`, `accept+warn` or `error`), `ocio` (what
