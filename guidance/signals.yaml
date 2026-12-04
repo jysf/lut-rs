@@ -256,3 +256,43 @@ signals:
     raised_by: claude
     notes: "When mutating a harness, list the real faults its exactness is meant to catch. Stage-close 2026-12-03: accept-and-schedule. Verify prompts say to pair a harness mutant with a real fault."
 
+  - id: mutant-family-first-round
+    type: lesson
+    summary: "List every edge of a parsing rule as one mutant family in the first verify round (start, end delimiter, spelling, position), instead of finding them one to three per round."
+    evidence: "SPEC-007 verify rounds 2 to 5: the TITLE first-token rule had new surviving neighbours each round (tab, padding, # and quote touching the keyword, TITLE as a value)"
+    bar: null
+    status: open
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "Candidate edit to the verify prompt template and to the build prompt (builder runs the family before opening the PR)."
+  - id: verify-stop-rule
+    type: lesson
+    summary: "Verify rounds need a stop rule from the start: a survivor goes on a punch list only if it changes output on input a real file could contain; equivalent and exotic ones are recorded as accepted residue."
+    evidence: "SPEC-007 took five verify rounds, 24.8M tokens of verify; round 5 applied the rule and approved"
+    bar: null
+    status: open
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "Candidate edit to the verify prompt template. Round 5 of SPEC-007 is the worked example."
+  - id: spec-token-end-delimiter
+    type: lesson
+    summary: "A spec paragraph that defines a token rule should say where the token ends and which layer owns the rule."
+    evidence: "SPEC-007 round 1 (scanner rejected non-ASCII in TITLE) and rounds 2 to 4 (token boundary mutants)"
+    bar: null
+    status: open
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "Candidate edit to the spec template: Behaviour paragraphs for a token rule name its start, end delimiter and owning layer."
+  - id: orchestrator-tier
+    type: lesson
+    summary: "The orchestrator session should run on the tier the tier map names for design."
+    evidence: "SPEC-007: .repo-context.yaml tier_map.design is claude-opus-4-7, the session ran on Sonnet 5.5; one design gap cost a rework round"
+    bar: null
+    status: open
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "User decision (model picker); record the design session's real agent in cost.sessions."

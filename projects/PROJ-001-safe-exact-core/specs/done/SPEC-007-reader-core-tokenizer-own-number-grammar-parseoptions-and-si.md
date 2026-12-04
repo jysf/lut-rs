@@ -7,19 +7,19 @@
 task:
   id: SPEC-007
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list, punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -175,10 +175,20 @@ cost:
       duration_minutes: 12
       recorded_at: 2026-12-04
       notes: "Re-summed by the orchestrator from the complete verify round 5 subagent transcript (36 messages, each message.id counted once at its largest output), replacing the floor. Verdict approved at 2edf4bc. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "orchestrator ship session, not separately metered"
   totals:
     tokens_total: 44478638
     estimated_usd: 0.00
-    session_count: 11
+    session_count: 12
+shipped_at: 2026-12-04
 ---
 
 # SPEC-007: Reader core: tokenizer, own number grammar, `ParseOptions` and size limits checked before allocation, `ParseError` and `Warning` types with line and column
@@ -336,34 +346,18 @@ Written before build and watched failing first. Test names are the contract; inp
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback and the five verify rounds; edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Settle where a token ends and which layer owns a rule when the spec is written. The spec said the scanner rejects non-ASCII outside a comment or `TITLE`, but gave the scanner no way to know it was on a `TITLE` line; round 1 found `TITLE "café"` refused, and the fix put the rule in the scanner after the fact. The same gap, "the first token ends at a space or tab", produced the neighbouring mutants of rounds 2 to 4 (a tab separator, padded columns, `#` and a quote touching the keyword, `TITLE` as another keyword's value). I also ran the orchestrator on Sonnet although the tier map says Opus for design.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Recorded as signals, not edited now: (a) list every edge of a parsing rule as one mutant family in the first verify round; (b) give verify rounds a stop rule, so a survivor goes on a punch list only if it changes output on input a real file could contain; (c) a spec paragraph for a token rule should say where the token ends; (d) the orchestrator should run on the tier the tier map names for design. The brief's reader table and `guidance/questions.yaml` were updated at design for the two decisions (DEC-005 wins on the two open rows; the 250-byte limit does not count the terminator).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Carried into SPEC-008 (section "Carried from SPEC-007"): `TITLE` quoting and the text after the closing quote; size tokens over 10 digits are refused even when small; the `TooLarge` row-count and byte-cost branch is unreachable for sizes up to 256 and untested (S07). Optional: one test for a `TITLE` line over 250 bytes (T32).
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify (round 1: `TITLE` with non-ASCII refused by the scanner, a design gap, plus five untested column and boundary rules; rounds 2 to 4: test-only gaps on the `TITLE` first-token rule, found by mutation).
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — none. The reader core is internal plumbing; `parse` arrives with SPEC-008. What now exists is the line, token and number layer with every lenient and strict rule in one table, and hostile sizes refused before any allocation.
