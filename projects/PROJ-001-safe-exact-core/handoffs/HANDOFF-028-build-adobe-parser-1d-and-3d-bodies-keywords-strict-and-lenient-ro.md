@@ -328,3 +328,16 @@ Spec items with no mutant able to change the output: "a trailing comment stored"
 
 4. **Which kind of context problem was the worst one above?**
    — none
+
+### Rework 1 note (verify round 1)
+
+Verify round 1 returned a punch list of missing tests; no parser code changed. Added to `tests/parse.rs`:
+
+- `repeat_title_before_value` (`TITLE "a"` then `TITLE b`: `RepeatedKeyword` at (2,1), both modes). Mutant O4 (title quoting checked before the repeat) killed.
+- `domain_checked_at_first_data_row` (inverted domain, then `nan 0 0`: `BadDomain` at (3,14), both modes). Mutant D12 (values converted before the header-end domain check) killed; `nan_row_in_header_and_after_data` also fails on it.
+- `keyword_after_data_value_ignored` (`LUT_3D_SIZE 999` after the rows: only `KeywordAfterData (10,1)`, strict `Strict(KeywordAfterData)`). Mutant K8 (value converted on the ignored line) killed.
+- `scanner_and_reader_rules_run_line_by_line` (warning order `UnknownKeyword (2,1)`, `NonAsciiText (3,6)`; and `RepeatedKeyword (2,1)` ahead of a non-ASCII byte on line 3). Mutant S3 (the next line scanned before the reader handles this one) killed.
+
+Added to `tests/corpus.rs`: `pinned_classes_match_manifest_red` (a doctored manifest cell for `bom.cube` gives exactly one failure naming that file; the committed manifest is the control).
+
+`just gates` (host, MSRV 1.90, wasm and the rest) passes. Tokens for this rework turn alone: 2,388,774 (input 14, cache creation 11,792, cache read 2,368,060, output 8,908, 6 messages), a floor measured before the final commit and push. `tokens_total` in the front-matter above still covers the original build turn; `cost.sessions` is left to `just handback-sync`.
