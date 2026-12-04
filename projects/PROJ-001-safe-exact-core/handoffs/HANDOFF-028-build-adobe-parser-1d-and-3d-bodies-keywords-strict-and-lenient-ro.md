@@ -57,7 +57,7 @@ handback:
   pr: 44
   completed_at: 2026-12-04
   notes: "Floor: this agent's own subagent transcript, messages deduplicated by message.id with the largest output_tokens each, measured before the handback commit, the push and the CI wait. No sub-agents were spawned."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-028: Adobe parser: 1D and 3D bodies, keywords, strict and lenient rows, `Cube` construction, corpus manifest check
