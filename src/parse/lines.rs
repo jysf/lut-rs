@@ -845,6 +845,36 @@ mod tests {
     }
 
     #[test]
+    fn title_must_be_a_whole_token() {
+        // A quote or a `#` touching `TITLE` makes a different token, not the keyword.
+        assert_errors_both(
+            b"TITLE\"caf\xC3\xA9\"\n",
+            error(1, 10, ParseErrorKind::NonAscii),
+        );
+        let lines = assert_warns_then_errors(
+            b"TITLE\"a#b\"\n",
+            warning(1, 8, WarningKind::TrailingComment),
+        );
+        assert_eq!(lines.first().expect("line").content, b"TITLE\"a");
+        let lines =
+            assert_warns_then_errors(b"TITLE#x\n", warning(1, 6, WarningKind::TrailingComment));
+        assert_eq!(lines.first().expect("line").content, b"TITLE");
+    }
+
+    #[test]
+    fn title_as_another_keywords_value_is_not_the_keyword() {
+        assert_errors_both(
+            b"DOMAIN_MIN TITLE \"caf\xC3\xA9\"\n",
+            error(1, 22, ParseErrorKind::NonAscii),
+        );
+        let lines = assert_warns_then_errors(
+            b"LUT_3D_SIZE TITLE # x\n",
+            warning(1, 19, WarningKind::TrailingComment),
+        );
+        assert_eq!(lines.first().expect("line").content, b"LUT_3D_SIZE TITLE");
+    }
+
+    #[test]
     fn tokens_carry_columns() {
         let lines = assert_silent(b"  1  0.5\t-2  \n");
         let line = lines.first().expect("one line");

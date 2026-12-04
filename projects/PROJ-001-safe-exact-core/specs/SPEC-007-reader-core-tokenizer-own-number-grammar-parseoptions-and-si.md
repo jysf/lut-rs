@@ -192,7 +192,7 @@ Written before build and watched failing first. Test names are the contract; inp
   - `"warning_once_per_kind"`: 100 000 blank lines in strict mode yield exactly one warning.
   - `"strict_stops_at_first_error"`.
   - `"title_text_valid_non_ascii"`, `"title_text_keeps_hash"`, `"title_text_invalid_utf8_errors_both_modes"`, `"title_rule_is_only_for_the_title_keyword"`: the `TITLE` rule above, with columns.
-  - `"title_after_a_tab"`, `"title_text_column_counts_padding"`, `"title_hash_near_the_closing_quote"`, `"title_after_line_one"`, `"title_rule_needs_title_as_the_first_token"`, `"title_text_check_covers_text_after_a_hash"`, `"title_keyword_in_any_case"`: the `TITLE` rule at the edges (tab after the keyword, padding, a `#` next to a closing quote, later lines, `TITLE` as a later token, text after a `#`, any keyword case), with exact columns.
+  - `"title_after_a_tab"`, `"title_text_column_counts_padding"`, `"title_hash_near_the_closing_quote"`, `"title_after_line_one"`, `"title_rule_needs_title_as_the_first_token"`, `"title_text_check_covers_text_after_a_hash"`, `"title_keyword_in_any_case"`, `"title_must_be_a_whole_token"`, `"title_as_another_keywords_value_is_not_the_keyword"`: the `TITLE` rule at the edges (tab after the keyword, padding, a `#` next to a closing quote, later lines, `TITLE` as a later token, text after a `#`, any keyword case), with exact columns.
   - `"lone_cr_after_250_bytes_only_warns_lone_cr"`, `"final_251_byte_line_without_terminator"`, `"columns_count_leading_padding"`: terminator and padding columns.
 - **`src/parse/number.rs`** unit tests
   - One test per accepted and rejected form in the grammar paragraph with the exact `NumberError`, in both modes where the mode matters (`+5`, `5.`).

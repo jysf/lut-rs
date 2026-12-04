@@ -210,6 +210,11 @@ this — it transcribes it. The reflection questions are part of completion.*
 4. **Which kind of context problem was the worst one above?**
    — actionability
 
+### Rework 4 note (verify round 4, tests only, at 4f73bfe)
+
+- **Tests added to `src/parse/lines.rs` (code unchanged), passing on the unchanged code first:** `title_must_be_a_whole_token` (`TITLE"café"`, `TITLE"a#b"`, `TITLE#x`) and `title_as_another_keywords_value_is_not_the_keyword` (`DOMAIN_MIN TITLE "café"`, `LUT_3D_SIZE TITLE # x`), both modes with exact kind, line, column and content. Named in SPEC-007's Failing Tests list.
+- **Mutants built and killed (each alone, then restored):** T24 a token ending at a quote counts as TITLE and T27 a token ending at `#` counts as TITLE (each killed by `title_must_be_a_whole_token`); T26 TITLE recognised as the second token (killed by `title_as_another_keywords_value_is_not_the_keyword` and by every earlier TITLE test).
+
 ### Rework 3 note (verify round 3, tests only, at 0d415a3)
 
 - **Tests added to `src/parse/lines.rs` (code unchanged), all passing on the unchanged code first:** `title_rule_needs_title_as_the_first_token`, `title_text_check_covers_text_after_a_hash`, `title_keyword_in_any_case` (Title, tItLe, title, TITLE). The rework-2 tests and these are now named in SPEC-007's Failing Tests list.
