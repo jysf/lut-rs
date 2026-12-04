@@ -734,6 +734,77 @@ mod tests {
     }
 
     #[test]
+    fn title_after_a_tab() {
+        let lines = assert_warns_then_errors(
+            b"TITLE\t\"caf\xC3\xA9\"\n",
+            warning(1, 11, WarningKind::NonAsciiText),
+        );
+        assert_eq!(
+            lines.first().expect("line").content,
+            b"TITLE\t\"caf\xC3\xA9\""
+        );
+        let lines = assert_silent(b"TITLE\t\"a # b\"\n");
+        let line = lines.first().expect("line");
+        assert_eq!(line.class, LineClass::Keyword);
+        assert_eq!(line.content, b"TITLE\t\"a # b\"");
+    }
+
+    #[test]
+    fn title_text_column_counts_padding() {
+        let lines = assert_warns_then_errors(
+            b"  TITLE \"caf\xC3\xA9\"\n",
+            warning(1, 13, WarningKind::NonAsciiText),
+        );
+        assert_eq!(
+            lines.first().expect("line").content,
+            b"TITLE \"caf\xC3\xA9\""
+        );
+        // Trailing padding must not switch the text check off.
+        let lines = assert_warns_then_errors(
+            b"TITLE \"caf\xC3\xA9\"  \n",
+            warning(1, 11, WarningKind::NonAsciiText),
+        );
+        assert_eq!(
+            lines.first().expect("line").content,
+            b"TITLE \"caf\xC3\xA9\""
+        );
+        assert_errors_both(
+            b"  TITLE \"ab\xFF\"  \n",
+            error(1, 12, ParseErrorKind::InvalidUtf8),
+        );
+    }
+
+    #[test]
+    fn title_hash_near_the_closing_quote() {
+        for value in [&b"TITLE \"a#\""[..], b"TITLE \"a\"#x", b"TITLE \"a\" # x"] {
+            let mut src = value.to_vec();
+            src.push(b'\n');
+            let lines = assert_silent(&src);
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines.first().expect("line").content, value);
+        }
+    }
+
+    #[test]
+    fn title_after_line_one() {
+        let lines = assert_warns_then_errors(
+            b"# a\nTITLE \"caf\xC3\xA9\"",
+            warning(2, 11, WarningKind::NonAsciiText),
+        );
+        assert_eq!(lines.get(1).expect("second line").number, 2);
+        let lines = assert_warns_then_errors(
+            b"LUT_3D_SIZE 2\n0 0 0\n1 1 1\nTITLE \"caf\xC3\xA9\"\n",
+            warning(4, 11, WarningKind::NonAsciiText),
+        );
+        assert_eq!(lines.get(3).expect("fourth line").number, 4);
+        let lines = assert_silent(b"0 0 0\nTITLE \"a # b\"\n");
+        assert_eq!(
+            lines.get(1).expect("second line").content,
+            b"TITLE \"a # b\""
+        );
+    }
+
+    #[test]
     fn tokens_carry_columns() {
         let lines = assert_silent(b"  1  0.5\t-2  \n");
         let line = lines.first().expect("one line");

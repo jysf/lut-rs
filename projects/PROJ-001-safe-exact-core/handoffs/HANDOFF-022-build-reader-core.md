@@ -210,6 +210,11 @@ this — it transcribes it. The reflection questions are part of completion.*
 4. **Which kind of context problem was the worst one above?**
    — actionability
 
+### Rework 2 note (verify round 2, tests only, at 758dfac)
+
+- **Tests added to `src/parse/lines.rs` (code unchanged):** `title_after_a_tab`, `title_text_column_counts_padding`, `title_hash_near_the_closing_quote`, `title_after_line_one`, each in both modes with exact kind, line and column, and full content kept (`#` included) in the silent cases. All passed on the unchanged code before any mutant was built.
+- **Mutants built and killed (each run alone, then restored):** T03 split on space only (killed by `title_after_a_tab`); T07 text column ignores leading padding and T16 text check skipped when trailing padding exists (both killed by `title_text_column_counts_padding`); T10 a `#` right after a quote stripped and T11 a `#` just before a quote stripped (both killed by `title_hash_near_the_closing_quote`); a `#` after a space stripped (killed by four tests); T12 TITLE recognised only on line 1 (killed by `title_after_line_one`).
+
 ### Rework note (verify round 1, punch list at a10942c)
 
 - **Tests added first:** `lone_cr_after_250_bytes_only_warns_lone_cr`, `final_251_byte_line_without_terminator`, `columns_count_leading_padding`, and the four `title_*` tests. On the unchanged code the `title_*` tests and the strict half of the indented-comment case failed; the terminator and padding-column tests passed at once, because the code already counted columns after padding, so they pin behaviour rather than drive a fix.
