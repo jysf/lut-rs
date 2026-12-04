@@ -55,7 +55,7 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-05-20
-    last_touched: 2026-06-12
+    last_touched: 2026-12-03
     raised_by: claude
     notes: "At bar (N=3). Codify at the owning stage's close — spec template / Prompt 2b should require each flag's default, not just its accepted values. Do NOT codify mid-stage."
 
@@ -117,142 +117,142 @@ signals:
     summary: "Cost entries summed before the final commit are floors; build and verify prompts should say to sum after the last commit or label a floor."
     evidence: "SPEC-001: build rounds 1 to 3 and verify rounds 1 to 4 were all recorded as floors and re-summed. SPEC-002: build and rework figures re-summed twice. SPEC-003: rework turn recorded at 320,622, re-summed at 3,181,158 (ten times low). SPEC-004: first build turn 9,551,667 against 14,972,715 re-summed"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-02
-    last_touched: 2026-12-02
+    last_touched: 2026-12-03
     raised_by: claude
-    notes: "Edit projects/_templates/prompts/cost-snippet.md at STAGE-001 close."
+    notes: "Edit projects/_templates/prompts/cost-snippet.md at STAGE-001 close. Stage-close 2026-12-03: accept-and-schedule. Evidence now from SPEC-002 to SPEC-006 (a self-reported cost was a floor every time). Land in the build prompt template and docs/cost-tracking.md in the first spec of the next stage."
   - id: deny-gate-dev-dependencies
     type: risk
     summary: "cargo-deny 0.19.9 does not check dev-dependencies, so the deny gate cannot see lut-cube or ocio."
     evidence: "SPEC-001 build finding, DEC-001 amendment"
     bar: null
-    status: open
+    status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-02
-    last_touched: 2026-12-02
+    last_touched: 2026-12-03
     raised_by: claude
-    notes: "Add a manifest-copy dev-dependency check to the deny gate before the first dev-dependency lands (SPEC-004 or SPEC-005)."
+    notes: "Add a manifest-copy dev-dependency check to the deny gate before the first dev-dependency lands (SPEC-004 or SPEC-005). Stage-close 2026-12-03: defer-with-trigger. Revisit when the first dev-dependency is proposed (a reader spec or a property-test dependency)."
   - id: dec-012-confidence
     type: process-debt
     summary: "DEC-012 confidence is 0.7; raise it now that the wasm32-wasip1 and thumbv7m jobs ran green."
     evidence: "SPEC-001 verify round 4, CI run 46944735650"
     bar: null
-    status: open
+    status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-02
-    last_touched: 2026-12-02
+    last_touched: 2026-12-03
     raised_by: claude
-    notes: "Also pin the cost-data checkout by SHA."
+    notes: "Also pin the cost-data checkout by SHA. Stage-close 2026-12-03: defer-with-trigger. Revisit when the first test must run under wasmtime (SPEC-005 gated its file off on WASI, so this is the first real data point: the wasm run executes no corpus tests)."
   - id: build-prompt-cost-writer
     type: process-debt
     summary: "The build prompt says the builder appends its build session to cost.sessions; AGENTS.md says handback-sync does that. The two disagree."
     evidence: "SPEC-002 build handback deviations; handback-sync treats a matching handoff as a duplicate, a mismatch appends a second entry"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-02
-    last_touched: 2026-12-02
+    last_touched: 2026-12-03
     raised_by: claude
-    notes: "Pick one writer in projects/_templates/prompts and AGENTS.md; also say a self-reported cost is a floor until re-summed after the last commit."
+    notes: "Pick one writer in projects/_templates/prompts and AGENTS.md; also say a self-reported cost is a floor until re-summed after the last commit. Stage-close 2026-12-03: accept-and-schedule with cost-sum-after-final-commit: one writer (handback-sync) named in the build prompt template."
   - id: estimated-usd-zero-looks-free
     type: process-debt
     summary: "cost.totals.estimated_usd reads 0.00 when every session's estimated_usd is null, which looks free rather than unknown."
     evidence: "SPEC-002 and SPEC-003 verify rounds both noted it; handback-sync writes the total"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "Have handback-sync leave estimated_usd null when no session has a value, or add the list rates to docs/cost-tracking.md."
+    notes: "Have handback-sync leave estimated_usd null when no session has a value, or add the list rates to docs/cost-tracking.md. Stage-close 2026-12-03: accept-and-schedule. Seen in every shipped spec; fix handback-sync to leave estimated_usd null when no session has one, or add rates to docs/cost-tracking.md."
   - id: value-independent-checks-limits
     type: lesson
     summary: "A self-test check that reads a printed line (a filter graph, an interpolation read back) closes output-equivalent mutants, but cannot catch a print that differs from what is passed to the tool; and a just-over case at 1e-4 does not catch an added slack of 1e-5."
     evidence: "SPEC-004 verify round 2: mutants N3, N7, N17 (print differs from call) and N13, N15 (1e-5 slack) survive"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "At design, name the margin at which the just-over case must still fail, and where possible observe the tool's own parse (its verbose log) instead of a print."
+    notes: "At design, name the margin at which the just-over case must still fail, and where possible observe the tool's own parse (its verbose log) instead of a print. Stage-close 2026-12-03: accept-and-schedule. Add to the design checklist: for each rule ask whether a check can tell the right call from the nearest wrong one with the same output, and name the margin at which a just-over case must still fail."
   - id: selftest-host-cannot-show-strict-red
     type: lesson
     summary: "A self-test run on a host where some outputs really differ cannot show the strict path red for those files, because the case is red with or without the damage; only the container run has teeth."
     evidence: "SPEC-005 verify round 2: mutant N16 survives on the host and in a simulated container, and is caught only by the container job"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "A host-tools wrapper with ORACLE_HOST unset gives a cheap simulated container mode for mutation runs; say in the spec which cases only the container can show."
+    notes: "A host-tools wrapper with ORACLE_HOST unset gives a cheap simulated container mode for mutation runs; say in the spec which cases only the container can show. Stage-close 2026-12-03: accept-and-schedule. Spec design says which cases only the container (or CI) can show."
   - id: pinned-list-same-file
     type: lesson
     summary: "Pinning a list with a literal in the same test file closes removal mutants but not a consistent edit of list and pin."
     evidence: "SPEC-005 verify round 2: R11 goes red only as a type error; N7 (a host-stable file added to HOST_DIFFERS) survives"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "Pin against an independent source (the brief's table, a sidecar) or loop the red case over every member."
+    notes: "Pin against an independent source (the brief's table, a sidecar) or loop the red case over every member. Stage-close 2026-12-03: accept-and-schedule. Pin lists against an independent source or loop the red case over every member; add to the design checklist."
   - id: corpus-spec-wording-conflicts
     type: process-debt
     summary: "The build spec held two internal wording conflicts that the builder, as a subagent, resolved alone."
     evidence: "SPEC-005 handback: 'appears once' against 'two files for pair rows'; 'record as open' against 'three allowed values'"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "At design, re-read each Failing Test against each Output and acceptance line for conflicts before writing the handoff."
+    notes: "At design, re-read each Failing Test against each Output and acceptance line for conflicts before writing the handoff. Stage-close 2026-12-03: accept-and-schedule. At design, re-read each Failing Test against each Output and acceptance line before writing the handoff."
   - id: probe-network-claims
     type: lesson
     summary: "A builder's claim that a red case needs the network is untested; a copy of a provisioned cache often lets the case run offline."
     evidence: "SPEC-006 verify round 2: the venv repair case ran offline because the kept wheel installs from the download directory"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "At design, say which cases need the network and probe each with a seeded cache."
+    notes: "At design, say which cases need the network and probe each with a seeded cache. Stage-close 2026-12-03: accept-and-schedule. Spec says which cases need the network and probes each with a seeded cache."
   - id: test-hook-exit-code
     type: lesson
     summary: "A test-only hook that stops a script early must exit with a code no real run produces, and must be shown red when a caller sets it."
     evidence: "SPEC-006 verify round 2: the stop hook exited 0, so a stray environment variable ended a real self-test early with a pass"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "Name the hook and its exit code in the spec."
+    notes: "Name the hook and its exit code in the spec. Stage-close 2026-12-03: accept-and-schedule. Spec names any test-only hook and its exit code."
   - id: gh-run-log-drops-steps
     type: lesson
     summary: "gh run view --log can drop whole step logs, so a claim that a step ran or was not skipped needs the job logs read through the API."
     evidence: "SPEC-006 verify round 3: the Ubuntu native-selftest step was missing from gh run view --log and present in gh api .../jobs/<id>/logs"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "Use gh api repos/<owner>/<repo>/actions/jobs/<id>/logs for such claims."
+    notes: "Use gh api repos/<owner>/<repo>/actions/jobs/<id>/logs for such claims. Stage-close 2026-12-03: accept-and-schedule. Verify prompts say to read job logs through gh api before claiming a step ran."
   - id: harness-mutant-needs-pair
     type: lesson
     summary: "A mutant of the test harness alone shows nothing; pair it with a real-code fault that only that harness reaches."
     evidence: "SPEC-006 verify round 3: H02 (nested() accepts any non-zero exit) survived alone and was caught only together with F01"
     bar: null
-    status: open
+    status: accepted
     disposition_at: stage-close
     first_flagged: 2026-12-03
     last_touched: 2026-12-03
     raised_by: claude
-    notes: "When mutating a harness, list the real faults its exactness is meant to catch."
+    notes: "When mutating a harness, list the real faults its exactness is meant to catch. Stage-close 2026-12-03: accept-and-schedule. Verify prompts say to pair a harness mutant with a real fault."
 

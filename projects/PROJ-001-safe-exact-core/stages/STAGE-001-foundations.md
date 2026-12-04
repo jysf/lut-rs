@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-001                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: lut-rs
 
 created_at: 2026-12-02
-shipped_at: null
+shipped_at: 2026-12-03
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -130,21 +130,30 @@ and on the scripts.
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped. Run Prompt 1c (Stage Ship) in
-FIRST_SESSION_PROMPTS.md to draft this.*
-
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m — only if this stage was
-  framed with `just frame-stage`. Counts outlines whose scope held from frame to
-  ship. A low number means framing ran ahead of what was knowable; a high one
-  means it's paying for itself.>
-- **What changed between starting and shipping?** <one sentence>
+- **Did we deliver the outcome in "What This Stage Is"?** Yes, with one criterion that did not hold as written. The crate skeleton and gates, the table types, the provenance ledger, the oracle (container and native), and the test corpus all shipped, each shown red for its stated reason. The criterion "an identity LUT compares at zero error in both tools" is false: measured identities are about 1e-7 in OCIO and within one code in ffmpeg (0.97 to 0.99 exact), so exactness gates need measured bounds. Recorded as `identity-baseline` and `oracle-identity-baseline` for the architect, and DEC-009's 99.9% exact bound cannot hold for an identity.
+- **How many specs did it actually take?** Six against five planned: SPEC-006 (native oracle mode) was added mid-stage so the oracle does not need Docker. Cost across the stage: 239.4M tokens (SPEC-001 38.9M, SPEC-002 12.3M, SPEC-003 13.6M, SPEC-004 26.5M, SPEC-005 67.7M, SPEC-006 80.5M). Verify rounds: SPEC-001 three, SPEC-002 two punch lists, SPEC-003 punch list then approved, SPEC-004 punch list then approved, SPEC-005 punch list then approved, SPEC-006 two punch lists then approved.
+- **How many outlines survived unchanged?** n/a (the stage was not framed with `just frame-stage`).
+- **What changed between starting and shipping?** The oracle moved from a container-only design to native-first (SPEC-006), and the corpus and oracle work cost far more than the foundations: the last two specs are 148M of the 239M, driven by tests that could not yet show their own rules red.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Every
-  `type: lesson` signal in `/guidance/signals.yaml` owned by this stage close
-  was walked — codified (at its bar), left `watch`, or dropped. No silent carry.
-  - <note what codified / what's still watch + its N>
+  - Design checklist: for each rule ask whether a check can tell the right call from the nearest wrong one with the same output, and probe that input (signals `value-independent-checks-limits`, `pinned-list-same-file`, `selftest-host-cannot-show-strict-red`).
+  - Spec design names test-only hooks and their exit codes, which cases need the network (probed with a seeded cache), and re-reads Failing Tests against Outputs for wording conflicts.
+  - Build prompt names `handback-sync` as the only writer of `cost.sessions`, and a self-reported cost is a floor until re-summed (signals `cost-sum-after-final-commit`, `build-prompt-cost-writer`, `estimated-usd-zero-looks-free`).
+  - Verify prompts: read job logs through `gh api`, and pair a harness mutant with a real fault.
+- **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-03. Accepted and scheduled: `cost-sum-after-final-commit`, `build-prompt-cost-writer`, `estimated-usd-zero-looks-free`, `value-independent-checks-limits`, `selftest-host-cannot-show-strict-red`, `pinned-list-same-file`, `corpus-spec-wording-conflicts`, `probe-network-claims`, `test-hook-exit-code`, `gh-run-log-drops-steps`, `harness-mutant-needs-pair`. Still watch with a trigger: `flag-default-explicitness` (N unchanged), `deny-gate-dev-dependencies` (first dev-dependency), `dec-012-confidence` (first test under wasmtime). Nothing was codified: none meets its bar.
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items — record below-bar ones as `watch` signals; don't codify yet>
+  - The oracle differs by platform in the last printed digit, so tier-2 corpus bytes are the container's and a macOS host sees INFO for three files. The spec should say which results are platform-stable before any release gate uses them.
+  - A subagent builder cannot ask: two spec wording conflicts were resolved alone in SPEC-005. Resolve conflicts at design.
+
+### Carried to the next stage's backlog
+
+- Pin the `HOST_DIFFERS` list and loop its host-mode red case over both host-stable files; add a container-mode red case for the sidecar checksum; add an OCIO version guard to `observe_ocio.sh --update`.
+- Harden `nested()` in `oracle/selftest.sh` to check the hook's message; key `tests/corpus/regen_tier2.sh` host leniency to the native mode, so the default macOS run no longer needs `CORPUS_ASSUME_HOST=1`.
+- Run Linux aarch64 native mode once (wheel hashes are pinned; it has never run).
+- Pin the corpus expected outcomes to the brief's cells and DEC-005 (SPEC-005 verify item 10).
+- Provenance rows P-01, P-02, P-08 and P-09 are still unverified.
+
+### Open for the architect (guidance/questions.yaml)
+
+- `native-oracle-dec`: whether the container job stays a required check, and DEC-013 (native oracle mode, `proposed`). Deferred: DEC-013 stays proposed until accepted.
+- `identity-baseline`, `oracle-identity-baseline`: the DEC-009 99.9% bound and the identity baselines.
+- `corpus-brief-vs-dec005-rows`, `corpus-ocio-accept-reject`, `corpus-tier3-authorship`, `corpus-identity-65-not-committed`, `corpus-line-length-terminator`, `corpus-resolve-3d-only-identical`.
