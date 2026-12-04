@@ -211,3 +211,48 @@ signals:
     last_touched: 2026-12-03
     raised_by: claude
     notes: "At design, re-read each Failing Test against each Output and acceptance line for conflicts before writing the handoff."
+  - id: probe-network-claims
+    type: lesson
+    summary: "A builder's claim that a red case needs the network is untested; a copy of a provisioned cache often lets the case run offline."
+    evidence: "SPEC-006 verify round 2: the venv repair case ran offline because the kept wheel installs from the download directory"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "At design, say which cases need the network and probe each with a seeded cache."
+  - id: test-hook-exit-code
+    type: lesson
+    summary: "A test-only hook that stops a script early must exit with a code no real run produces, and must be shown red when a caller sets it."
+    evidence: "SPEC-006 verify round 2: the stop hook exited 0, so a stray environment variable ended a real self-test early with a pass"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "Name the hook and its exit code in the spec."
+  - id: gh-run-log-drops-steps
+    type: lesson
+    summary: "gh run view --log can drop whole step logs, so a claim that a step ran or was not skipped needs the job logs read through the API."
+    evidence: "SPEC-006 verify round 3: the Ubuntu native-selftest step was missing from gh run view --log and present in gh api .../jobs/<id>/logs"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "Use gh api repos/<owner>/<repo>/actions/jobs/<id>/logs for such claims."
+  - id: harness-mutant-needs-pair
+    type: lesson
+    summary: "A mutant of the test harness alone shows nothing; pair it with a real-code fault that only that harness reaches."
+    evidence: "SPEC-006 verify round 3: H02 (nested() accepts any non-zero exit) survived alone and was caught only together with F01"
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-03
+    last_touched: 2026-12-03
+    raised_by: claude
+    notes: "When mutating a harness, list the real faults its exactness is meant to catch."
+
