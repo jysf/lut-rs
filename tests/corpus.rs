@@ -3041,7 +3041,11 @@ fn other_tiers_parse() {
         assert_eq!(shaper.size(), 1024, "{rel}");
         assert_eq!(
             shaper.domain(),
-            Domain::new([-0.006_917_f32; 3], [222.860_901_f32; 3]).expect("valid range"),
+            Domain::new(
+                [-0.006_917_f32; 3],
+                ["222.860901".parse::<f32>().expect("plain decimal"); 3]
+            )
+            .expect("valid range"),
             "{rel}"
         );
         assert_eq!(lut.size(), 17, "{rel}");
