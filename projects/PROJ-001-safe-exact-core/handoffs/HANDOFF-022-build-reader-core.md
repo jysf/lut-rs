@@ -57,7 +57,7 @@ handback:
   pr: 40
   completed_at: 2026-12-04
   notes: "Floor: measured from this agent's own transcript (46 deduplicated messages, subagents/ file of this agent) before the handback commit, the advance-cycle run and the CI wait, so it excludes those steps; no sub-agents were spawned. estimated_usd is null because the repo holds no list rates for claude-sonnet-5-5."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-04
 ---
 
 # HANDOFF-022: <Task Title — same as the spec's title>

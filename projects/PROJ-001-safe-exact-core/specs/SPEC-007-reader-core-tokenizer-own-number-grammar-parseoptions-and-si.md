@@ -69,11 +69,116 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 35000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "orchestrator session (design, handoffs, prompts), not separately metered; ran as Sonnet 5.5 although tier_map.design is Opus"
+    - cycle: build
+      handoff: HANDOFF-022
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 9782508
+      estimated_usd: null
+      duration_minutes: 11
+      recorded_at: 2026-12-04
+      notes: "First build turn, re-summed from the complete build subagent transcript (57 messages, each message.id counted once at its largest output), replacing the 7,365,594 floor. Reworks 1 to 4 after verify rounds 1 to 4 are recorded as separate build sessions below. estimated_usd null: rates not applied."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4099660
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "Rework 1 after verify round 1 (17 messages in this turn, each message.id counted once at its largest output, from the complete builder transcript). estimated_usd null: rates not applied."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 2317591
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "Rework 2 after verify round 2 (9 messages in this turn, from the complete builder transcript). estimated_usd null: rates not applied."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 1861602
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "Rework 3 after verify round 3 (7 messages in this turn, from the complete builder transcript). estimated_usd null: rates not applied."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 1639959
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "Rework 4 after verify round 4 (6 messages in this turn, from the complete builder transcript). estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-023
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 7192204
+      estimated_usd: null
+      duration_minutes: 75
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (46 messages, each message.id counted once at its largest output), replacing the floor. Verdict punch list at a10942c. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-024
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4543411
+      estimated_usd: null
+      duration_minutes: 15
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (37 messages, each message.id counted once at its largest output), replacing the floor. Verdict punch list at 758dfac. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-025
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4436165
+      estimated_usd: null
+      duration_minutes: 35
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 3 subagent transcript (38 messages, each message.id counted once at its largest output), replacing the floor. Verdict punch list at 0d415a3. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-026
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4743397
+      estimated_usd: null
+      duration_minutes: 10
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 4 subagent transcript (42 messages, each message.id counted once at its largest output), replacing the floor. Verdict punch list at 4f73bfe. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-027
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3862141
+      estimated_usd: null
+      duration_minutes: 12
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 5 subagent transcript (36 messages, each message.id counted once at its largest output), replacing the floor. Verdict approved at 2edf4bc. estimated_usd null: rates not applied."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 44478638
+    estimated_usd: 0.00
+    session_count: 11
 ---
 
 # SPEC-007: Reader core: tokenizer, own number grammar, `ParseOptions` and size limits checked before allocation, `ParseError` and `Warning` types with line and column
