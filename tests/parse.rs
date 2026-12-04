@@ -534,6 +534,59 @@ fn keyword_after_data_does_not_change_dialect() {
 }
 
 #[test]
+fn keyword_after_the_first_data_row_does_not_change_dialect() {
+    // The very first data row ends the header, so the keyword on the next line is late.
+    for line in [
+        "LUT_IN_VIDEO_RANGE",
+        "LUT_3D_INPUT_RANGE 0 2",
+        "LUT_1D_SIZE 2",
+    ] {
+        let src = format!(
+            "LUT_3D_SIZE 2\n0 0 0\n{line}\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+        );
+        let parsed = warns_then_errors(
+            &src,
+            &[warn(3, 1, WarningKind::KeywordAfterData)],
+            strict_err(3, 1, WarningKind::KeywordAfterData),
+        );
+        assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{line}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default(), "{line}");
+        assert_eq!(d3(&parsed).domain(), Domain::UNIT, "{line}");
+    }
+}
+
+#[test]
+fn resolve_keyword_token_must_be_whole() {
+    // A longer or shorter token is an unknown keyword, which does not make the file Resolve.
+    for token in [
+        "LUT_IN_VIDEO_RANGE2",
+        "LUT_IN_VIDEO_RANG",
+        "XLUT_OUT_VIDEO_RANGE",
+        "LUT_3D_INPUT_RANGES 0 1",
+        "LUT_1D_INPUT_RANG 0 1",
+    ] {
+        let src = file(&format!("LUT_3D_SIZE 2\n{token}\n"));
+        let parsed = warns_then_errors(
+            &src,
+            &[warn(2, 1, WarningKind::UnknownKeyword)],
+            strict_err(2, 1, WarningKind::UnknownKeyword),
+        );
+        assert_eq!(parsed.cube.dialect, Dialect::Adobe, "{token}");
+        assert_eq!(parsed.cube.video_range, VideoRange::default(), "{token}");
+    }
+    // Tabs end the token, and a trailing comment is a trailing comment.
+    let parsed = both_ok(&file("LUT_3D_SIZE 2\nLUT_OUT_VIDEO_RANGE\t\n"));
+    assert_eq!(parsed.cube.video_range, flags(false, true));
+    let src = file("LUT_3D_SIZE 2\nLUT_IN_VIDEO_RANGE # note\n");
+    let parsed = warns_then_errors(
+        &src,
+        &[warn(2, 20, WarningKind::TrailingComment)],
+        strict_err(2, 20, WarningKind::TrailingComment),
+    );
+    assert_eq!(parsed.cube.video_range, flags(true, false));
+}
+
+#[test]
 fn cube_new_dialect() {
     let d3_body = Body::D3(Lut3d::identity(2).expect("size"));
     let d1_body = Body::D1(Lut1d::identity(2).expect("size"));
