@@ -106,12 +106,12 @@ features (resample, compose, compare) in the way.
 
 ## Stage Plan
 
-- [ ] STAGE-001 (proposed) Foundations: crate skeleton and CI gates, table types and construction, oracle harness and corpus
-- [ ] STAGE-002 (not yet framed) Cube I/O: Adobe parser with size limits, Resolve dialect and shaper, error taxonomy with security fixtures and fuzzing, writer, encoding metadata
+- [x] STAGE-001 (shipped on 2026-12-03) Foundations: crate skeleton and CI gates, table types and construction, oracle harness and corpus
+- [ ] STAGE-002 (proposed) Cube I/O: Adobe parser with size limits, Resolve dialect and shaper, error taxonomy with security fixtures and fuzzing, writer, encoding metadata
 - [ ] STAGE-003 (not yet framed) Evaluation: trilinear, tetrahedral, apply paths and strength
 - [ ] STAGE-004 (not yet framed) GPU, performance and release: GPU export, benchmarks, v0.1 release
 
-**Count:** 0 shipped / 0 active / 4 pending
+**Count:** 1 shipped / 0 active / 3 pending
 
 Proposed spec backlog, to be confirmed when each stage is framed:
 
