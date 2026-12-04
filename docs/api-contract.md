@@ -16,7 +16,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Area | Items | Decision |
 |---|---|---|
 | Construction | `Domain::new`, `Lut3d::identity`, `bake`, `from_table`; `Lut1d` equivalents; `size`, `domain`, `table`, `into_table` accessors | DEC-004, DEC-006 |
-| Model | `Cube`, `Body`, `Encoding`, `Dialect`, `VideoRange` | DEC-004, DEC-007 |
+| Model | `Cube`, `Body` (SPEC-008); `Encoding`, `Dialect`, `VideoRange` to come | DEC-004, DEC-007 |
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `Precision::{Fixed(6), RoundTrip}` | DEC-007 |
 | Evaluation | `Lut3d::eval`, `Cube::eval(rgb, Interp)`; `Interp::{Trilinear, Tetrahedral}` | DEC-006 |
@@ -45,10 +45,43 @@ Deviations from the brief's API sketch: `bake` returns `TableError` (the closure
 non-finite value); `Domain` is built by `Domain::new`, not a struct literal; `Lut1d` sizes are
 `u32` because 65 536 does not fit `u16`; `into_table` and the size constants are added.
 
+## Reading (shipped by SPEC-008)
+
+- `parse(src: &[u8], opts: &ParseOptions) -> Result<Parsed, ParseError>`: turns the bytes of an
+  Adobe `.cube` file (1D or 3D) into a validated table or returns the first error in file order
+  with its line and column. The domain is checked when the header ends and the row count at the
+  end of the input; any other error anywhere in the file is reported instead. The parser walks
+  the input once through `LineScanner` and never holds a vector of lines, and it does not reserve
+  the declared row count up front. It never panics.
+- `Parsed { cube: Cube, warnings: Vec<Warning> }` (`#[non_exhaustive]`, `Clone, Debug,
+  PartialEq`, `Send + Sync`): warnings are in the order first seen, one per kind.
+- `Cube { title: Option<String>, comments: Vec<String>, body: Body, extra: Vec<(String,
+  String)> }` (`#[non_exhaustive]`, `Clone, Debug, PartialEq`, `Send + Sync`) with
+  `Cube::new(body) -> Cube` (no title, no comments, no extra). The fields are public.
+- `Body { D1(Lut1d), D3(Lut3d) }` (`Clone, Debug, PartialEq`, `Send + Sync`), not
+  `#[non_exhaustive]`; SPEC-009 adds `Shaped` in the change that produces it.
+- New `WarningKind`s: `UnknownKeyword`, `UnquotedTitle`, `TitleTrailingText`,
+  `KeywordAfterData`. New `ParseErrorKind`s: `RepeatedKeyword`, `RowCount { expected, found }`,
+  `BadDomain { reason: DomainError }`, `MissingSize`, `ValueCount { expected, found }` and
+  `Unsupported`. `Unsupported` is returned for a Resolve keyword (`LUT_1D_INPUT_RANGE`,
+  `LUT_3D_INPUT_RANGE`, `LUT_IN_VIDEO_RANGE`, `LUT_OUT_VIDEO_RANGE`) and for a file with both
+  size keywords, in both modes, until SPEC-009 reads them; SPEC-009 removes it.
+- Rules (the rows live in `diag.rs`): an unknown keyword warns and is kept in `extra`, strict
+  refuses it; an unquoted `TITLE` and text after the closing quote warn (the text is dropped),
+  strict refuses both; a keyword line after the first data row warns and is ignored, strict
+  refuses it; a known keyword repeated in the header (any case), a row count that differs from
+  the declared one and an inverted domain are errors in both modes. A line that starts with
+  `nan`, `inf` or `infinity` (any case) is a data row and is refused as a bad number, not read as
+  a keyword. Positions: the repeat at the second keyword; the domain at the offending value on
+  the later of the `DOMAIN_MIN` and `DOMAIN_MAX` lines; too many rows at the first extra row,
+  too few at the size value; a missing size at the first data row or the end of the input.
+- Size tokens are plain digits of any length; the value decides (`00000000017` is 17).
+  `declared_3d_rows` and `declared_1d_rows` return the size with the rows.
+
 ## Reader core types (shipped by SPEC-007)
 
-The public `parse` function and `Cube` arrive in SPEC-008; SPEC-007 ships the types it
-returns and takes, and the line, token and number layer under it.
+SPEC-007 ships the types `parse` returns and takes, and the line, token and number layer
+under it.
 
 - `ParseOptions { strict: bool, max_3d_size: u16, max_1d_size: u32 }` (`Clone, Debug,
   PartialEq, Eq`; `Default` is `false, 65, 65536`). Fields are public and the struct is not
@@ -61,12 +94,15 @@ returns and takes, and the line, token and number layer under it.
   order mark. `Display` is one line with no trailing newline and names the line and column.
 - `ParseErrorKind` (`#[non_exhaustive]`): `BadNumber { reason: NumberError }`,
   `SizeOutOfRange { size: u64, min: u32, max: u32 }`, `TooLarge { size: u32, limit: u32 }`,
-  `NonAscii`, `InvalidUtf8`, `LineTooLong { len: usize }`, `Strict(WarningKind)`.
+  `NonAscii`, `InvalidUtf8`, `LineTooLong { len: usize }`, `Strict(WarningKind)`, and
+  (SPEC-008) `RepeatedKeyword`, `RowCount`, `BadDomain`, `MissingSize`, `ValueCount`,
+  `Unsupported`.
 - `NumberError` (`#[non_exhaustive]`, `Copy`): `Empty`, `BadCharacter`, `NoDigits`,
   `BadExponent`, `TooLarge`.
 - `WarningKind` (`#[non_exhaustive]`, `Copy`): `Bom`, `Crlf`, `LoneCr`, `LineTooLong`,
   `IndentedComment`, `TrailingComment`, `BlankLine`, `KeywordCase`, `NumberTrailingDot`,
-  `NonAsciiText`. Each kind is reported once per input, at its first occurrence.
+  `NonAsciiText`, and (SPEC-008) `UnknownKeyword`, `UnquotedTitle`, `TitleTrailingText`,
+  `KeywordAfterData`. Each kind is reported once per input, at its first occurrence.
 - Every lenient-versus-strict decision is one row of the rule table in
   `src/parse/diag.rs` (`outcome`), which mirrors the manifest's lenient and strict columns.
   Strict mode does not simply turn warnings into errors: a blank line warns in strict mode and
@@ -74,8 +110,8 @@ returns and takes, and the line, token and number layer under it.
 - **Unstable, not part of the surface:** `lut_rs::__test_support` (`#[doc(hidden)]`)
   re-exports the crate-internal reader items (`scan_lines`, `parse_number`,
   `check_keyword`, `declared_3d_rows`, `declared_1d_rows`, `check_text`, `Sink`, and their
-  types) so integration tests can reach them. It changes or disappears without notice, and
-  SPEC-008 may remove it once the public `parse` is the test entry point.
+  types) so integration tests can reach them. It changes or disappears without notice; it stays
+  for the reader-core tests now that `parse` is public.
 
 ## Errors
 

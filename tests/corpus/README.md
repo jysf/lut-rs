@@ -1,8 +1,11 @@
 # Test corpus
 
-Files the reader, writer and evaluators are checked against (DEC-009, SPEC-005). Nothing here is
-read by the crate yet: no parser or writer exists, and STAGE-002 adds the tests that do. The
-suite passes with tiers 1 to 3 only; tier 4 is never needed.
+Files the reader, writer and evaluators are checked against (DEC-009, SPEC-005). The reader
+(`parse`) is checked against tiers 1 to 3 by `tests/corpus.rs` (SPEC-008): every tier-1 file in
+both modes against the manifest's `lenient` and `strict` columns and against a pinned outcome,
+with the three Resolve files refused as `Unsupported` until SPEC-009. No writer exists yet;
+STAGE-002 adds the tests that use one. The suite passes with tiers 1 to 3 only; tier 4 is never
+needed.
 
 | Tier | Where | Made by | Committed | Checked by |
 |---|---|---|---|---|
@@ -35,7 +38,7 @@ platform.
   OpenColorIO 2.6.0 did, from `observe_ocio.sh --update`) and `note`. A note records every place OCIO
   disagrees with the expected outcome and is never edited to make them agree. Where the brief's
   table and DEC-005 differ (a mix of `DOMAIN_*` and `*_INPUT_RANGE`, keyword case), the columns
-  record DEC-005 and the note starts with `OPEN:`.
+  record DEC-005; both rows were decided for DEC-005 on 2026-12-04 and their notes say so.
 - `tier1_property_checks` holds one byte-level predicate per reader file (the BOM bytes, CRLF
   everywhere, a line of exactly 251 bytes, and so on), so a file cannot drift away from its row.
   Line length counts the bytes before the line terminator; the brief does not say whether the

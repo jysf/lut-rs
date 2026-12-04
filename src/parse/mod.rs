@@ -1,6 +1,6 @@
-//! The reader core: lines, tokens, numbers and size limits, with one rule table.
+//! The reader: lines, tokens, numbers and size limits, with one rule table, and the
+//! file-level parser on top of them (`reader`).
 //!
-//! Nothing here builds a table or a cube; the file-level parser sits on top of this layer.
 //! Every lenient-versus-strict decision is made by [`diag::outcome`].
 
 pub(crate) mod diag;
@@ -9,6 +9,8 @@ pub(crate) mod limits;
 pub(crate) mod lines;
 pub(crate) mod number;
 pub(crate) mod options;
+mod reader;
 
 pub use diag::{NumberError, ParseError, ParseErrorKind, Warning, WarningKind};
 pub use options::ParseOptions;
+pub use reader::{Parsed, parse};

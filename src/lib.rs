@@ -1,8 +1,11 @@
 //! A small, pure-Rust library for `.cube` colour lookup tables.
 //!
 //! Status: the validated table types ([`Domain`], [`Lut1d`], [`Lut3d`]) and their
-//! construction errors exist, as do the reader's option, error and warning types
-//! ([`ParseOptions`], [`ParseError`], [`Warning`]). The `.cube` parser itself, writing, evaluating and applying 1D and 3D LUTs
+//! construction errors exist, and so does the Adobe `.cube` reader: [`parse`] turns the bytes of
+//! a 1D or 3D file into a [`Cube`] (a title, header comments, unknown keywords and a [`Body`])
+//! with the warnings it tolerated ([`Parsed`], [`ParseOptions`], [`ParseError`], [`Warning`]),
+//! in a lenient or a strict mode. The Resolve keywords are refused as
+//! [`ParseErrorKind::Unsupported`] for now. Writing, evaluating and applying 1D and 3D LUTs
 //! arrive in later changes.
 //!
 //! Design constraints that already hold:
@@ -29,8 +32,10 @@ mod model;
 mod parse;
 
 pub use error::{DomainError, SizeError, TableError};
-pub use model::{Domain, Lut1d, Lut3d};
-pub use parse::{NumberError, ParseError, ParseErrorKind, ParseOptions, Warning, WarningKind};
+pub use model::{Body, Cube, Domain, Lut1d, Lut3d};
+pub use parse::{
+    NumberError, ParseError, ParseErrorKind, ParseOptions, Parsed, Warning, WarningKind, parse,
+};
 
 /// Crate-internal reader items re-exported so integration tests can reach them. Not part
 /// of the documented surface and not stable: it changes or disappears without notice.
