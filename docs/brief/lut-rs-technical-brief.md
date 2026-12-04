@@ -174,12 +174,14 @@ The default reader is lenient and returns warnings; `strict` turns warnings into
 | CRLF or lone CR | Accept, warn | Error (the spec is LF-only) |
 | Leading UTF-8 BOM | Strip, warn | Error |
 | Non-ASCII outside comments and `TITLE` | Error | Error |
-| Line longer than 250 bytes (LF or CRLF not counted; decided 2026-12-04) | Accept, warn | Error |
+| Line longer than 250 bytes | Accept, warn | Error |
 | Row count ≠ N or N³ | Error with expected and found; no partial LUT | Error |
 | Keyword after data | Warning | Error |
 | No trailing newline | Accept | Accept |
 | Out-of-range table values (HDR, negative) | Keep; never clamp table entries | Keep |
 | Keyword case | Accept any case, warn (DEC-005) | Upper case only; otherwise error (DEC-005) |
+
+**Line length.** The 250-byte limit does not count the line terminator (LF or CRLF); decided 2026-12-04.
 
 **Number grammar.** Numbers are parsed by this crate's own grammar, not passed directly
 to `str::parse::<f32>`, which accepts `nan`, `inf`, `infinity`, a leading `+`, `5.` and
