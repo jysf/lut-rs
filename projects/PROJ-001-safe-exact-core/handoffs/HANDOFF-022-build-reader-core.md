@@ -210,6 +210,11 @@ this — it transcribes it. The reflection questions are part of completion.*
 4. **Which kind of context problem was the worst one above?**
    — actionability
 
+### Rework 3 note (verify round 3, tests only, at 0d415a3)
+
+- **Tests added to `src/parse/lines.rs` (code unchanged), all passing on the unchanged code first:** `title_rule_needs_title_as_the_first_token`, `title_text_check_covers_text_after_a_hash`, `title_keyword_in_any_case` (Title, tItLe, title, TITLE). The rework-2 tests and these are now named in SPEC-007's Failing Tests list.
+- **Mutants built and killed (each alone, then restored):** T20 TITLE recognised as any token on the line (killed by `title_rule_needs_title_as_the_first_token`); T22 TITLE text check stops at the first `#` (killed by `title_text_check_covers_text_after_a_hash`); T18 TITLE matched only as `TITLE` or `title` (killed by `title_keyword_in_any_case`).
+
 ### Rework 2 note (verify round 2, tests only, at 758dfac)
 
 - **Tests added to `src/parse/lines.rs` (code unchanged):** `title_after_a_tab`, `title_text_column_counts_padding`, `title_hash_near_the_closing_quote`, `title_after_line_one`, each in both modes with exact kind, line and column, and full content kept (`#` included) in the silent cases. All passed on the unchanged code before any mutant was built.

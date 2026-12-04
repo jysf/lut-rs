@@ -805,6 +805,46 @@ mod tests {
     }
 
     #[test]
+    fn title_rule_needs_title_as_the_first_token() {
+        let lines = assert_warns_then_errors(
+            b"LUT_3D_SIZE 2 # TITLE \"x\"\n",
+            warning(1, 15, WarningKind::TrailingComment),
+        );
+        assert_eq!(lines.first().expect("line").content, b"LUT_3D_SIZE 2");
+        let lines = assert_warns_then_errors(
+            b"LUT_3D_SIZE 2 TITLE # x\n",
+            warning(1, 21, WarningKind::TrailingComment),
+        );
+        assert_eq!(lines.first().expect("line").content, b"LUT_3D_SIZE 2 TITLE");
+    }
+
+    #[test]
+    fn title_text_check_covers_text_after_a_hash() {
+        let lines = assert_warns_then_errors(
+            b"TITLE \"a\" # caf\xC3\xA9\n",
+            warning(1, 16, WarningKind::NonAsciiText),
+        );
+        assert_eq!(
+            lines.first().expect("line").content,
+            b"TITLE \"a\" # caf\xC3\xA9"
+        );
+        assert_errors_both(
+            b"TITLE \"a\" # \xFF\n",
+            error(1, 13, ParseErrorKind::InvalidUtf8),
+        );
+    }
+
+    #[test]
+    fn title_keyword_in_any_case() {
+        for keyword in [&b"Title"[..], b"tItLe", b"title", b"TITLE"] {
+            let mut src = keyword.to_vec();
+            src.extend_from_slice(b" \"caf\xC3\xA9\"\n");
+            let lines = assert_warns_then_errors(&src, warning(1, 11, WarningKind::NonAsciiText));
+            assert_eq!(lines.first().expect("line").class, LineClass::Keyword);
+        }
+    }
+
+    #[test]
     fn tokens_carry_columns() {
         let lines = assert_silent(b"  1  0.5\t-2  \n");
         let line = lines.first().expect("one line");
