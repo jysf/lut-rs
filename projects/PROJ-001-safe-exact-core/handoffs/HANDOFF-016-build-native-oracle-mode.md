@@ -219,3 +219,18 @@ All six items fixed. Each fix was checked by re-running the verifier's mutant (o
 - **Checks:** `oracle/native-selftest.sh` (14 cases), `oracle/run.sh selftest` in native mode, `cargo test --locked`, `just gates`, `just validate`, `shellcheck` on `oracle/*.sh`: green. CI run 47217649861 on commit ea9d7cb: `native` (ubuntu-24.04 in 1 min 1 s, macos-15 in 2 min 30 s, warm cache) and `container` green; CI run 47217649758 green.
 - **Not verified:** the venv-replacement half of verifier item 1 ("`provision` replaces both") is not a case of its own: provisioning over a stale venv needs the network and is covered only through the existing wheel cases. M14 and M19, equivalent mutants in the verifier's table, were not touched.
 - **Tokens for this rework turn:** 6,476,429 (18 messages, `claude-sonnet-5-5`), basis `transcript`, each `message.id` once with its largest output, summed after the last code commit, push and CI wait and before this handback commit, so a floor. `cost.sessions` untouched.
+
+### Second rework after verify round 2 (HANDOFF-020 punch list, new commits on PR 33)
+
+Both items and the duplicate question are fixed. Each fix was checked by re-running the verifier's mutant in a scratch copy. `handback.tokens_total` above is still the first build session only.
+
+| # | Fix | Mutant, now red |
+|---|---|---|
+| 1 | `native_kept_wheel_rechecked` gained an offline repair: a provisioned cache, then `.provisioned` set to another hash (and separately the venv's python reporting another OCIO version), a marker file left in the old venv, `check venv` exit 1, then `provision venv` with the pip index on a closed port. Asserts exit 0, `.provisioned` equal to the pinned hash, the marker gone, `check venv` exit 0. | N08 (old venv not deleted before reinstalling): `native_venv_repair (stale_hash): the old venv was not deleted before reinstalling`. N09 (`provision` succeeds on `stale_pins`): `native_venv_repair (stale_hash): .provisioned is not the pinned hash`. |
+| 2 | The nested-check hook in `oracle/selftest.sh` now ends the run with exit 77, never 0, and a message naming the variable. `nested()` accepts 77 as the answer for a passing pins block. A new case runs the script with the variable set as a caller would and requires exit 77, the message, and no "all cases passed". Run by hand: `ORACLE_SELFTEST_STOP_AFTER_PINS=1 oracle/run.sh selftest` exits 77. | H01 (the stop exits 0 again, the verifier's mutant): `pins_match call site, default_exact_ok: exit 0, wanted 77`. |
+| 3 | `guidance/questions.yaml`: the two `native-oracle-dec` entries are one; the build's wording and notes are appended to the architect's entry. | not applicable |
+
+- **Found while fixing:** the first version of the `nested()` change checked the wrong expected code for the message test and failed the real run; it was caught by `oracle/run.sh selftest` before the commit.
+- **Checks:** `oracle/native-selftest.sh`, `oracle/run.sh selftest` in native mode (63 ok lines), `cargo test --locked`, `just gates`, `just validate`, `shellcheck oracle/*.sh`: green. CI run 47218378973 on commit df99bf8: `native` (ubuntu-24.04, macos-15) and `container` green; CI run 47218378976 green.
+- **Not verified:** the new repair case runs only where the network case runs (it needs one real download to seed the cache); it skips with `NETWORK_REQUIRED=1` otherwise, and CI has the network.
+- **Tokens for this turn:** 4,210,332 (11 messages, `claude-sonnet-5-5`), basis `transcript`, each `message.id` once with its largest output, summed after the last code commit, push and CI wait and before this handback commit. A floor: it starts at the first timestamp I recorded, so one or two earlier messages are not in it. `cost.sessions` untouched.
