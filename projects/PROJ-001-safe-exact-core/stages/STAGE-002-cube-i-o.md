@@ -88,7 +88,7 @@ STAGE-003 (evaluation) and STAGE-004 (GPU export) both start from a `Cube`, and 
 
 Ordered. IDs are assigned by `just frame-stage STAGE-002` once you confirm the list.
 
-- [ ] SPEC-007 (frame) [M] Reader core: tokenizer, own number grammar, `ParseOptions` and size limits checked before allocation, `ParseError` and `Warning` types with line and column
+- [x] SPEC-007 (shipped on 2026-12-04) [L] Reader core: tokenizer, own number grammar, `ParseOptions` and size limits checked before allocation, `ParseError` and `Warning` types with line and column
 - [ ] SPEC-008 (frame) [M] Adobe parser: 1D and 3D bodies, keywords, strict and lenient rows, `Cube` construction, corpus manifest check (needs the reader core)
 - [ ] SPEC-009 (frame) [M] Resolve dialect and shaper: dialect detection rule, `*_INPUT_RANGE`, shaper plus 3D, video-range flags, dialect recorded, OCIO per-sample agreement
 - [ ] SPEC-010 (frame) [M] Error taxonomy, security fixtures and the `parse` fuzz target (DEC-010)
