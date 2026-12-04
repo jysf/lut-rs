@@ -47,10 +47,19 @@ gates:
 gates-selftest:
     ./ci/gates-selftest.sh
 
-# Build the pinned oracle container and run its self-test inside it (SPEC-004, DEC-009).
+# Run the oracle self-test in the default (native) mode: ffmpeg built from the checksummed tarball and
+# the hashed OpenColorIO wheel, cached outside the repository, no Docker (SPEC-006, DEC-009, DEC-013).
 # ORACLE_HOST=1 runs on the host's own ffmpeg and OCIO for development only.
 oracle-selftest:
     ./oracle/run.sh selftest
+
+# Run the same self-test in the pinned container (needs Docker): the reference environment.
+oracle-selftest-container:
+    ORACLE_MODE=container ./oracle/run.sh selftest
+
+# Show native oracle mode red against its faults (stub builds, one case needs the network).
+oracle-native-selftest:
+    sh oracle/native-selftest.sh
 
 # Licence, ban and source policy over the dependency graph (cargo-deny)
 deny:

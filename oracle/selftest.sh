@@ -9,9 +9,13 @@
 #
 # Environment:
 #   ORACLE_PYTHON  python used for oracle.py (default python3); with ORACLE_HOST=1 it
-#                  must be a python that can import PyOpenColorIO
+#                  must be a python that can import PyOpenColorIO (native mode sets it to
+#                  the venv's python)
 #   ORACLE_HOST    1 = development on the host's own tools; skips the interpreter pin
-#                  check. The CI job never sets it.
+#                  check. The CI jobs never set it.
+#   ORACLE_MODE    set by oracle/run.sh: native checks the python minor against
+#                  NATIVE_PYTHON_MINORS, container (the default here, as inside the image)
+#                  requires exactly PYTHON_VERSION, host skips the check (SPEC-006).
 # Fixtures are generated into a temporary directory; none is committed.
 
 set -eu
@@ -180,13 +184,115 @@ sed 's/^FFMPEG_VERSION=.*/FFMPEG_VERSION=0.0.0/' "$here/PINS" >"$T/PINS.edited"
 if pins_ok "$T/PINS.edited"; then fail "pins_match: an edited ffmpeg pin was not detected (red case)"; fi
 sed 's/^OCIO_VERSION=.*/OCIO_VERSION=0.0.0/' "$here/PINS" >"$T/PINS.edited"
 if pins_ok "$T/PINS.edited"; then fail "pins_match: an edited OCIO pin was not detected (red case)"; fi
-if [ "${ORACLE_HOST:-}" != 1 ]; then
-    # shellcheck disable=SC1091
-    py_pin=$(. "$here/PINS" && printf '%s' "$PYTHON_VERSION")
+# The interpreter pin depends on the mode (SPEC-006). Container: exactly PYTHON_VERSION, because
+# the image's Python is the pinned one. Native: the machine's own Python, whose minor must be one
+# of NATIVE_PYTHON_MINORS (the minors that have a pinned OCIO wheel hash). Host: not checked.
+# run.sh sets ORACLE_MODE; the container's own `sh selftest.sh` has none, so it is the exact case.
+selftest_mode=${ORACLE_MODE:-container}
+if [ "${ORACLE_HOST:-}" = 1 ]; then selftest_mode=host; fi
+
+# py_pin_ok MODE VERSION: is python VERSION (3.12.3) acceptable in MODE? Says why not.
+py_pin_ok() {
+    (
+        # shellcheck disable=SC1091
+        . "$here/PINS"
+        case $1 in
+            native)
+                minor=${2%.*}
+                case " $NATIVE_PYTHON_MINORS " in
+                    *" $minor "*) exit 0 ;;
+                esac
+                echo "python minor $minor ($2) is not one of: $NATIVE_PYTHON_MINORS" >&2
+                exit 1
+                ;;
+            container)
+                [ "$2" = "$PYTHON_VERSION" ] && exit 0
+                echo "python $2, pinned $PYTHON_VERSION" >&2
+                exit 1
+                ;;
+        esac
+        exit 1
+    )
+}
+
+# The rule itself, shown red next to controls. 3.12.3 is the Ubuntu 24.04 runner's Python.
+py_pin_ok native 3.12.3 || fail "pins_match: native mode rejected python 3.12.3"
+py_pin_ok native 3.13.1 || fail "pins_match: native mode rejected python 3.13.1"
+py_pin_ok native 3.14.4 || fail "pins_match: native mode rejected python 3.14.4"
+if py_pin_ok native 3.11.9 2>"$T/stderr"; then fail "pins_match: native mode accepted python 3.11 (red case)"; fi
+grep -q "minor 3.11" "$T/stderr" || fail "pins_match: the native rejection does not name the minor: $(cat "$T/stderr")"
+if py_pin_ok native 3.15.0 2>/dev/null; then fail "pins_match: native mode accepted python 3.15 (red case)"; fi
+py_pin_ok container 3.12.12 || fail "pins_match: container mode rejected python 3.12.12"
+if py_pin_ok container 3.12.3 2>"$T/stderr"; then fail "pins_match: container mode accepted python 3.12.3 (red case)"; fi
+grep -q "pinned 3.12.12" "$T/stderr" || fail "pins_match: the container rejection does not name the pin: $(cat "$T/stderr")"
+# The container rule is exact: a prefix of the pin (3.12.1), the pin with more digits (3.12.123) and
+# the next patch version (3.12.13) are all refused.
+for near in 3.12.1 3.12.123 3.12.13 3.12.11; do
+    if py_pin_ok container "$near" 2>/dev/null; then fail "pins_match: container mode accepted python $near (red case)"; fi
+done
+
+if [ "$selftest_mode" != host ]; then
     py_run=$("$PY" -c 'import platform; print(platform.python_version())')
-    [ "$py_pin" = "$py_run" ] || fail "pins_match: python $py_run, pinned $py_pin"
+    py_pin_ok "$selftest_mode" "$py_run" || fail "pins_match: python $py_run in $selftest_mode mode"
 fi
-pass "pins_match (control and both edited-pin faults)"
+pass "pins_match (control and both edited-pin faults, python rule for $selftest_mode mode)"
+
+# The call site, end to end. The cases above show the rule; these run this script again with an
+# ORACLE_PYTHON stub that reports a chosen python version (everything else goes to the real
+# python) and stop right after the pins_match block, so they show which rule each mode applies to
+# the running interpreter: no ORACLE_MODE (as inside the image) is the exact container rule, native
+# checks the minor, and neither native nor container is treated as host. Skipped inside such a run.
+# The stop exits 77, never 0, so a value left in a caller's environment cannot make a real run
+# pass early: only nested() below accepts 77 as the answer it wants.
+if [ -n "${ORACLE_SELFTEST_STOP_AFTER_PINS:-}" ]; then
+    echo "selftest: stopped after pins_match: ORACLE_SELFTEST_STOP_AFTER_PINS is for the nested call-site check only" >&2
+    exit 77
+fi
+mkdir -p "$T/pystub"
+cat >"$T/pystub/python3" <<STUB
+#!/bin/sh
+case "\$*" in
+    *platform.python_version*) echo "\$STUB_PYVER" ;;
+    *) exec "$PY" "\$@" ;;
+esac
+STUB
+chmod +x "$T/pystub/python3"
+
+# nested NAME WANT_RC MODE_ASSIGNMENT PYVER: MODE_ASSIGNMENT is ORACLE_MODE=x, ORACLE_HOST=1 or none.
+nested() {
+    n_name=$1 n_want=$2 n_assign=$3 n_ver=$4
+    n_rc=0
+    # shellcheck disable=SC2086 # n_assign is one NAME=value word, or none
+    env -u ORACLE_MODE -u ORACLE_HOST $n_assign ORACLE_PYTHON="$T/pystub/python3" STUB_PYVER="$n_ver" \
+        ORACLE_SELFTEST_STOP_AFTER_PINS=1 sh "$here/selftest.sh" >"$T/nested.out" 2>&1 || n_rc=$?
+    # A passing pins block ends the nested run with 77 (the hook above); a failing one with 1.
+    n_ok=0
+    if [ "$n_want" -eq 0 ]; then n_ok=1; n_want=77; fi
+    [ "$n_rc" -eq "$n_want" ] || fail "pins_match call site, $n_name: exit $n_rc, wanted $n_want: $(tail -n 2 "$T/nested.out")"
+    if [ "$n_ok" -eq 0 ]; then
+        grep -q "pins_match: python $n_ver" "$T/nested.out" || fail "pins_match call site, $n_name: no python message: $(tail -n 2 "$T/nested.out")"
+    fi
+}
+nested default_exact_ok 0 "" 3.12.12
+nested default_exact_red 1 "" 3.12.3
+nested default_is_not_native 1 "" 3.13.1
+nested container_exact_red 1 ORACLE_MODE=container 3.12.3
+nested native_minor_ok 0 ORACLE_MODE=native 3.12.3
+nested native_newer_minor_ok 0 ORACLE_MODE=native 3.14.4
+nested native_red 1 ORACLE_MODE=native 3.11.4
+nested native_not_host 1 ORACLE_MODE=native 3.15.0
+nested host_skips_ok 0 ORACLE_MODE=host 3.11.4
+nested host_alias_skips_ok 0 ORACLE_HOST=1 3.11.4
+# A caller-set hook is not a passing short run: it exits 77 with a message that names it, and
+# nothing that reads "all cases passed" or exits 0 comes out of it.
+n_rc=0
+env -u ORACLE_MODE -u ORACLE_HOST ORACLE_PYTHON="$T/pystub/python3" STUB_PYVER=3.12.12 \
+    ORACLE_SELFTEST_STOP_AFTER_PINS=1 sh "$here/selftest.sh" >"$T/nested.out" 2>&1 || n_rc=$?
+[ "$n_rc" -ne 0 ] || fail "pins_match hook: a caller-set ORACLE_SELFTEST_STOP_AFTER_PINS gave exit 0"
+[ "$n_rc" -eq 77 ] || fail "pins_match hook: exit $n_rc, wanted 77"
+grep -q "for the nested call-site check only" "$T/nested.out" || fail "pins_match hook: no message: $(tail -n 2 "$T/nested.out")"
+if grep -q "all cases passed" "$T/nested.out"; then fail "pins_match hook: the short run claims all cases passed"; fi
+pass "pins_match call site (default is container-exact, native checks the running interpreter, host skips)"
 
 # ---------------------------------------------------------------- p99_definition
 

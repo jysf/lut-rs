@@ -1,11 +1,20 @@
 name: oracle
 
-# Builds the pinned oracle container (oracle/Dockerfile, versions in oracle/PINS) and
-# runs the self-test in it (DEC-009, DEC-012). It also re-bakes the tier-2 test corpus in the
-# same container and compares bytes, and runs the corpus scripts' self-tests (SPEC-005). It runs
-# on demand and when oracle/**, tests/corpus/** or this file changes; it is not part of
-# `cargo test` and not part of the main CI run.
-# The third-party action is pinned by full commit SHA, as in ci.yml.
+# Two jobs run the oracle self-test and the corpus checks (DEC-009, DEC-012, SPEC-006):
+#
+#   native     the default mode. oracle/native.sh builds ffmpeg from the checksummed release tarball
+#              and installs the hashed OpenColorIO wheel into a venv, both in a cache directory.
+#              The compiler and Python are the runner's own, so the runners are named, never
+#              `latest`. The cache only saves time: `check` recomputes the binary's checksum and
+#              compares the manifest with oracle/PINS on every run and rebuilds on any mismatch.
+#   container  the pinned Debian 12 image (oracle/Dockerfile), run with no network. It is the byte
+#              reference for tier-2 corpus files and the reference environment for oracle/FINDINGS.md.
+#
+# Neither job selects the host mode (a machine's own ffmpeg and OpenColorIO, for development
+# only; oracle/native-selftest.sh fails if this file ever names the variable for it). Both run
+# on demand and when oracle/**, tests/corpus/** or this file changes; neither is part of
+# `cargo test` or the main CI run, and neither is a required check yet (guidance/questions.yaml,
+# native-oracle-dec). Third-party actions are pinned by full commit SHA, as in ci.yml.
 on:
   workflow_dispatch:
   pull_request:
@@ -22,10 +31,70 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  selftest:
+  native:
+    name: oracle native self-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The default cache path of oracle/native.sh. The key changes with the pins and the script.
+      - name: Restore the oracle cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/lut-rs-oracle
+          key: oracle-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('oracle/PINS', 'oracle/native.sh') }}
+
+      # The cases of oracle/native-selftest.sh each have a red case, a control and an at-the-bound
+      # case. One of them downloads the real wheel from PyPI, so this step needs the network.
+      - name: Show native mode red against its faults
+        run: sh oracle/native-selftest.sh
+
+      # Builds ffmpeg and installs the wheel when the cache does not verify, then runs the cases.
+      - name: Provision the tools and run the self-test
+        run: ./oracle/run.sh selftest
+
+      - name: Print the measurements
+        run: |
+          echo "::group::selftest baselines"
+          ./oracle/run.sh selftest baselines
+          echo "::endgroup::"
+
+      # What was built, as recorded by native.sh (tarball checksum, flags, compiler, linked libraries).
+      - name: Print the build manifest
+        run: cat ~/.cache/lut-rs-oracle/ffmpeg-*/MANIFEST
+
+      # Tier-2 bytes are the container's. Natively the three files known to differ on another
+      # build (tests/corpus/README.md) are informational (CORPUS_ASSUME_HOST); the container job
+      # is the strict one.
+      - name: Re-bake the tier-2 corpus and compare bytes
+        env:
+          CORPUS_ASSUME_HOST: "1"
+          CORPUS_FRESH_DIR: ${{ runner.temp }}/tier2-fresh
+        run: ./tests/corpus/regen_tier2.sh --check
+
+      - name: Show the tier-2 check red against damaged copies
+        if: always()
+        run: ./tests/corpus/regen_tier2.sh --selftest
+
+      - name: Show the tier-4 fetcher's rules red (no network needed)
+        if: always()
+        run: ./tests/corpus/fetch_selftest.sh
+
+  container:
     name: oracle container self-test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # Every oracle/run.sh call below, including the ones inside the corpus scripts, uses the image.
+      ORACLE_MODE: container
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +102,6 @@ jobs:
           persist-credentials: false
 
       # oracle/run.sh builds from the pins and runs the self-test with no network.
-      # ORACLE_HOST is deliberately not set here.
       - name: Build the container and run the self-test
         run: ./oracle/run.sh selftest
 

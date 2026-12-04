@@ -23,7 +23,7 @@ crate has **no runtime dependencies**: do not add one. Dev-dependencies need the
 
 The built-in test harness with `assert_eq!`/`assert!`. Unit tests sit beside the code; integration
 tests are in `tests/`; the corpus is `tests/corpus/`. Full suite: `cargo test`. One test:
-`cargo test <name>`. Oracle comparisons run in a pinned container in CI, never from `cargo test`.
+`cargo test <name>`. Oracle comparisons run natively from checksummed inputs (`oracle/run.sh`, cached outside the repository, no Docker) or in the pinned container (`ORACLE_MODE=container`), never from `cargo test`.
 
 ## Lint / format quirks
 

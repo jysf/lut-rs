@@ -1,9 +1,10 @@
 # Oracle container (SPEC-004, DEC-009): ffmpeg and OpenColorIO, run and never linked.
 #
-# Every version and digest comes from oracle/PINS through build arguments (oracle/run.sh
-# passes them). No argument has a default, so a build without them fails instead of
-# picking a floating tag. No package manager installs anything: ffmpeg is compiled from a
-# checksummed release tarball and the OCIO wheel is installed by hash.
+# Every version, digest and configure flag comes from oracle/PINS through build arguments
+# (oracle/run.sh passes them; oracle/native.sh reads the same file). No argument has a default,
+# so a build without them fails instead of picking a floating tag. No package manager installs
+# anything: ffmpeg is compiled from a checksummed release tarball and the OCIO wheel is
+# installed by hash.
 
 ARG BUILD_IMAGE
 ARG BASE_IMAGE
@@ -12,16 +13,16 @@ ARG BASE_IMAGE
 FROM ${BUILD_IMAGE} AS ffmpeg-build
 ARG FFMPEG_VERSION
 ARG FFMPEG_SHA256
+ARG FFMPEG_CONFIGURE
 WORKDIR /build
 # The tarball is fetched at build time only; the final image never touches the network.
 RUN curl -fsSL -o ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
     && echo "${FFMPEG_SHA256}  ffmpeg.tar.xz" | sha256sum -c - \
     && mkdir src && tar -xJf ffmpeg.tar.xz -C src --strip-components=1
 WORKDIR /build/src
-# Static, no GPL parts, no autodetected libraries; only the ffmpeg binary is kept.
-# x86 assembly is off so the build needs no assembler outside the pinned image.
-RUN ./configure --prefix=/opt/ffmpeg --disable-autodetect --disable-doc --disable-debug \
-        --disable-ffplay --disable-ffprobe --disable-x86asm --enable-static --disable-shared \
+# The flags are PINS' FFMPEG_CONFIGURE (static, no GPL parts, no autodetected libraries, no x86
+# assembly); only the ffmpeg binary is kept. The word splitting of ${FFMPEG_CONFIGURE} is intended.
+RUN ./configure --prefix=/opt/ffmpeg ${FFMPEG_CONFIGURE} \
     && make -j"$(nproc)" ffmpeg \
     && install -D ffmpeg /opt/ffmpeg/bin/ffmpeg
 

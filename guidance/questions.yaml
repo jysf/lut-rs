@@ -213,6 +213,14 @@ questions:
       passes on that build. Identical rebuilds in one directory are byte-identical; a different build
       directory changes the binary. The container job on ubuntu-latest took 2 min 48 s. See SPEC-006.
       The build writes the DEC as `proposed`; it does not edit DEC-009.
+      Build (2026-12-03, claude-sonnet-5-5): DEC-013 (proposed) records the change. SPEC-006 keeps both
+      jobs and makes neither a required check. The question as the build restates it: must the container
+      job stay a required CI check, or may the native job replace it? Native mode uses the runner's own
+      compiler and OS userland with the same pinned versions and checksums. What only the container
+      shows: the Debian 12 and gcc 12 reference build, tier-2 corpus bytes (committed bytes are the
+      container's), and that the self-test needs no network once built (--network none). What only
+      native shows: that a build from the tarball and the wheel works on the runners and developer
+      machines the project uses. Measured numbers: oracle/FINDINGS.md, section "Native mode".
 
   - id: corpus-brief-vs-dec005-rows
     question: "The brief's reader table and DEC-005 differ on two rows: a mix of DOMAIN_* and *_INPUT_RANGE (brief: strict accepts the form matching the dialect; DEC-005: strict error, lenient warning) and keyword case (brief: open; DEC-005: lenient any case with a warning, strict upper case). Which text should the reader specs follow, and should the brief's table be updated?"

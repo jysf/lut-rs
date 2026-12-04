@@ -87,3 +87,80 @@ sizes 17 and 33, pins two failures as findings (`ffmpeg_1d_1024_identity_finding
 | OCIO, size 17 | node (8,8,8) raised by 5e-6 (control) | exit 0, max 5.0068e-6 |
 | ffmpeg, N=16 | node (8,8,8) moved by 2 codes, bound 1 | exit 1, `reason=max_codes`, max 2, both interpolations |
 | ffmpeg, N=16 | node (8,8,8) moved by 1 code (control) | exit 0, max 1 |
+
+## Native mode (SPEC-006)
+
+`oracle/run.sh` runs the same pinned versions without Docker: `oracle/native.sh` builds ffmpeg 9.0.2
+from the checksummed tarball with the flags in `oracle/PINS` and installs the hashed OpenColorIO 2.6.0
+wheel into a venv, both in a cache directory (`oracle/native.sh --help`). Everything above was measured
+in the container (Debian 12, gcc 12); the numbers below come from native builds and are what differs.
+
+### Measured (2026-12-03)
+
+| Where | Compiler | Python (wheel) | Cold (provision + self-test) | Warm (cache hit) |
+|---|---|---|---|---|
+| macOS 26 arm64, 14 cores, local | Apple clang 21 | 3.14.4 (cp314) | ffmpeg 47.8 s, wheel 6.8 s, self-test 5 s | `check` 0.07 s, self-test 5.0 s, no network |
+| `ubuntu-24.04` runner (x86_64, 4 cores) | gcc 13.3.0 | 3.12.3 (cp312) | job 4 min 49 s and 3 min 24 s (provision step 4 min 12 s and 2 min 53 s) | job 40 s (provision step 4 s) |
+| `macos-15` runner (arm64) | Apple clang 17.0.0 | 3.14 (cp314), see below | job 5 min 47 s (provision step 4 min 17 s) | job 1 min 35 s (provision step 10 s) |
+| `container` job, for comparison | gcc 12 | 3.12.12 | job 3 min 0 s to 3 min 17 s (no layer cache between runs) | not applicable |
+
+Acceptance bounds were 10 minutes cold and 3 minutes warm per runner: met by a wide margin. The design
+budget (5 minutes cold, 1 minute warm) was met on `ubuntu-24.04` and missed on `macos-15` (5 min 47 s
+cold, 1 min 35 s warm; the warm time is the native-selftest step, 21 s, plus checkout, the cache
+restore, the baselines and the tier-2 steps). The cold times vary by about a minute between runs.
+The cache (`actions/cache`, key from the OS, architecture and a hash of `PINS` and `native.sh`) only
+saves time: `check` recomputes the binary's sha256 and compares the manifest with `PINS` every run.
+
+The `macos-15` image's default `python3` is 3.15, which has no OpenColorIO 2.6.0 wheel. `native.sh` tries
+`python3`, then `python3.14`, `python3.13` and `python3.12`, and uses the first whose minor has a pinned
+hash (it used 3.14 there). The first CI run failed on this: it was the design's open question about the
+macOS runner's Python.
+
+### Exact fractions, ffmpeg `lut3d` tetrahedral identity (u16, 256 by 256 seeded image)
+
+The self-test bound is 0.97 exact.
+
+| Build | size 2 | size 17 | size 33 | headroom (smallest) |
+|---|---|---|---|---|
+| macOS arm64, clang 21 (local), clang 17 (`macos-15`) | 0.967514 | 0.981181 | 0.981603 | 0.011 at 17 |
+| Linux x86_64, gcc 13.3 (`ubuntu-24.04`) | 0.967514 | 0.978399 | 0.978872 | 0.008 at 17 |
+| container, gcc 12, aarch64 (above) | 0.9675 | 0.9784 | 0.9789 | 0.008 at 17 |
+
+The size 2 value is the same in every build; the differences are in the larger tables, as before. The
+trilinear identity is 0.992157 on every build and size. No bound was loosened and none needed to be.
+The `macos-15` run printed the same fractions as the local macOS run (clang 17 and clang 21).
+
+### Linked libraries on macOS
+
+`otool -L` of the native `ffmpeg` (also recorded in the cache `MANIFEST`) lists the macOS system
+libraries `libSystem`, `CoreFoundation`, `CoreVideo` and `CoreMedia`, on the local machine and on the
+`macos-15` runner. `--disable-autodetect` does not remove them, so "static, no external libraries"
+holds for third-party code only. `--disable-videotoolbox --disable-audiotoolbox` built, passed the whole
+self-test and left the list unchanged (the binary differs only by the configure string), so it was not
+adopted.
+
+### Same build in different directories
+
+Two builds of the tarball in two caches at different paths and path lengths gave byte-identical
+`ffmpeg` binaries (sha256 `61eddf5b...`, `cmp` clean): `native.sh` builds in a directory with a fixed
+name relative to the cache, and the binary embeds no build path. Adding `--prefix=/opt/ffmpeg` and
+`-ffile-prefix-map=<cache>=/cache` made the two builds differ, because ffmpeg embeds its configure line
+(`--extra-cflags` with the cache path) in the binary. It was not adopted; the plain build is already
+path-independent. The sha256 of the built binary is not pinned (it differs by compiler), only recorded
+in the manifest.
+
+### Corpus tier 2 on native builds
+
+`tests/corpus/regen_tier2.sh --check` re-bakes the tier-2 files with the native `ociobakelut`. On
+`ubuntu-24.04` all five files equal the committed (container) bytes. On macOS the same three files as
+before differ (`iridas_acescg_to_srgb_17`, `resolve_3d_acescg_to_srgb_17`, `resolve_shaper_3d_17`;
+`tests/corpus/README.md`), so the native job sets `CORPUS_ASSUME_HOST=1` and reports them as
+informational; the `container` job stays strict. Run locally on macOS in native mode, the script
+needs `CORPUS_ASSUME_HOST=1` for the same reason (it decides that leniency from `ORACLE_HOST`, which
+native mode does not set).
+
+### What only the container shows
+
+The Debian 12 and gcc 12 reference build; tier-2 bytes on every file; and that the self-test needs
+no network once built (`--network none`). Native mode cannot show the last one. See
+`guidance/questions.yaml`, `native-oracle-dec`.
