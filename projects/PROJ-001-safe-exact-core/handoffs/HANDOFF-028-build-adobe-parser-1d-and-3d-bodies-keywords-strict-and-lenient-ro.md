@@ -54,7 +54,7 @@ handback:
   estimated_usd: null              # no list rates for claude-sonnet-5-5 in the repo; not invented
   duration_minutes: 130
   branch: feat/spec-008-adobe-parser
-  pr: PR_NUMBER
+  pr: 44
   completed_at: 2026-12-04
   notes: "Floor: this agent's own subagent transcript, messages deduplicated by message.id with the largest output_tokens each, measured before the handback commit, the push and the CI wait. No sub-agents were spawned."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -151,7 +151,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-008-adobe-parser`, PR_NUMBER
+- **Branch / PR:** `feat/spec-008-adobe-parser`, #44
 - **Completed at:** 2026-12-04
 - **All acceptance criteria met?** yes. Every pinned row held on the committed bytes (no stop needed); the manifest comparison, the pinned table, the exact-table checks and the other tiers pass on the host, MSRV 1.90 and wasm (`tests/parse.rs` and `tests/parse_core.rs` ran under wasmtime; `tests/corpus.rs` is host-only); `just gates`, `just validate` and `just cost-audit` pass.
 - **For `verify`:** not applicable.
