@@ -1,0 +1,637 @@
+//! The structure-aware generator (SPEC-010).
+//!
+//! `generate` turns any byte slice into a `.cube`-shaped file. A small cursor takes one byte
+//! per choice, and when the slice runs out every later choice is 0, so the empty slice gives
+//! the empty file and a short slice gives a small, mostly plain one. The generator uses no
+//! `arbitrary`: it is written by hand so that the same source runs in the main crate's tests
+//! on stable, on the MSRV toolchain and under wasmtime (DEC-014).
+//!
+//! Choices, in order: a BOM, 0 to 8 header lines, the data rows (their count tied to the
+//! sizes the header declares, plus or minus up to 2), one scattered event after the data, and
+//! the line terminators. The generated file stays under about 4 KiB.
+//!
+//! This file is brought into the main crate's tests by `#[path]` and compiled by the fuzz
+//! crate on the pinned nightly: stable std only, no crate attributes, no environment.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// The nine known keywords and how many value tokens each takes.
+const KEYWORDS: [(&str, usize); 9] = [
+    ("LUT_1D_SIZE", 1),
+    ("LUT_3D_SIZE", 1),
+    ("DOMAIN_MIN", 3),
+    ("DOMAIN_MAX", 3),
+    ("TITLE", 1),
+    ("LUT_1D_INPUT_RANGE", 2),
+    ("LUT_3D_INPUT_RANGE", 2),
+    ("LUT_IN_VIDEO_RANGE", 0),
+    ("LUT_OUT_VIDEO_RANGE", 0),
+];
+
+/// One line for each shape of SPEC-008's `TITLE` table, and a few around it.
+const TITLES: [&str; 9] = [
+    "TITLE \"My look\"",
+    "TITLE \"a\" b",
+    "TITLE \"a\" # c",
+    "TITLE \"\"",
+    "TITLE \"abc",
+    "TITLE My look",
+    "TITLE",
+    "TITLE\t\"tabbed\"",
+    "TITLE \"caf\u{e9} # in\"",
+];
+
+const UNKNOWN: [&str; 3] = ["FOO", "X_Y", "A"];
+
+/// The number edge cases of SPEC-010.
+const EDGE: [&str; 14] = [
+    "0", "1", "-0", "+1", "5.", ".5", "007", "1e37", "1.1e37", "1e-50", "nan", "inf", "0x1", "1e",
+];
+
+/// The size values of SPEC-010.
+const SIZES: [&str; 9] = ["1", "2", "3", "17", "65", "66", "256", "257", "4294967296"];
+
+/// Tokens that parse in both modes: what a "clean" file is made of.
+const SAFE: [&str; 7] = ["0", "1", "-0", "0.5", "007", ".5", "-1"];
+
+const COMMENTS: [&str; 4] = ["plain", "indented_space", "indented_tab", "non_ascii"];
+const EVENTS: [&str; 5] = [
+    "none",
+    "keyword_after_data",
+    "trailing_comment",
+    "padded_line",
+    "non_ascii_byte",
+];
+const ROWS_DELTA: [&str; 5] = ["0", "+1", "-1", "+2", "-2"];
+const TERMINATORS: [&str; 4] = ["lf", "random", "crlf", "cr"];
+const LINE_KINDS: [&str; 6] = ["keyword", "title", "unknown", "comment", "blank", "size"];
+
+/// Every choice the generator can take, as the names `generate_counted` counts. The main
+/// crate's test fails if any name is never counted over its seeds, so a branch nobody can
+/// reach does not go unnoticed.
+pub fn choice_names() -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut add = |name: String| names.push(name);
+    add("bom:present".to_string());
+    add("bom:absent".to_string());
+    for mood in 0..4 {
+        add(format!("mood:{mood}"));
+    }
+    for n in 0..=8 {
+        add(format!("header_lines:{n}"));
+    }
+    for kind in LINE_KINDS {
+        add(format!("line:{kind}"));
+    }
+    for (keyword, _) in KEYWORDS {
+        add(format!("keyword:{keyword}"));
+    }
+    for case in ["upper", "lower", "mixed"] {
+        add(format!("case:{case}"));
+    }
+    for count in ["exact", "plus_one", "minus_one"] {
+        add(format!("count:{count}"));
+    }
+    for title in TITLES {
+        add(format!("title:{title}"));
+    }
+    for unknown in UNKNOWN {
+        add(format!("unknown:{unknown}"));
+    }
+    for comment in COMMENTS {
+        add(format!("comment:{comment}"));
+    }
+    for token in SAFE {
+        add(format!("token:safe:{token}"));
+    }
+    for token in EDGE {
+        add(format!("token:edge:{token}"));
+    }
+    for token in SIZES {
+        add(format!("token:size:{token}"));
+    }
+    add("token:digits".to_string());
+    for delta in ROWS_DELTA {
+        add(format!("rows_delta:{delta}"));
+    }
+    for tokens in 2..=4 {
+        add(format!("row_tokens:{tokens}"));
+    }
+    for event in EVENTS {
+        add(format!("event:{event}"));
+    }
+    for which in ["domain_max", "lut_3d_size"] {
+        add(format!("event_keyword:{which}"));
+    }
+    for terminator in TERMINATORS {
+        add(format!("terminators:{terminator}"));
+    }
+    for terminator in ["lf", "crlf", "cr"] {
+        add(format!("terminator:{terminator}"));
+    }
+    add("final_terminator:kept".to_string());
+    add("final_terminator:dropped".to_string());
+    names
+}
+
+struct Cursor<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl Cursor<'_> {
+    /// The next byte, or 0 once the slice has run out.
+    fn next(&mut self) -> u8 {
+        let byte = self.bytes.get(self.pos).copied().unwrap_or(0);
+        self.pos = self.pos.saturating_add(1);
+        byte
+    }
+
+    /// A choice in `0..n`.
+    fn pick(&mut self, n: usize) -> usize {
+        usize::from(self.next()) % n
+    }
+}
+
+struct Gen<'a, 'c> {
+    cursor: Cursor<'a>,
+    counts: Option<&'c mut BTreeMap<String, u64>>,
+    /// 0: only tokens that parse in both modes and exact counts everywhere.
+    mood: usize,
+    /// The first `LUT_1D_SIZE` and `LUT_3D_SIZE` value the header gave, if it parsed.
+    size_1d: Option<u64>,
+    size_3d: Option<u64>,
+    /// Which known keywords a header line has used, by index into `KEYWORDS`.
+    used: [bool; 9],
+}
+
+impl Gen<'_, '_> {
+    /// Counts a choice. Nothing is formatted when nobody is counting.
+    fn note(&mut self, name: fmt::Arguments<'_>) {
+        if let Some(counts) = self.counts.as_deref_mut() {
+            *counts.entry(name.to_string()).or_insert(0) += 1;
+        }
+    }
+
+    /// A size token, mostly 2 or 3 so that the declared table fits in the file.
+    fn size_token(&mut self) -> String {
+        let token = if self.mood == 0 || self.cursor.pick(4) != 0 {
+            ["2", "3"][self.cursor.pick(2)]
+        } else {
+            SIZES[self.cursor.pick(SIZES.len())]
+        };
+        self.note(format_args!("token:size:{token}"));
+        token.to_string()
+    }
+
+    /// A number token: clean in mood 0, otherwise mostly clean with edge cases mixed in.
+    fn number_token(&mut self) -> String {
+        let choice = match self.mood {
+            0 => 0,
+            // Mood 1: valid numbers only, a few of them random digit strings.
+            1 => [0, 0, 0, 0, 0, 0, 0, 9][self.cursor.pick(8)],
+            _ => self.cursor.pick(10),
+        };
+        match choice {
+            0..=5 => {
+                let token = SAFE[self.cursor.pick(SAFE.len())];
+                self.note(format_args!("token:safe:{token}"));
+                token.to_string()
+            }
+            6 | 7 => {
+                let token = EDGE[self.cursor.pick(EDGE.len())];
+                self.note(format_args!("token:edge:{token}"));
+                token.to_string()
+            }
+            8 => {
+                let token = SIZES[self.cursor.pick(SIZES.len())];
+                self.note(format_args!("token:size:{token}"));
+                token.to_string()
+            }
+            _ => {
+                self.note(format_args!("token:digits"));
+                let len = 1 + self.cursor.pick(4);
+                (0..len)
+                    .map(|_| char::from(b'0' + u8::try_from(self.cursor.pick(10)).unwrap_or(0)))
+                    .collect()
+            }
+        }
+    }
+
+    /// A keyword in upper, lower or mixed case.
+    fn cased(&mut self, keyword: &str) -> String {
+        let case = if self.mood == 0 {
+            0
+        } else {
+            self.cursor.pick(3)
+        };
+        match case {
+            0 => {
+                self.note(format_args!("case:upper"));
+                keyword.to_string()
+            }
+            1 => {
+                self.note(format_args!("case:lower"));
+                keyword.to_ascii_lowercase()
+            }
+            _ => {
+                self.note(format_args!("case:mixed"));
+                keyword
+                    .chars()
+                    .enumerate()
+                    .map(|(i, c)| {
+                        if i % 2 == 0 {
+                            c.to_ascii_uppercase()
+                        } else {
+                            c.to_ascii_lowercase()
+                        }
+                    })
+                    .collect()
+            }
+        }
+    }
+
+    /// How many value tokens a keyword line gets: usually the right number.
+    fn token_count(&mut self, expected: usize) -> usize {
+        let choice = if self.mood < 2 {
+            0
+        } else {
+            self.cursor.pick(8)
+        };
+        match choice {
+            0..=5 => {
+                self.note(format_args!("count:exact"));
+                expected
+            }
+            6 => {
+                self.note(format_args!("count:plus_one"));
+                expected + 1
+            }
+            _ => {
+                self.note(format_args!("count:minus_one"));
+                expected.saturating_sub(1)
+            }
+        }
+    }
+
+    /// A known-keyword line; `index` picks the keyword.
+    fn keyword_line(&mut self, index: usize, well_formed_size: bool) -> String {
+        let (name, expected) = KEYWORDS[index];
+        self.note(format_args!("keyword:{name}"));
+        let mut line = self.cased(name);
+        let is_size = index < 2;
+        let count = if well_formed_size {
+            1
+        } else {
+            self.token_count(expected)
+        };
+        for i in 0..count {
+            let token = if is_size {
+                self.size_token()
+            } else if self.mood < 1 && matches!(index, 2 | 3 | 5 | 6) {
+                // A domain or range in a clean file is a valid one: the lower bound is at
+                // most 0 and the upper bound above it, so it is not an inverted domain.
+                let upper = index == 3 || (index >= 5 && i == 1);
+                let menu = if upper {
+                    ["1", "0.5", "007"]
+                } else {
+                    ["-1", "-0", "0"]
+                };
+                let token = menu[self.cursor.pick(menu.len())];
+                self.note(format_args!("token:safe:{token}"));
+                token.to_string()
+            } else {
+                self.number_token()
+            };
+            if is_size && i == 0 {
+                let value = token.parse::<u64>().ok();
+                let slot = if index == 0 {
+                    &mut self.size_1d
+                } else {
+                    &mut self.size_3d
+                };
+                if slot.is_none() {
+                    *slot = value;
+                }
+            }
+            line.push(' ');
+            line.push_str(&token);
+        }
+        line
+    }
+
+    fn comment_line(&mut self) -> Vec<u8> {
+        self.note(format_args!("line:comment"));
+        let which = self.cursor.pick(COMMENTS.len());
+        let which = if self.mood == 0 { 0 } else { which };
+        self.note(format_args!("comment:{}", COMMENTS[which]));
+        match which {
+            0 => b"# a comment".to_vec(),
+            1 => b"  # indented".to_vec(),
+            2 => b"\t# indented".to_vec(),
+            _ => "# caf\u{e9}".as_bytes().to_vec(),
+        }
+    }
+
+    fn header_line(&mut self) -> Vec<u8> {
+        // Clean files (moods 0 and 1) lean towards size lines and never repeat a keyword, so
+        // a good share of the generated files parse; dirty ones use the plain distribution.
+        let clean = self.mood < 2;
+        let kind = self.cursor.pick(16);
+        let kind = if clean {
+            match kind {
+                0..=3 => 0,
+                4 => 1,
+                5 => 2,
+                6 => 3,
+                7 => 4,
+                _ => 5,
+            }
+        } else {
+            match kind {
+                0..=7 => 0,
+                8 | 9 => 1,
+                10 => 2,
+                11 | 12 => 3,
+                13 => 4,
+                _ => 5,
+            }
+        };
+        match kind {
+            0 | 5 => {
+                let (index, well_formed) = if kind == 0 {
+                    (self.cursor.pick(KEYWORDS.len()), false)
+                } else {
+                    // A size line that is well formed: the tied row count has a table to fill.
+                    (self.cursor.pick(2), true)
+                };
+                // Mood 0 keeps to the keywords that never warn in strict mode: no
+                // `DOMAIN_*` (a mix with a shaper), no input range (an unused one) and no
+                // bare `TITLE value` (an unquoted title).
+                let quiet = !matches!(index, 2..=6);
+                if clean && (self.used[index] || (self.mood == 0 && !quiet)) {
+                    return self.comment_line();
+                }
+                self.used[index] = true;
+                self.note(format_args!(
+                    "line:{}",
+                    if well_formed { "size" } else { "keyword" }
+                ));
+                self.keyword_line(index, well_formed).into_bytes()
+            }
+            1 => {
+                self.note(format_args!("line:title"));
+                let index = 4;
+                if clean && self.used[index] {
+                    return self.comment_line();
+                }
+                self.used[index] = true;
+                let which = self.cursor.pick(TITLES.len());
+                // The quoted shapes only, in mood 0.
+                let which = if self.mood == 0 {
+                    [0, 3, 7][which % 3]
+                } else {
+                    which
+                };
+                let title = TITLES[which];
+                self.note(format_args!("title:{title}"));
+                title.as_bytes().to_vec()
+            }
+            2 if self.mood == 0 => self.comment_line(),
+            2 => {
+                self.note(format_args!("line:unknown"));
+                let name = UNKNOWN[self.cursor.pick(UNKNOWN.len())];
+                self.note(format_args!("unknown:{name}"));
+                let mut line = name.to_string();
+                for _ in 0..self.cursor.pick(4) {
+                    line.push(' ');
+                    line.push_str(&self.number_token());
+                }
+                line.into_bytes()
+            }
+            3 => self.comment_line(),
+            _ => {
+                self.note(format_args!("line:blank"));
+                Vec::new()
+            }
+        }
+    }
+
+    /// The rows the header declares, as the generator will write them: a 3D table is capped
+    /// at 27 rows and a 1D table at 8, so a file stays small. 0 if the header gave no size.
+    fn declared_rows(&self) -> usize {
+        let rows_1d = |n: u64| usize::try_from(n.min(8)).unwrap_or(0);
+        let rows_3d = |n: u64| {
+            if n <= 3 {
+                usize::try_from(n * n * n).unwrap_or(0)
+            } else {
+                27
+            }
+        };
+        match (self.size_1d, self.size_3d) {
+            (Some(a), None) => rows_1d(a),
+            (None, Some(b)) => rows_3d(b),
+            (Some(a), Some(b)) => rows_1d(a) + rows_3d(b),
+            (None, None) => 0,
+        }
+    }
+
+    fn row(&mut self) -> Vec<u8> {
+        let tokens = if self.mood < 2 {
+            3
+        } else {
+            match self.cursor.pick(16) {
+                0 => 2,
+                1 => 4,
+                _ => 3,
+            }
+        };
+        self.note(format_args!("row_tokens:{tokens}"));
+        let mut line = String::new();
+        for i in 0..tokens {
+            if i > 0 {
+                line.push(' ');
+            }
+            line.push_str(&self.number_token());
+        }
+        line.into_bytes()
+    }
+
+    fn run(&mut self) -> Vec<u8> {
+        let mut lines: Vec<Vec<u8>> = Vec::new();
+
+        // 1. The BOM.
+        // The mood comes first: mood 0 is a file strict mode accepts silently, so it has no
+        // BOM, no indented or non-ASCII comment, no unknown keyword, no event and only LF.
+        let mood = self.cursor.pick(4);
+        self.mood = mood;
+        self.note(format_args!("mood:{mood}"));
+        let bom = self.cursor.pick(8) == 1 && mood != 0;
+        self.note(format_args!(
+            "bom:{}",
+            if bom { "present" } else { "absent" }
+        ));
+
+        // 2. Header lines.
+        let header_lines = self.cursor.pick(9);
+        self.note(format_args!("header_lines:{header_lines}"));
+        for _ in 0..header_lines {
+            let line = self.header_line();
+            lines.push(line);
+        }
+
+        // 3. Data rows, tied to the declared size.
+        let declared = self.declared_rows();
+        let delta = if self.mood < 2 {
+            0
+        } else {
+            match self.cursor.pick(8) {
+                0..=4 => 0,
+                5 => 1,
+                6 => -1,
+                _ => {
+                    if self.cursor.pick(2) == 0 {
+                        2
+                    } else {
+                        -2
+                    }
+                }
+            }
+        };
+        let delta_name = match delta {
+            0 => "0",
+            1 => "+1",
+            -1 => "-1",
+            2 => "+2",
+            _ => "-2",
+        };
+        self.note(format_args!("rows_delta:{delta_name}"));
+        let rows = (i64::try_from(declared).unwrap_or(0) + delta).max(0);
+        let first_row = lines.len();
+        for _ in 0..rows {
+            let row = self.row();
+            lines.push(row);
+        }
+
+        // 4. One scattered event.
+        let event = match self.cursor.pick(8) {
+            _ if mood == 0 => 0,
+            0..=3 => 0,
+            n => n - 3,
+        };
+        self.note(format_args!("event:{}", EVENTS[event]));
+        let has_rows = lines.len() > first_row;
+        match event {
+            1 => {
+                let which = self.cursor.pick(2);
+                let (label, text) = if which == 0 {
+                    ("domain_max", "DOMAIN_MAX 1 1 1")
+                } else {
+                    ("lut_3d_size", "LUT_3D_SIZE 2")
+                };
+                self.note(format_args!("event_keyword:{label}"));
+                lines.push(text.as_bytes().to_vec());
+            }
+            2 => match lines.last_mut() {
+                Some(last) if has_rows => last.extend_from_slice(b" # note"),
+                _ => lines.push(b"0 0 0 # note".to_vec()),
+            },
+            3 => match lines.last_mut() {
+                Some(last) if has_rows => last.extend(std::iter::repeat_n(b' ', 260)),
+                _ => {
+                    let mut line = b"#".to_vec();
+                    line.extend(std::iter::repeat_n(b' ', 260));
+                    lines.push(line);
+                }
+            },
+            4 => {
+                let byte = 0x80 + u8::try_from(self.cursor.pick(128)).unwrap_or(0);
+                match lines.last_mut() {
+                    Some(last) if has_rows => last.push(byte),
+                    _ => lines.push(vec![b'0', b' ', byte]),
+                }
+            }
+            _ => {}
+        }
+
+        // 5. Terminators.
+        let mode = self.cursor.pick(5);
+        let mode_name = match mode {
+            _ if mood == 0 => 0,
+            0 | 1 => 0,
+            2 => 1,
+            3 => 2,
+            _ => 3,
+        };
+        self.note(format_args!("terminators:{}", TERMINATORS[mode_name]));
+        let dropped = self.cursor.pick(4) == 1 && !lines.is_empty();
+        self.note(format_args!(
+            "final_terminator:{}",
+            if dropped { "dropped" } else { "kept" }
+        ));
+
+        let mut out: Vec<u8> = Vec::new();
+        if bom {
+            out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+        }
+        let count = lines.len();
+        for (index, line) in lines.into_iter().enumerate() {
+            out.extend_from_slice(&line);
+            if dropped && index + 1 == count {
+                break;
+            }
+            let terminator = match mode_name {
+                0 => 0,
+                1 => match self.cursor.pick(6) {
+                    0..=3 => 0,
+                    4 => 1,
+                    _ => 2,
+                },
+                2 => 1,
+                _ => 2,
+            };
+            match terminator {
+                0 => {
+                    self.note(format_args!("terminator:lf"));
+                    out.push(b'\n');
+                }
+                1 => {
+                    self.note(format_args!("terminator:crlf"));
+                    out.extend_from_slice(b"\r\n");
+                }
+                _ => {
+                    self.note(format_args!("terminator:cr"));
+                    out.push(b'\r');
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A `.cube`-shaped file for `bytes`, counting each choice taken into `counts`.
+pub fn generate_counted(bytes: &[u8], counts: &mut BTreeMap<String, u64>) -> Vec<u8> {
+    Gen {
+        cursor: Cursor { bytes, pos: 0 },
+        counts: Some(counts),
+        mood: 0,
+        size_1d: None,
+        size_3d: None,
+        used: [false; 9],
+    }
+    .run()
+}
+
+/// A `.cube`-shaped file for `bytes`.
+pub fn generate(bytes: &[u8]) -> Vec<u8> {
+    Gen {
+        cursor: Cursor { bytes, pos: 0 },
+        counts: None,
+        mood: 0,
+        size_1d: None,
+        size_3d: None,
+        used: [false; 9],
+    }
+    .run()
+}

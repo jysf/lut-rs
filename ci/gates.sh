@@ -3,11 +3,14 @@
 # ci/gates-selftest.sh all call this script, so a gate cannot drift from its proof.
 #
 #   ci/gates.sh <gate>      gates: fmt clippy test msrv nostd wasm-build wasm-test
-#                                  deny zero-deps, or `all`
+#                                  deny zero-deps, or `all`; and `fuzz`, which is not
+#                                  part of `all` because it takes 20 minutes
 #
 # Environment:
 #   MSRV_TOOLCHAIN   toolchain the `msrv` gate runs on (default 1.90.0); the gate
 #                    still insists the compiler reports exactly rustc 1.90.0.
+#   FUZZ_TOOLCHAIN   toolchain the `fuzz` gate runs on (default nightly-2026-07-11, DEC-014).
+#   FUZZ_SECONDS     seconds each fuzz target runs (default 600, DEC-010).
 #
 # The other gates use the `cargo` found on PATH (rust-toolchain.toml selects stable
 # when that is the rustup proxy). Each gate prints what it runs and exits non-zero
@@ -74,6 +77,39 @@ gate_wasm_test() {
     run cargo test --locked --target wasm32-wasip1
 }
 
+# The `parse` fuzz targets (DEC-010, DEC-014): each runs for FUZZ_SECONDS under the limits
+# DEC-014 records, seeded from the tier-1 corpus, then the memory bound is measured, and last
+# fuzz/Cargo.lock must be byte-identical to what it was before the gate ran.
+gate_fuzz() {
+    toolchain=${FUZZ_TOOLCHAIN:-nightly-2026-07-11}
+    seconds=${FUZZ_SECONDS:-600}
+    # Taken first: a checksum taken after the run could only ever equal itself.
+    lock_before=$(cksum <fuzz/Cargo.lock)
+    version=$(cargo "+$toolchain" fuzz --version)
+    printf 'cargo-fuzz: %s\n' "$version"
+    case $version in
+        "cargo-fuzz 0.13.2") ;;
+        *)
+            printf 'fuzz: expected cargo-fuzz 0.13.2, got: %s\n' "$version" >&2
+            return 1
+            ;;
+    esac
+    for target in parse parse_structured; do
+        # The first corpus directory is where libFuzzer writes new inputs; the tier-1
+        # corpus after it is read-only seed material.
+        mkdir -p "fuzz/corpus/$target"
+        run cargo "+$toolchain" fuzz run "$target" "fuzz/corpus/$target" tests/corpus/tier1 -- \
+            "-max_total_time=$seconds" -max_len=65536 -malloc_limit_mb=1 -rss_limit_mb=2048 \
+            -print_final_stats=1
+    done
+    run cargo "+$toolchain" run --manifest-path fuzz/Cargo.toml --release --bin memory_bound
+    lock_after=$(cksum <fuzz/Cargo.lock)
+    if [ "$lock_before" != "$lock_after" ]; then
+        printf 'fuzz: fuzz/Cargo.lock changed during the gate\n' >&2
+        return 1
+    fi
+}
+
 run_gate() {
     case $1 in
         fmt) run cargo fmt --check ;;
@@ -89,8 +125,9 @@ run_gate() {
         wasm-test) gate_wasm_test ;;
         deny) run cargo deny check licenses bans sources ;;
         zero-deps) gate_zero_deps ;;
+        fuzz) gate_fuzz ;;
         *)
-            printf 'usage: ci/gates.sh <%s|all>\n' "$(printf '%s' "$GATES" | tr ' ' '|')" >&2
+            printf 'usage: ci/gates.sh <%s|all|fuzz>\n' "$(printf '%s' "$GATES" | tr ' ' '|')" >&2
             return 2
             ;;
     esac

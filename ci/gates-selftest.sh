@@ -19,6 +19,9 @@ trap 'rm -rf "$WORK"' EXIT
 trap 'exit 1' INT TERM HUP
 
 VIOLATION_ENV=
+# Set to a non-empty value to skip the per-case control, when a control case has already
+# shown the gate green on the unmodified copy (the fuzz cases, which are slow).
+SKIP_CONTROL=
 casen=0
 passed=0
 failed=0
@@ -41,6 +44,14 @@ missing_prereq() {
             command -v wasmtime >/dev/null 2>&1 || echo "wasmtime not installed"
             ;;
         deny) cargo deny --version >/dev/null 2>&1 || echo "cargo-deny not installed" ;;
+        fuzz)
+            if ! command -v rustup >/dev/null 2>&1 ||
+                ! rustup which --toolchain "${FUZZ_TOOLCHAIN:-nightly-2026-07-11}" rustc >/dev/null 2>&1; then
+                echo "toolchain ${FUZZ_TOOLCHAIN:-nightly-2026-07-11} not installed"
+            elif ! cargo "+${FUZZ_TOOLCHAIN:-nightly-2026-07-11}" fuzz --version >/dev/null 2>&1; then
+                echo "cargo-fuzz not installed"
+            fi
+            ;;
         *) return 0 ;;
     esac
 }
@@ -85,7 +96,7 @@ run_case() {
     fresh_copy "case-$casen"
     dir=$WORK/case-$casen
 
-    if ! (cd "$dir" && sh ci/gates.sh "$gate") >"$dir.control.log" 2>&1; then
+    if [ -z "$SKIP_CONTROL" ] && ! (cd "$dir" && sh ci/gates.sh "$gate") >"$dir.control.log" 2>&1; then
         echo "FAIL $id: control did not pass on the unmodified copy"
         sed -n '1,40p' "$dir.control.log"
         failed=$((failed + 1))
@@ -112,6 +123,36 @@ run_case() {
     fi
     echo "PASS $id"
     passed=$((passed + 1))
+}
+
+# run_control <id> <gate>: the gate passes on an unmodified copy.
+run_control() {
+    id=$1
+    gate=$2
+
+    reason=$(missing_prereq "$gate")
+    if [ -n "$reason" ]; then
+        if [ -n "$REQUIRE_ALL" ]; then
+            echo "FAIL $id: $reason (REQUIRE_ALL=1)"
+            failed=$((failed + 1))
+        else
+            echo "SKIP $id ($reason)"
+            skipped=$((skipped + 1))
+        fi
+        return 0
+    fi
+
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
+    if (cd "$dir" && sh ci/gates.sh "$gate") >"$dir.control.log" 2>&1; then
+        echo "PASS $id"
+        passed=$((passed + 1))
+    else
+        echo "FAIL $id: gate '$gate' did not pass on the unmodified copy"
+        sed -n '1,40p' "$dir.control.log"
+        failed=$((failed + 1))
+    fi
 }
 
 append_lib() {
@@ -234,6 +275,24 @@ run_case wasm-test wasm-test 'failed to run main module' v_wasm_test
 VIOLATION_ENV='MSRV_TOOLCHAIN=stable'
 run_case msrv-wrong-compiler msrv 'expected rustc 1\.90\.0' v_none
 VIOLATION_ENV=
+
+# The fuzz gate (DEC-014): a control, then three red cases, each run for 10 seconds per
+# target. The control runs once; the red cases skip their own. The gate runs the fuzz
+# targets under libFuzzer, so each red case fails for libFuzzer's own reason: a panic is a
+# `deadly signal`, a 2 MiB allocation under -malloc_limit_mb=1 is an `out-of-memory`, and a
+# memory ratio of 1 is a breach reported by the memory_bound bin.
+FUZZ_SECONDS=10
+export FUZZ_SECONDS
+run_control fuzz-control fuzz
+SKIP_CONTROL=1
+VIOLATION_ENV='LUT_RS_FUZZ_FAULT=panic'
+run_case fuzz-panic fuzz 'deadly signal' v_none
+VIOLATION_ENV='LUT_RS_FUZZ_FAULT=alloc'
+run_case fuzz-alloc fuzz 'out-of-memory \(malloc\(' v_none
+VIOLATION_ENV='LUT_RS_MEMORY_RATIO=1'
+run_case fuzz-memory fuzz 'memory_bound: BREACH' v_none
+VIOLATION_ENV=
+SKIP_CONTROL=
 
 echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"
 [ "$failed" -eq 0 ]

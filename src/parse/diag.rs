@@ -94,7 +94,7 @@ impl fmt::Display for WarningKind {
             Self::UnquotedTitle => "title is not a quoted string",
             Self::TitleTrailingText => "text after the closing quote of the title",
             Self::KeywordAfterData => "keyword after the first data row",
-            Self::DialectMix => "DOMAIN_* mixed with a Resolve keyword",
+            Self::DialectMix => "DOMAIN_* mixed with Resolve keywords or a shaper",
             Self::UnusedRange => "input range for a table the file does not have",
         })
     }

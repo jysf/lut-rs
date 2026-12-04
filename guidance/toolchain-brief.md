@@ -41,6 +41,30 @@ tooling may use `std`.
 
 None yet. Each dev-dependency is added by the spec that first needs it, with a DEC.
 
+## Fuzzing (SPEC-010, DEC-010, DEC-014)
+
+- **Where.** `fuzz/` is a separate, unpublished crate (`lut-rs-fuzz`) with one dependency,
+  `libfuzzer-sys = "=0.4.13"`, and a committed `fuzz/Cargo.lock`. It is not part of the main
+  crate's dependency tree, `cargo deny` does not see it, and DEC-014 records its licences.
+- **Toolchain.** `nightly-2026-07-11` (`rustup toolchain install nightly-2026-07-11 --profile
+  minimal`) and `cargo install cargo-fuzz --version 0.13.2 --locked`. The gate checks the
+  version. `FUZZ_TOOLCHAIN` overrides the toolchain.
+- **Targets.** `parse` (raw bytes) and `parse_structured` (the hand-written generator in
+  `fuzz/src/generate.rs`), both running `fuzz/src/check.rs` (properties P1 to P6). `check.rs`
+  and `generate.rs` are also compiled into `tests/properties.rs` and `tests/security.rs`, so
+  they must stay stable-std Rust with no crate attributes and no environment reads.
+- **Flags.** `-max_len=65536 -malloc_limit_mb=1 -rss_limit_mb=2048`, seeded from
+  `tests/corpus/tier1`, with `fuzz/corpus/<target>` as the first corpus directory (libFuzzer
+  writes new inputs to the first one, so it is never the tier-1 directory). cargo-fuzz builds with
+  AddressSanitizer, debug assertions and overflow checks.
+- **Run it.** `just fuzz` is `./ci/gates.sh fuzz`: 600 seconds per target by default, then the
+  `memory_bound` bin, then a check that `fuzz/Cargo.lock` did not change. `FUZZ_SECONDS=60 just
+  fuzz` is the local smoke run. The gate is not part of `all` (`just gates`); the `fuzz` CI job
+  runs it. The gate self-test shows it red three ways (`LUT_RS_FUZZ_FAULT=panic`,
+  `LUT_RS_FUZZ_FAULT=alloc`, `LUT_RS_MEMORY_RATIO=1`).
+- **The only `unsafe`.** The counting allocator in `fuzz/src/bin/memory_bound.rs`. The library
+  stays `#![forbid(unsafe_code)]`.
+
 ## Known gotchas
 
 - `f32::floor`, `round`, `trunc` and `mul_add` do not exist in `core`; use the cast-based idioms from DEC-006.

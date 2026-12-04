@@ -1,0 +1,41 @@
+[package]
+name = "lut-rs-fuzz"
+version = "0.0.0"
+edition = "2024"
+# Test tooling, never published or linked into lut-rs (DEC-014).
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+# Exactly one external dependency, pinned (DEC-014). Its licence, (MIT OR Apache-2.0) AND
+# NCSA, is accepted for this crate only; `deny.toml` governs the main crate.
+libfuzzer-sys = "=0.4.13"
+lut-rs = { path = ".." }
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_structured"
+path = "fuzz_targets/parse_structured.rs"
+test = false
+doc = false
+bench = false
+
+# The counting allocator (the only `unsafe` in the repository, DEC-014) and the memory bound.
+[[bin]]
+name = "memory_bound"
+path = "src/bin/memory_bound.rs"
+test = false
+doc = false
+bench = false
+
+# Not part of the main crate's workspace: the main crate has none, and this keeps
+# `cargo` from searching upward for one.
+[workspace]

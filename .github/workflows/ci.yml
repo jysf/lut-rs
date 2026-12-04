@@ -202,6 +202,38 @@ jobs:
       - name: zero-deps
         run: ./ci/gates.sh zero-deps
 
+  # The `parse` fuzz targets, 10 minutes each (DEC-010), then the memory bound. The pinned
+  # nightly and cargo-fuzz are DEC-014's; the gate is not part of `all`.
+  fuzz:
+    name: gate fuzz (parse targets, 10 minutes each, then the memory bound)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install the fuzz toolchain (DEC-014)
+        run: rustup toolchain install nightly-2026-07-11 --profile minimal
+
+      - name: Install cargo-fuzz@0.13.2
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      - name: fuzz
+        run: ./ci/gates.sh fuzz
+
+      - name: Upload the crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+
   gates-selftest:
     name: gates self-test (every gate shown red, nothing skipped)
     runs-on: ubuntu-latest
@@ -216,6 +248,12 @@ jobs:
 
       - name: Install the MSRV toolchain
         run: rustup toolchain install 1.90.0 --profile minimal
+
+      - name: Install the fuzz toolchain (DEC-014)
+        run: rustup toolchain install nightly-2026-07-11 --profile minimal
+
+      - name: Install cargo-fuzz@0.13.2
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
 
       - name: Install cargo-deny@0.19.9,wasmtime@51.0.0
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
