@@ -58,7 +58,7 @@ handback:
   pr: 56
   completed_at: 2026-12-05          # YYYY-MM-DD
   notes: "tokens_total is a floor: measured before the handback commit and the CI wait. estimated_usd is null because the list rates for claude-sonnet-5-5 are not in the repository. Basis: transcript, each message.id once, largest output_tokens."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-05
 ---
 
 # HANDOFF-036: Writer: both dialects, `Fixed(6)` and `RoundTrip`, LF only, `parse(write(c)) == c`, OCIO and ffmpeg load every written file, parse-write-parse fuzz target
