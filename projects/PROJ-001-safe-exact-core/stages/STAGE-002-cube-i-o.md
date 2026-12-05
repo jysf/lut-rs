@@ -66,7 +66,7 @@ STAGE-003 (evaluation) and STAGE-004 (GPU export) both start from a `Cube`, and 
 
 - Every row of the brief's reader-behaviour table, and every DEC-005 extra, has a corpus file whose lenient and strict outcome matches the manifest; the two rows where the brief and DEC-005 differ are settled first.
 - No input makes `parse` panic or allocate more than the configured limits allow: the security fixtures pass, and the `parse` fuzz target runs 10 minutes clean in CI.
-- `parse(write(c)) == c` for every cube the corpus produces (bitwise float equality), `write` output is byte-identical on host, MSRV and wasm32, and OCIO and ffmpeg load every file the writer emits, through the pinned oracle.
+- `parse(write(c)) == c` for every cube the corpus produces (bitwise float equality), `write` output is byte-identical on host, MSRV and wasm32, and OCIO and ffmpeg load every file the writer emits, through the pinned oracle, except where a tool does not support a feature the file uses: those rejections are pinned per file (OCIO: unknown keywords, the video-range flags, `TITLE` in the Resolve dialect; ffmpeg: unknown keywords, the video-range flags, and the Resolve 3D input range and shaper in `lut3d`).
 - Resolve `*_INPUT_RANGE` and shaper plus 3D are read as OpenColorIO reads them (its accept or reject decision for every fixture, and its input-range and table structure for every accepted one); the video-range flags, which OCIO does not read, are recorded as metadata. Per-sample agreement with OCIO moves to STAGE-003's evaluation specs, within the bound the architect sets in `identity-baseline`.
 - `cargo tree` still shows zero runtime dependencies, and the existing gates (MSRV 1.90, no_std, wasm32, licence, panic lints) stay green.
 
@@ -92,7 +92,7 @@ Ordered. IDs are assigned by `just frame-stage STAGE-002` once you confirm the l
 - [x] SPEC-008 (shipped on 2026-12-04) [L] Adobe parser: 1D and 3D bodies, keywords, strict and lenient rows, `Cube` construction, corpus manifest check (needs the reader core)
 - [x] SPEC-009 (shipped on 2026-12-04) [L] Resolve dialect and shaper: dialect detection rule, `*_INPUT_RANGE`, shaper plus 3D, video-range flags, dialect recorded, OCIO per-sample agreement
 - [x] SPEC-010 (shipped on 2026-12-04) [XL] Error taxonomy, security fixtures and the `parse` fuzz target (DEC-010)
-- [ ] SPEC-011 (frame) [M] Writer: both dialects, `Fixed(6)` and `RoundTrip`, LF only, `parse(write(c)) == c`, OCIO and ffmpeg load every written file, parse-write-parse fuzz target
+- [ ] SPEC-011 (design) [L] Writer: both dialects, `Fixed(6)` and `RoundTrip`, LF only, `parse(write(c)) == c`, OCIO and ffmpeg load every written file, parse-write-parse fuzz target
 - [ ] SPEC-012 (frame) [S] Encoding metadata: `# lut-rs v1:` comment read and write, `Unknown` plus warning on a missing or malformed comment
 - [ ] SPEC-013 (frame) [S] Corpus and oracle hardening patch: the carried STAGE-001 follow-ups (pin `HOST_DIFFERS`, container red case for the sidecar checksum, OCIO guard in `observe_ocio.sh --update`, `nested()` message check, `regen_tier2.sh` keyed to native mode)
 
