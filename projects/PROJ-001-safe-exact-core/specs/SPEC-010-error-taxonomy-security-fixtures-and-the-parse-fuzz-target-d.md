@@ -69,11 +69,59 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 35000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "orchestrator session (design, DEC-014, handoff, build prompt, design probe), main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-033
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 48492696
+      estimated_usd: null
+      duration_minutes: 200
+      recorded_at: 2026-12-04
+      notes: "First build turn, re-summed by the orchestrator from the complete build subagent transcript (162 messages, each message.id counted once at its largest output), replacing the 43,969,194 floor. Rework 1 is the next session. estimated_usd null: rates not applied."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 18990531
+      estimated_usd: null
+      duration_minutes: 22
+      recorded_at: 2026-12-04
+      notes: "Rework 1 after verify round 1 (42 messages in this turn, split at the SendMessage resume, from the complete builder transcript), replacing the 17,080,972 floor the builder reported. Fuzz malloc limit to 2 MiB with a single-allocation check; check harness split and shown red. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-034
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 18208512
+      estimated_usd: null
+      duration_minutes: 150
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (98 messages, each message.id counted once at its largest output), replacing the 16,697,758 floor. Verdict punch list at f60edce: 2 items (fuzz malloc limit below the memory bound; check harness not shown red end to end). estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-035
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 9576180
+      estimated_usd: null
+      duration_minutes: 21
+      recorded_at: 2026-12-04
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (69 messages, each message.id counted once at its largest output), replacing the 6,845,637 floor. Verdict approved at 4e26f2e; 4 single-allocation-check mutants accepted residue. estimated_usd null: rates not applied."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 95267919
+    estimated_usd: 0.00
+    session_count: 5
 ---
 
 
