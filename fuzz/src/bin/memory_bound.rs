@@ -15,6 +15,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// Bytes currently allocated, and the highest value `CURRENT` reached since the last reset.
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
+/// The largest single allocation (or reallocation target) since the last reset.
+static LARGEST: AtomicUsize = AtomicUsize::new(0);
+
+/// The libFuzzer `-malloc_limit_mb=2` of the gate (DEC-014): no single allocation of `parse`
+/// within `-max_len=65536` may reach it. `LUT_RS_SINGLE_ALLOC_LIMIT` (bytes) overrides it,
+/// which is the self-test's red case.
+const SINGLE_ALLOC_CEILING: usize = 2 * 1024 * 1024;
 
 fn grow(by: usize) {
     let now = CURRENT.fetch_add(by, Ordering::Relaxed).saturating_add(by);
@@ -38,6 +45,7 @@ unsafe impl GlobalAlloc for Counting {
         // SAFETY: `layout` comes from the caller, who upholds `GlobalAlloc::alloc`'s contract.
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
+            LARGEST.fetch_max(layout.size(), Ordering::Relaxed);
             grow(layout.size());
         }
         ptr
@@ -53,6 +61,7 @@ unsafe impl GlobalAlloc for Counting {
         // SAFETY: as for `alloc`.
         let ptr = unsafe { System.alloc_zeroed(layout) };
         if !ptr.is_null() {
+            LARGEST.fetch_max(layout.size(), Ordering::Relaxed);
             grow(layout.size());
         }
         ptr
@@ -63,6 +72,7 @@ unsafe impl GlobalAlloc for Counting {
         // the caller guarantees `new_size` is valid for `layout.align()`.
         let new_ptr = unsafe { System.realloc(ptr, layout, new_size) };
         if !new_ptr.is_null() {
+            LARGEST.fetch_max(new_size, Ordering::Relaxed);
             if new_size >= layout.size() {
                 grow(new_size - layout.size());
             } else {
@@ -165,6 +175,29 @@ fn cases() -> Vec<Case> {
     cases
 }
 
+/// The 65 536-byte inputs (libFuzzer's `-max_len`) that make `parse` allocate most in one piece.
+fn worst_cases() -> Vec<(&'static str, Vec<u8>)> {
+    const MAX_LEN: usize = 65_536;
+    let fill = |header: &str, row: &str| -> Vec<u8> {
+        let mut text = String::from(header);
+        while text.len() + row.len() <= MAX_LEN {
+            text.push_str(row);
+        }
+        text.into_bytes()
+    };
+    vec![
+        // 32 768 unknown keywords, no header: the `extra` list grows to 32 768 entries of 48
+        // bytes, and its last doubling is 1 572 864 bytes (1.5 MiB). This is the largest case;
+        // with a header in front it would hold a few entries fewer.
+        ("max_len unknown keywords", fill("", "A\n")),
+        // 32 768 comment lines: the `comments` list, 786 432 bytes at its largest.
+        ("max_len comment lines", fill("", "#\n")),
+        // A 3D size and rows to the end: the row reserve.
+        ("max_len 3D rows", fill("LUT_3D_SIZE 65\n", "0 0 0\n")),
+        ("max_len 1D rows", fill("LUT_1D_SIZE 65536\n", "0 0 0\n")),
+    ]
+}
+
 fn main() {
     let ratio: usize = match std::env::var("LUT_RS_MEMORY_RATIO") {
         Ok(text) => text.parse().unwrap_or_else(|_| {
@@ -201,6 +234,33 @@ fn main() {
                 case.name
             );
             breached = true;
+        }
+    }
+    let ceiling: usize = std::env::var("LUT_RS_SINGLE_ALLOC_LIMIT")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(SINGLE_ALLOC_CEILING);
+    for (name, input) in worst_cases() {
+        for strict in [false, true] {
+            let options = ParseOptions {
+                strict,
+                ..ParseOptions::default()
+            };
+            LARGEST.store(0, Ordering::Relaxed);
+            let outcome = parse(&input, &options);
+            let largest = LARGEST.load(Ordering::Relaxed);
+            let mode = if strict { "strict" } else { "lenient" };
+            drop(outcome);
+            println!(
+                "{name} ({mode}): input {} bytes, largest single allocation {largest} bytes, ceiling {ceiling} bytes",
+                input.len()
+            );
+            if largest >= ceiling {
+                eprintln!(
+                    "memory_bound: BREACH on \"{name}\" ({mode}): single allocation of {largest} bytes reaches the ceiling {ceiling} bytes"
+                );
+                breached = true;
+            }
         }
     }
     if breached {

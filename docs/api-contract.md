@@ -221,7 +221,7 @@ The brief's kind list maps onto the shipped names:
 
 `parse` allocates at most 32 bytes per input byte for the header and warnings, plus the table
 it builds. The table holds at most `max_3d_size³` (and `max_1d_size`) rows, and never more
-than the input has room for.
+than the input has room for. Within 65,536 bytes of input no single allocation exceeds 1.5 MiB (the list of unknown keywords at 32,768 entries); the fuzz gate checks it.
 
 - **Measured.** The fuzz crate's `memory_bound` bin counts the peak heap of `parse` with the
   default options on about 1 MiB of input: comment lines cost 12.0 bytes per input byte,

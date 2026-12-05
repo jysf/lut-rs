@@ -39,7 +39,7 @@ tags:
 
 The `parse` fuzz targets live in a separate, unpublished crate, `fuzz/` (package `lut-rs-fuzz`, `publish = false`). That crate has two dependencies: `lut-rs` by path, and `libfuzzer-sys = "=0.4.13"`. Its `fuzz/Cargo.lock` is committed. No `arbitrary` derive is used: the structure-aware generator is written by hand over a byte cursor, so the same source also runs in the main crate's tests on stable, with no dependency.
 
-The fuzz gate runs on the pinned toolchain `nightly-2026-07-11` (rustc 1.99.0-nightly) with `cargo-fuzz` 0.13.2. It uses cargo-fuzz's defaults: AddressSanitizer, plus debug assertions and overflow checks in the fuzz build. Each target runs with `-max_len=65536 -malloc_limit_mb=1 -rss_limit_mb=2048`. A memory-bound check in the fuzz crate uses a counting global allocator. That is the only `unsafe` in the repository, and it lives in test tooling, never in the library.
+The fuzz gate runs on the pinned toolchain `nightly-2026-07-11` (rustc 1.99.0-nightly) with `cargo-fuzz` 0.13.2. It uses cargo-fuzz's defaults: AddressSanitizer, plus debug assertions and overflow checks in the fuzz build. Each target runs with `-max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048`. The largest legitimate single allocation within `-max_len=65536` is 1.5 MiB (the `extra` list at 32,768 entries of 48 bytes), and `memory_bound` checks it. A memory-bound check in the fuzz crate uses a counting global allocator. That is the only `unsafe` in the repository, and it lives in test tooling, never in the library.
 
 The full dependency tree of `fuzz/`, read with `cargo metadata` on 2026-12-04, and its licences:
 
@@ -83,7 +83,7 @@ DEC-010 requires a `parse` fuzz target in a separate crate, 10 minutes per targe
 
 ## Validation
 
-The gate self-test shows the fuzz gate red three ways: a panic, an over-limit allocation, and a memory ratio above the bound. A change to `fuzz/Cargo.lock` during the gate fails it. Revisit when `libfuzzer-sys` releases 0.5 or the pinned nightly stops building.
+The gate self-test shows the fuzz gate red three ways: a panic, an over-limit allocation, and a memory ratio above the bound. The `memory_bound` bin also asserts that the largest single allocation stays at or under 2 MiB on the 65,536-byte worst cases, so the fuzz limit cannot sit below what the parser legitimately allocates. A change to `fuzz/Cargo.lock` during the gate fails it. Revisit when `libfuzzer-sys` releases 0.5 or the pinned nightly stops building.
 
 ## References
 

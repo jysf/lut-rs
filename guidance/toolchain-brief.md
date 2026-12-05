@@ -53,14 +53,14 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
   `fuzz/src/generate.rs`), both running `fuzz/src/check.rs` (properties P1 to P6). `check.rs`
   and `generate.rs` are also compiled into `tests/properties.rs` and `tests/security.rs`, so
   they must stay stable-std Rust with no crate attributes and no environment reads.
-- **Flags.** `-max_len=65536 -malloc_limit_mb=1 -rss_limit_mb=2048`, seeded from
+- **Flags.** `-max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048`, seeded from
   `tests/corpus/tier1`, with `fuzz/corpus/<target>` as the first corpus directory (libFuzzer
   writes new inputs to the first one, so it is never the tier-1 directory). cargo-fuzz builds with
   AddressSanitizer, debug assertions and overflow checks.
 - **Run it.** `just fuzz` is `./ci/gates.sh fuzz`: 600 seconds per target by default, then the
   `memory_bound` bin, then a check that `fuzz/Cargo.lock` did not change. `FUZZ_SECONDS=60 just
   fuzz` is the local smoke run. The gate is not part of `all` (`just gates`); the `fuzz` CI job
-  runs it. The gate self-test shows it red three ways (`LUT_RS_FUZZ_FAULT=panic`,
+  runs it. `memory_bound` also checks that no single allocation within `-max_len` reaches the 2 MiB `-malloc_limit_mb` (the worst case is 1.5 MiB, the `extra` list). The gate self-test shows it red three ways (`LUT_RS_FUZZ_FAULT=panic`,
   `LUT_RS_FUZZ_FAULT=alloc`, `LUT_RS_MEMORY_RATIO=1`).
 - **The only `unsafe`.** The counting allocator in `fuzz/src/bin/memory_bound.rs`. The library
   stays `#![forbid(unsafe_code)]`.

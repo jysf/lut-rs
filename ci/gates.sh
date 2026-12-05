@@ -105,7 +105,7 @@ gate_fuzz() {
         # corpus after it is read-only seed material.
         mkdir -p "fuzz/corpus/$target"
         run cargo "+$toolchain" fuzz run "$target" "fuzz/corpus/$target" tests/corpus/tier1 -- \
-            "-max_total_time=$seconds" -max_len=65536 -malloc_limit_mb=1 -rss_limit_mb=2048 \
+            "-max_total_time=$seconds" -max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048 \
             -print_final_stats=1
     done
     run cargo "+$toolchain" run --manifest-path fuzz/Cargo.toml --release --bin memory_bound

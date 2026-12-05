@@ -300,20 +300,23 @@ VIOLATION_ENV=
 # The fuzz gate (DEC-014): a control, then three red cases, each run for 10 seconds per
 # target. The control runs once; the red cases skip their own. The gate runs the fuzz
 # targets under libFuzzer, so each red case fails for libFuzzer's own reason: a panic is a
-# `deadly signal`, a 2 MiB allocation under -malloc_limit_mb=1 is an `out-of-memory`, and a
+# `deadly signal`, a 4 MiB allocation under -malloc_limit_mb=2 is an `out-of-memory`, and a
 # memory ratio of 1 is a breach reported by the memory_bound bin.
 FUZZ_SECONDS=10
 export FUZZ_SECONDS
 # The control also shows the flags the gate ran with: the time per target, and DEC-014's limits.
 run_control fuzz-control fuzz \
-    'fuzz run parse fuzz/corpus/parse tests/corpus/tier1 -- -max_total_time=10 -max_len=65536 -malloc_limit_mb=1 -rss_limit_mb=2048'
+    'fuzz run parse fuzz/corpus/parse tests/corpus/tier1 -- -max_total_time=10 -max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048'
 SKIP_CONTROL=1
 VIOLATION_ENV='LUT_RS_FUZZ_FAULT=panic'
 run_case fuzz-panic fuzz 'deadly signal' v_none
 VIOLATION_ENV='LUT_RS_FUZZ_FAULT=alloc'
-run_case fuzz-alloc fuzz 'out-of-memory \(malloc\(' v_none
+run_case fuzz-alloc fuzz 'out-of-memory \(malloc\(4194304\)' v_none
 VIOLATION_ENV='LUT_RS_MEMORY_RATIO=1'
 run_case fuzz-memory fuzz 'memory_bound: BREACH' v_none
+# A single-allocation ceiling below the 1.5 MiB the max_len worst case needs.
+VIOLATION_ENV='LUT_RS_SINGLE_ALLOC_LIMIT=1000000'
+run_case fuzz-single-alloc fuzz 'single allocation of [0-9]+ bytes reaches the ceiling' v_none
 VIOLATION_ENV=
 # Two more reds for the gate's own guards (not DEC-014's three): a lock file that changes
 # during the run, and a seed corpus that is written to.

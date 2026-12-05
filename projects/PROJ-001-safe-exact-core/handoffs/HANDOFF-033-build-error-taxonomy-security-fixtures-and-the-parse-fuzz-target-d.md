@@ -199,3 +199,29 @@ this — it transcribes it. The reflection questions are part of completion.*
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+
+## Rework 1 (verify round 1, punch list of two)
+
+### What changed
+
+- **Item 1, the malloc limit.** `-malloc_limit_mb=2` in `ci/gates.sh` (the `fuzz` CI job and `just fuzz` run that script), the self-test's control pattern, `guidance/toolchain-brief.md`, DEC-014 and the spec. The repro (`A\n` x 16385) now runs clean with the 2 MB limit and still reports `out-of-memory (malloc(1572864))` with the old 1 MB limit. The `alloc` fault is 4 MiB (`malloc(4194304)`), and the self-test pattern matches that text.
+- **`memory_bound`** tracks the largest single allocation and asserts it is under 2 MiB on four 65,536-byte worst cases, each in both modes. The self-test has a new red case, `fuzz-single-alloc` (`LUT_RS_SINGLE_ALLOC_LIMIT=1000000`), about 25 seconds.
+- **DEC-014** (user-approved edit): the flag, the 1.5 MiB sentence in the Decision paragraph, the single-allocation check in Validation; the Context bullets are untouched. **Spec**: the flag, the 4 MiB fault, the shaper worst case (340,161 rows, about 4.1 MB) and the nightly quote (`rustc 1.99.0-nightly (375b1431b 2026-07-10)`, as `rustc +nightly-2026-07-11 -vV` prints it). `docs/api-contract.md` states the single-allocation bound.
+- **Item 2, the harness.** `check.rs` is split: `check_results` (the pure decision over the lenient, strict and two repeat results), `check_all` (parse four times, call it) and `check` (call `check_all`, panic on `Err`). Test builds (`cfg(test)`, so never in the fuzz crate) can install a stand-in for `parse` with `set_test_parse`, so `check` itself is tested with `#[should_panic]` on a violating and a nondeterministic parse. New tests: `check_results_*` (valid pair, P1 on an error in each mode, P1/P4/P5 on an accepted result, P6 per mode, P2/P3), `check_panics_on_a_p1_violation`, `check_panics_on_a_p6_violation`, `check_does_not_panic_without_a_violation`, and `bitwise_comparison_covers_3d_and_shaped_bodies` (3D table bit, domain bit, value, size; shaper table bit, domain, size; shaped lut table bit, domain, size; body kinds).
+
+### Measured largest single allocation (65,536-byte inputs, `memory_bound`)
+
+| Input | Lenient | Strict |
+|---|---|---|
+| 32,768 `A\n` (unknown keywords, no header; the largest case, the `extra` list) | 1,572,864 | 0 (strict stops at the first one) |
+| 32,768 `#\n` (comments) | 786,432 | 786,432 |
+| `LUT_3D_SIZE 65` and rows (65,535 bytes) | 131,052 | 131,052 |
+| `LUT_1D_SIZE 65536` and rows (65,532 bytes) | 131,040 | 131,040 |
+
+Ceiling 2,097,152. Unknown keywords with no header are the larger case: a header in front only takes a few entries from the list.
+
+### Mutants of `check.rs` (all run against the new tests, then restored)
+
+- Killed: `check` never panics, and `check` never calls `check_all` (`check_panics_on_a_p1_violation`, `check_panics_on_a_p6_violation`); P1 not applied on the Err path (`check_results_applies_p1_to_an_error_in_either_mode`, `check_panics_on_a_p1_violation`); P6 not called for lenient, and for strict (`check_results_applies_p6_to_each_mode`); P2/P3 not called (`check_results_applies_p2_and_p3`); P1 not applied on the Ok path, warning position skipped, model not checked (`check_results_applies_p1_p4_and_p5_to_an_accepted_result`); `same_cube_bits` dropping the 3D table, the 3D domain, the shaper, the shaped lut table, the shaped lut domain, the 1D domain, the 1D table, and "different body kinds are fine" (`bitwise_comparison_covers_3d_and_shaped_bodies`, `cube_comparison_is_bitwise_and_covers_every_field`).
+- Survivors of single mutants: the size comparison dropped (3D, shaped lut, 1D) and the table length comparison dropped, each alone. They guard each other (tables of different sizes have different lengths), and dropping a size check together with the length check also survived until I added `bitwise_comparison_tells_a_prefix_table_from_the_longer_one` (an all-zero table of size 2 against size 3); with it, the three size-plus-length pairs are killed.
+- Round 1's mutants were run again against the new code: the same three equivalents remain (P3 removed, P5 length, P5 finiteness); the rest are killed.

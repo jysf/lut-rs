@@ -283,7 +283,29 @@ pub fn check_same(
     Ok(())
 }
 
-fn run(src: &[u8], strict: bool) -> Result<Parsed, ParseError> {
+type Outcome = Result<Parsed, ParseError>;
+
+/// A stand-in for `parse` that the main crate's tests can install to give `check` a result the
+/// real parser never gives. Only compiled into test targets; the fuzz crate never has it.
+#[cfg(test)]
+pub type TestParse = fn(&[u8], bool) -> Outcome;
+
+#[cfg(test)]
+thread_local! {
+    static TEST_PARSE: std::cell::Cell<Option<TestParse>> = const { std::cell::Cell::new(None) };
+}
+
+/// Installs (or, with `None`, removes) the stand-in for the calling thread.
+#[cfg(test)]
+pub fn set_test_parse(replacement: Option<TestParse>) {
+    TEST_PARSE.with(|cell| cell.set(replacement));
+}
+
+fn run(src: &[u8], strict: bool) -> Outcome {
+    #[cfg(test)]
+    if let Some(replacement) = TEST_PARSE.with(std::cell::Cell::get) {
+        return replacement(src, strict);
+    }
     parse(
         src,
         &ParseOptions {
@@ -293,20 +315,32 @@ fn run(src: &[u8], strict: bool) -> Result<Parsed, ParseError> {
     )
 }
 
-/// Every property on `src`, as a result with the first failure's description.
-pub fn check_all(src: &[u8]) -> Result<(), String> {
-    let lenient = run(src, false);
-    let strict = run(src, true);
-    for (mode, result) in [("lenient", &lenient), ("strict", &strict)] {
+/// The decision, with no parsing in it: P1 to P6 over the four results for `src` (lenient and
+/// strict, and each parsed a second time), as the first failure's description.
+pub fn check_results(
+    src: &[u8],
+    lenient: &Outcome,
+    strict: &Outcome,
+    lenient_again: &Outcome,
+    strict_again: &Outcome,
+) -> Result<(), String> {
+    for (mode, result) in [("lenient", lenient), ("strict", strict)] {
         match result {
             Ok(parsed) => check_parsed(src, parsed).map_err(|e| format!("{mode}: {e}"))?,
             // P1 for the error.
             Err(e) => check_position(src, e.line, e.column).map_err(|m| format!("{mode}: {m}"))?,
         }
     }
-    check_modes(&lenient, &strict)?;
-    check_same(&run(src, false), &lenient)?;
-    check_same(&run(src, true), &strict)
+    check_modes(lenient, strict)?;
+    check_same(lenient_again, lenient).map_err(|e| format!("lenient: {e}"))?;
+    check_same(strict_again, strict).map_err(|e| format!("strict: {e}"))
+}
+
+/// Every property on `src`: parses it twice in each mode and decides with `check_results`.
+pub fn check_all(src: &[u8]) -> Result<(), String> {
+    let lenient = run(src, false);
+    let strict = run(src, true);
+    check_results(src, &lenient, &strict, &run(src, false), &run(src, true))
 }
 
 /// Panics, naming the input, if any of P1 to P6 fails on `src`.

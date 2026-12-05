@@ -39,7 +39,8 @@ mod check;
 mod generate;
 
 use check::{
-    check, check_modes, check_parsed, check_position, check_same, line_lengths, same_cube_bits,
+    check, check_modes, check_parsed, check_position, check_results, check_same, line_lengths,
+    same_cube_bits, set_test_parse,
 };
 use generate::{choice_names, generate, generate_counted};
 use lut_rs::{
@@ -499,4 +500,251 @@ fn the_check_refuses_results_the_parser_never_gives() {
     assert_eq!(check_same(&ok, &Ok(parsed_of(SMALL, false))), Ok(()));
     assert!(check_same(&ok, &refusal).is_err());
     assert!(check_same(&ok, &Ok(parsed_of(file("identity_1d_2.cube"), false))).is_err());
+}
+
+// ---- the decision, end to end (rework 1)
+
+type Outcome = Result<lut_rs::Parsed, lut_rs::ParseError>;
+
+fn outcomes(src: &[u8]) -> (Outcome, Outcome) {
+    (parse(src, &opts(false)), parse(src, &opts(true)))
+}
+
+fn bad_position(line: u32, column: u32) -> Outcome {
+    Err(lut_rs::ParseError {
+        line,
+        column,
+        kind: ParseErrorKind::NonAscii,
+    })
+}
+
+fn decide(
+    src: &[u8],
+    lenient: &Outcome,
+    strict: &Outcome,
+    again: (&Outcome, &Outcome),
+) -> Result<(), String> {
+    check_results(src, lenient, strict, again.0, again.1)
+}
+
+#[test]
+fn check_results_accepts_a_valid_pair() {
+    for src in [
+        SMALL,
+        file("blank_lines.cube"),
+        file("crlf.cube"),
+        b"",
+        b"LUT_3D_SIZE 2\n",
+    ] {
+        let (lenient, strict) = outcomes(src);
+        assert_eq!(decide(src, &lenient, &strict, (&lenient, &strict)), Ok(()));
+    }
+}
+
+#[test]
+fn check_results_applies_p1_to_an_error_in_either_mode() {
+    let src = b"ab\n";
+    let inside = bad_position(1, 1);
+    let outside = bad_position(1, 99);
+    // The lenient error is outside the input.
+    let message = decide(src, &outside, &inside, (&outside, &inside)).expect_err("P1 fails");
+    assert!(
+        message.starts_with("lenient: position (1, 99)"),
+        "{message}"
+    );
+    // The strict error is outside the input, the lenient one is inside.
+    let message = decide(src, &inside, &outside, (&inside, &outside)).expect_err("P1 fails");
+    assert!(message.starts_with("strict: position (1, 99)"), "{message}");
+    // Line 0, and a line beyond n + 1.
+    let zero = bad_position(0, 1);
+    assert!(decide(src, &zero, &inside, (&zero, &inside)).is_err());
+    let far = bad_position(3, 1);
+    assert!(decide(src, &inside, &far, (&inside, &far)).is_err());
+    // Both inside: fine.
+    assert_eq!(decide(src, &inside, &inside, (&inside, &inside)), Ok(()));
+}
+
+#[test]
+fn check_results_applies_p6_to_each_mode() {
+    let (lenient, strict) = outcomes(SMALL);
+    let other = outcomes(file("identity_1d_2.cube")).0;
+    let message = decide(SMALL, &lenient, &strict, (&other, &strict)).expect_err("P6 fails");
+    assert!(
+        message.starts_with("lenient: parsing the same bytes twice"),
+        "{message}"
+    );
+    let message = decide(SMALL, &lenient, &strict, (&lenient, &other)).expect_err("P6 fails");
+    assert!(
+        message.starts_with("strict: parsing the same bytes twice"),
+        "{message}"
+    );
+    // An error that differs from the first one is also a difference.
+    let err_a = bad_position(1, 1);
+    let err_b = bad_position(1, 2);
+    assert!(decide(b"ab\n", &err_a, &err_a, (&err_b, &err_a)).is_err());
+}
+
+#[test]
+fn check_results_applies_p2_and_p3() {
+    let (lenient, strict) = outcomes(SMALL);
+    let refusal = bad_position(1, 1);
+    // Strict accepts, lenient refuses: P2 (and P3's contrapositive).
+    assert!(decide(SMALL, &refusal, &strict, (&refusal, &strict)).is_err());
+    // Lenient accepts, strict refuses: allowed.
+    assert_eq!(
+        decide(SMALL, &lenient, &refusal, (&lenient, &refusal)),
+        Ok(())
+    );
+}
+
+fn violating_parse(_src: &[u8], _strict: bool) -> Outcome {
+    bad_position(99, 1)
+}
+
+fn nondeterministic_parse(_src: &[u8], _strict: bool) -> Outcome {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    // A different (valid) column on every call, so no two parses agree.
+    static CALLS: AtomicU32 = AtomicU32::new(0);
+    bad_position(1, CALLS.fetch_add(1, Ordering::Relaxed) % 3 + 1)
+}
+
+#[test]
+#[should_panic(expected = "property failed: lenient: position (99, 1)")]
+fn check_panics_on_a_p1_violation() {
+    set_test_parse(Some(violating_parse));
+    check(b"ab\n");
+}
+
+#[test]
+#[should_panic(expected = "parsing the same bytes twice")]
+fn check_panics_on_a_p6_violation() {
+    set_test_parse(Some(nondeterministic_parse));
+    check(b"ab\n");
+}
+
+#[test]
+fn check_does_not_panic_without_a_violation() {
+    set_test_parse(None);
+    check(SMALL);
+    check(b"");
+}
+
+// ---- the bitwise comparison covers every table and domain
+
+fn table3(first: [f32; 3]) -> Box<[[f32; 3]]> {
+    let mut rows = vec![[0.0_f32; 3]; 8];
+    rows[0] = first;
+    rows.into_boxed_slice()
+}
+
+fn lut3(first: [f32; 3], domain: Domain) -> lut_rs::Lut3d {
+    lut_rs::Lut3d::from_table(2, domain, table3(first)).expect("a valid 2-point table")
+}
+
+fn d3(first: [f32; 3], domain: Domain) -> Cube {
+    Cube::new(Body::D3(lut3(first, domain)))
+}
+
+fn d1(first: [f32; 3], domain: Domain) -> Lut1d {
+    Lut1d::from_table(2, domain, Box::new([first, [1.0, 1.0, 1.0]])).expect("a valid table")
+}
+
+fn shaped(shaper: Lut1d, lut: lut_rs::Lut3d) -> Cube {
+    let mut cube = Cube::new(Body::Shaped { shaper, lut });
+    cube.dialect = Dialect::Resolve;
+    cube
+}
+
+#[test]
+fn bitwise_comparison_covers_3d_and_shaped_bodies() {
+    let zero = [0.0_f32; 3];
+    let neg = [-0.0_f32, 0.0, 0.0];
+    let unit = Domain::UNIT;
+    let wide = Domain::new([-0.0, 0.0, 0.0], [1.0, 1.0, 1.0]).expect("domain");
+    let other = Domain::new([0.0, 0.0, 0.0], [1.0, 1.0, 2.0]).expect("domain");
+
+    // 3D: the same, a differing table bit (-0.0 against 0.0), a differing domain bit, a value.
+    assert_eq!(same_cube_bits(&d3(zero, unit), &d3(zero, unit)), Ok(()));
+    assert!(same_cube_bits(&d3(zero, unit), &d3(neg, unit)).is_err());
+    assert!(same_cube_bits(&d3(zero, unit), &d3(zero, wide)).is_err());
+    assert!(same_cube_bits(&d3(zero, unit), &d3(zero, other)).is_err());
+    assert!(same_cube_bits(&d3(zero, unit), &d3([0.5, 0.0, 0.0], unit)).is_err());
+    // 3D: a size difference.
+    let size3 = Cube::new(Body::D3(lut_rs::Lut3d::identity(3).expect("identity")));
+    let size2 = Cube::new(Body::D3(lut_rs::Lut3d::identity(2).expect("identity")));
+    assert!(same_cube_bits(&size2, &size3).is_err());
+
+    // Shaped: the same, then each part in turn.
+    let base = || shaped(d1(zero, unit), lut3(zero, unit));
+    assert_eq!(same_cube_bits(&base(), &base()), Ok(()));
+    assert!(same_cube_bits(&base(), &shaped(d1(neg, unit), lut3(zero, unit))).is_err());
+    assert!(same_cube_bits(&base(), &shaped(d1(zero, wide), lut3(zero, unit))).is_err());
+    assert!(same_cube_bits(&base(), &shaped(d1(zero, unit), lut3(neg, unit))).is_err());
+    assert!(same_cube_bits(&base(), &shaped(d1(zero, unit), lut3(zero, wide))).is_err());
+    assert!(same_cube_bits(&base(), &shaped(d1(zero, unit), lut3(zero, other))).is_err());
+    let size3_lut = lut_rs::Lut3d::identity(3).expect("identity");
+    assert!(same_cube_bits(&base(), &shaped(d1(zero, unit), size3_lut)).is_err());
+    let shaper3 = Lut1d::identity(3).expect("identity");
+    assert!(same_cube_bits(&base(), &shaped(shaper3, lut3(zero, unit))).is_err());
+
+    // Different kinds of body.
+    let one_d = Cube::new(Body::D1(d1(zero, unit)));
+    assert!(same_cube_bits(&one_d, &d3(zero, unit)).is_err());
+    assert!(same_cube_bits(&d3(zero, unit), &base()).is_err());
+    assert!(same_cube_bits(&one_d, &base()).is_err());
+}
+
+#[test]
+fn check_results_applies_p1_p4_and_p5_to_an_accepted_result() {
+    let (lenient, strict) = outcomes(SMALL);
+    let with = |edit: &dyn Fn(&mut lut_rs::Parsed)| -> Outcome {
+        let mut parsed = lenient.clone().expect("the input parses");
+        edit(&mut parsed);
+        Ok(parsed)
+    };
+    let warning = |line: u32, kind: WarningKind| Warning {
+        line,
+        column: 1,
+        kind,
+    };
+    // P1: a warning outside the input.
+    let outside = with(&|p| p.warnings.push(warning(99, WarningKind::Crlf)));
+    let message = decide(SMALL, &outside, &strict, (&outside, &strict)).expect_err("P1 fails");
+    assert!(message.starts_with("lenient: warning"), "{message}");
+    // P4: two warnings of one kind.
+    let twice = with(&|p| {
+        p.warnings.push(warning(1, WarningKind::Crlf));
+        p.warnings.push(warning(2, WarningKind::Crlf));
+    });
+    assert!(decide(SMALL, &twice, &strict, (&twice, &strict)).is_err());
+    // P5: a shaped body that is not Resolve.
+    let shaper = parse(file("shaper_3d.cube"), &opts(false));
+    let mut broken = shaper.expect("the input parses");
+    broken.cube.dialect = Dialect::Adobe;
+    let broken = Ok(broken);
+    assert!(decide(file("shaper_3d.cube"), &broken, &broken, (&broken, &broken)).is_err());
+}
+
+/// A table that is a prefix of another (all zeros, sizes 2 and 3) differs in size and in
+/// length only, so each of the two comparisons has to report it.
+#[test]
+fn bitwise_comparison_tells_a_prefix_table_from_the_longer_one() {
+    let unit = Domain::UNIT;
+    let zeros_1d = |size: u32| {
+        let rows = vec![[0.0_f32; 3]; usize::try_from(size).expect("small")];
+        Lut1d::from_table(size, unit, rows.into_boxed_slice()).expect("a valid table")
+    };
+    let zeros_3d = |size: u16| {
+        let n = usize::from(size);
+        let rows = vec![[0.0_f32; 3]; n * n * n];
+        lut_rs::Lut3d::from_table(size, unit, rows.into_boxed_slice()).expect("a valid table")
+    };
+    let d1 = |size| Cube::new(Body::D1(zeros_1d(size)));
+    assert!(same_cube_bits(&d1(2), &d1(3)).is_err());
+    let d3 = |size| Cube::new(Body::D3(zeros_3d(size)));
+    assert!(same_cube_bits(&d3(2), &d3(3)).is_err());
+    let shaped = |shaper, lut| shaped(zeros_1d(shaper), zeros_3d(lut));
+    assert!(same_cube_bits(&shaped(2, 2), &shaped(3, 2)).is_err());
+    assert!(same_cube_bits(&shaped(2, 2), &shaped(2, 3)).is_err());
+    assert_eq!(same_cube_bits(&shaped(2, 3), &shaped(2, 3)), Ok(()));
 }

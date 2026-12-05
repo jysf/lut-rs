@@ -8,7 +8,7 @@ use lut_rs_fuzz::generate::generate;
 use std::sync::OnceLock;
 
 /// The gate's test-only hook (`ci/gates-selftest.sh`), read once from
-/// `LUT_RS_FUZZ_FAULT`: `panic` panics, `alloc` allocates and keeps 2 MiB, anything else
+/// `LUT_RS_FUZZ_FAULT`: `panic` panics, `alloc` allocates and keeps 4 MiB, anything else
 /// does nothing. It exists only in the targets; `check` and `generate` never read the
 /// environment.
 fn fault() {
@@ -20,7 +20,7 @@ fn fault() {
         "panic" => panic!("LUT_RS_FUZZ_FAULT=panic"),
         "alloc" => {
             // Kept (leaked), so the allocation is not optimised away.
-            let kept: &'static mut [u8] = Vec::<u8>::with_capacity(2 * 1024 * 1024).leak();
+            let kept: &'static mut [u8] = Vec::<u8>::with_capacity(4 * 1024 * 1024).leak();
             std::hint::black_box(kept);
         }
         _ => {}
