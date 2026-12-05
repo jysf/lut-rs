@@ -53,6 +53,12 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
   `fuzz/src/generate.rs`), both running `fuzz/src/check.rs` (properties P1 to P6). `check.rs`
   and `generate.rs` are also compiled into `tests/properties.rs` and `tests/security.rs`, so
   they must stay stable-std Rust with no crate attributes and no environment reads.
+- **The write target (SPEC-011).** `parse_write_parse` (`fuzz/fuzz_targets/parse_write_parse.rs`) is
+  the third target, run by the same gate with the same flags and corpus order. Its first input
+  byte picks the route: even parses a `generate` file and writes it, odd takes a cube from
+  `generate_cube`. `check_write` (W1 to W4) and `explain_refusal` (the spec's refusal table as a
+  pure function, the oracle for W2) are in `check.rs`. `LUT_RS_FUZZ_FAULT=write` makes the target
+  change one byte of the written text, so the gate self-test case `fuzz-write` must go red.
 - **Flags.** `-max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048`, seeded from
   `tests/corpus/tier1`, with `fuzz/corpus/<target>` as the first corpus directory (libFuzzer
   writes new inputs to the first one, so it is never the tier-1 directory). cargo-fuzz builds with
@@ -64,6 +70,28 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
   `LUT_RS_FUZZ_FAULT=alloc`, `LUT_RS_MEMORY_RATIO=1`).
 - **The only `unsafe`.** The counting allocator in `fuzz/src/bin/memory_bound.rs`. The library
   stays `#![forbid(unsafe_code)]`.
+
+## The writer and its tool check (SPEC-011)
+
+- `src/write.rs` is on the `numeric-contract-operations` path list: format with `core::fmt`
+  (`{}` for `RoundTrip`, `{:.n$}` for `Fixed`), compare with `to_bits` and `abs`, and do no other
+  float arithmetic. It reuses the reader's `MAX_MAGNITUDE`, `is_padding`, line scanner,
+  `classify_keyword` and `is_number_word`: do not copy a rule from the reader.
+- `tests/write.rs` holds the pinned bytes, digits, every refusal and the order rules. The golden
+  file `tests/corpus/written/random9_roundtrip.cube` is embedded with `include_bytes!` (wasmtime
+  reads no files); regenerate it only with `LUT_RS_BLESS=1 cargo test --test write
+  golden_bytes_match`, read it by eye, then rebuild. An empty file is a failure, not a bless.
+- `just write-exhaustive` (release, all cores, about a minute on 10 cores) writes and reads back
+  every finite `f32` up to `1e37` in magnitude: 4,192,304,006 values. It is `#[ignore]`d in
+  `cargo test`; `roundtrip_digits_sample` runs every 65,521st pattern there.
+- `just write-oracle` (`tests/write_oracle.sh`, native oracle mode by default) writes the 13 files
+  of `tests/write_oracle.tsv` with `examples/write_samples.rs` and checks that OpenColorIO and
+  ffmpeg load or reject each as expected, quoting the tool's message for every reject.
+  `--selftest` shows the control (exit 0), `WRITE_ORACLE_FAULT=truncate` (exit 1) and a missing
+  tool (exit 2). A tool that cannot be run is exit 2, never a reject. Not in CI.
+- Measured, so do not re-derive: both tools reject any unknown keyword line; OCIO rejects a Resolve
+  1D file with `TITLE`, ffmpeg loads it; ffmpeg's `lut3d` rejects every Resolve 3D file, so a
+  caller who wants ffmpeg writes Adobe.
 
 ## Known gotchas
 

@@ -107,6 +107,16 @@ name that could leave the cache. With an empty or absent list, or with no networ
 saying so. `fetch_selftest.sh` shows each of those rules red next to a control, with `file://` URLs
 (no network). `cargo test` never runs the script.
 
+## Written files
+
+`written/random9_roundtrip.cube` is not an input: it is the output of the writer (SPEC-011), a
+9x9x9 Adobe file written with `RoundTrip`, from values the test `golden_bytes_match` generates
+(`tests/support/golden.rs`: a fixed xorshift, with `-0.0`, the smallest subnormal,
+`f32::MIN_POSITIVE` and plus and minus `1e37` mixed in). The test writes the same cube and
+compares bytes, on the host, the MSRV toolchain, the CI test job and wasmtime, so a difference in
+the bytes on any platform fails. It is created only by `LUT_RS_BLESS=1 cargo test --test write
+golden_bytes_match`, read by eye, and committed; an empty or missing file fails the test.
+
 ## Public-friendly
 
 Everything here is public (DEC-011). `public_friendly_text` fails on a home-directory path or a user

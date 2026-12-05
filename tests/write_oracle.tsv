@@ -1,0 +1,15 @@
+# SPEC-011 sample set: file, how it is written, ffmpeg filter, expected OCIO and ffmpeg results, and for each reject the tool message it must contain (- for a load).
+# Columns: file<TAB>write<TAB>filter<TAB>ocio<TAB>ffmpeg<TAB>ocio_reason<TAB>ffmpeg_reason
+adobe_3d_identity_fixed6.cube	adobe/fixed6	lut3d	load	load	-	-
+adobe_3d_random_roundtrip.cube	adobe/roundtrip	lut3d	load	load	-	-
+adobe_3d_domain_roundtrip.cube	adobe/roundtrip	lut3d	load	load	-	-
+adobe_3d_title_comments.cube	adobe/fixed6	lut3d	load	load	-	-
+adobe_1d_identity_fixed6.cube	adobe/fixed6	lut1d	load	load	-	-
+adobe_1d_domain_roundtrip.cube	adobe/roundtrip	lut1d	load	load	-	-
+adobe_3d_extra.cube	adobe/roundtrip	lut3d	reject	reject	Invalid color triples	Invalid data found when processing input
+resolve_1d_roundtrip.cube	resolve/roundtrip	lut1d	load	load	-	-
+resolve_1d_title.cube	resolve/roundtrip	lut1d	reject	load	Unsupported tag: 'TITLE'	-
+resolve_3d_roundtrip.cube	resolve/roundtrip	lut3d	load	reject	-	Invalid data found when processing input
+resolve_shaped_roundtrip.cube	resolve/roundtrip	lut3d	load	reject	-	Invalid data found when processing input
+resolve_3d_video_in.cube	resolve/roundtrip	lut3d	reject	reject	At line (3): 'LUT_IN_VIDEO_RANGE'	Invalid data found when processing input
+resolve_3d_video_out.cube	resolve/roundtrip	lut3d	reject	reject	At line (3): 'LUT_OUT_VIDEO_RANGE'	Invalid data found when processing input

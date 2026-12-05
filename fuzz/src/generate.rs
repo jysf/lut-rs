@@ -13,6 +13,7 @@
 //! This file is brought into the main crate's tests by `#[path]` and compiled by the fuzz
 //! crate on the pinned nightly: stable std only, no crate attributes, no environment.
 
+use lut_rs::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, Precision, WriteOptions};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -632,6 +633,432 @@ pub fn generate(bytes: &[u8]) -> Vec<u8> {
         size_1d: None,
         size_3d: None,
         used: [false; 9],
+    }
+    .run()
+}
+
+// ── The cube generator (SPEC-011) ───────────────────────────────────────────────────────────
+
+/// Texts for comments and the title: what the writer must take and what it must refuse.
+const TEXTS: [&str; 14] = [
+    "",
+    "plain",
+    " lead",
+    "trail ",
+    "tab\there",
+    "quote\"x",
+    "lf\nx",
+    "cr\rx",
+    "hash # x",
+    "caf\u{e9}",
+    "ctl\u{1}\u{7f}x",
+    "t # x",
+    "crlf\r\nx",
+    "  ",
+];
+
+/// Extra keys: valid ones, the reader's near misses, and the ones it reads as something else.
+const EXTRA_KEYS: [&str; 31] = [
+    "FOO",
+    "foo",
+    "X_Y",
+    "F\"OO",
+    "FOO\u{7f}",
+    "FOO-BAR",
+    "NANA",
+    "INFO",
+    "",
+    "FO O",
+    "FO#O",
+    "TITLE",
+    "Title",
+    "lut_3d_size",
+    "DOMAIN_MIN",
+    "LUT_IN_VIDEO_RANGE",
+    "nan",
+    "Inf",
+    "INFINITY",
+    "2FOO",
+    "_FOO",
+    "FO\u{d6}",
+    "-X",
+    ".X",
+    "+X",
+    "\u{d6}",
+    // A disqualifying character together with non-ASCII text: the reason must stay
+    // `NotUnknownKeyword`.
+    "F#\u{d6}",
+    "F\u{d6}#",
+    "F\u{d6}\n",
+    "F\u{d6}\r",
+    "_\u{d6}",
+];
+
+/// Extra rests.
+const EXTRA_RESTS: [&str; 13] = [
+    "", "a b", "a  b", "a\tb", "x", "\"x\"", "a\u{1}b", " a", "a\t", "a#b", "a\nb", "\u{e9}",
+    "a\rb",
+];
+
+/// Lower and upper domain bounds. Pairs that are not ordered fall back to the unit domain.
+const DOMAIN_LO: [f32; 6] = [0.0, -0.0, -0.5, -1.0, 1e-7, -2e37];
+const DOMAIN_HI: [f32; 7] = [1.0, 2.0, 0.5, 1e37, 2e-7, 3e37, 0.0];
+
+/// The entries of `TEXTS`, `EXTRA_KEYS` and `EXTRA_RESTS` that the writer takes, and how many
+/// leading domain bounds are fine: what a "clean" cube draws from.
+const GOOD_TEXTS: [usize; 10] = [0, 1, 2, 3, 4, 8, 9, 10, 11, 13];
+const GOOD_KEYS: usize = 8;
+const GOOD_RESTS: usize = 7;
+const GOOD_LO: usize = 5;
+const GOOD_HI: usize = 5;
+
+/// The edge values a table can hold.
+const EDGE_VALUES: [f32; 8] = [0.0, -0.0, 1.0, 0.5, 1e-45, f32::MIN_POSITIVE, 1e37, -1e37];
+
+/// Every choice the cube generator can take, as the names `generate_cube_counted` counts.
+pub fn cube_choice_names() -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut add = |name: String| names.push(name);
+    for body in ["d1", "d3", "shaped"] {
+        add(format!("body:{body}"));
+    }
+    for n in 2..=9 {
+        add(format!("size_3d:{n}"));
+    }
+    for n in ["2", "3", "17", "64"] {
+        add(format!("size_1d:{n}"));
+    }
+    add("value:too_large".to_string());
+    add("value:none_too_large".to_string());
+    for kind in ["unit", "uniform", "per_channel", "unordered_fallback"] {
+        add(format!("domain:{kind}"));
+    }
+    add("domain:negative_zero".to_string());
+    add("domain:too_large".to_string());
+    for n in 0..=3 {
+        add(format!("comments:{n}"));
+        add(format!("extras:{n}"));
+    }
+    for kind in ["none", "some"] {
+        add(format!("title:{kind}"));
+    }
+    for (i, _) in TEXTS.iter().enumerate() {
+        add(format!("text:{i}"));
+    }
+    for len in 245..=260 {
+        add(format!("text_len:{len}"));
+    }
+    for chars in 120..=130 {
+        add(format!("text_len_multibyte:{chars}"));
+    }
+    for (i, _) in EXTRA_KEYS.iter().enumerate() {
+        add(format!("extra_key:{i}"));
+    }
+    for (i, _) in EXTRA_RESTS.iter().enumerate() {
+        add(format!("extra_rest:{i}"));
+    }
+    add("extra_rest:long".to_string());
+    for dialect in ["adobe", "resolve"] {
+        add(format!("cube_dialect:{dialect}"));
+        add(format!("write_dialect:{dialect}"));
+    }
+    for flag in ["none", "input", "output", "both"] {
+        add(format!("video:{flag}"));
+    }
+    for n in 0..=10 {
+        add(format!("precision:fixed{n}"));
+    }
+    add("precision:roundtrip".to_string());
+    names
+}
+
+struct CubeGen<'a, 'c> {
+    cursor: Cursor<'a>,
+    counts: Option<&'c mut BTreeMap<String, u64>>,
+    /// A clean cube draws only what the writer takes, so about half the cubes are written and
+    /// the other half reach the refusals.
+    clean: bool,
+}
+
+impl CubeGen<'_, '_> {
+    fn note(&mut self, name: fmt::Arguments<'_>) {
+        if let Some(counts) = self.counts.as_deref_mut() {
+            *counts.entry(name.to_string()).or_insert(0) += 1;
+        }
+    }
+
+    fn pick(&mut self, n: usize) -> usize {
+        self.cursor.pick(n)
+    }
+
+    /// A text of a menu entry or, one time in four, a run of `a` of 245 to 260 bytes.
+    fn text(&mut self) -> String {
+        if self.clean {
+            let i = GOOD_TEXTS[self.pick(GOOD_TEXTS.len())];
+            self.note(format_args!("text:{i}"));
+            return TEXTS[i].to_string();
+        }
+        if self.pick(4) == 0 {
+            if self.pick(2) == 0 {
+                let len = 245 + self.pick(16);
+                self.note(format_args!("text_len:{len}"));
+                "a".repeat(len)
+            } else {
+                // Two-byte characters: 240 to 260 bytes, so the length in bytes and in
+                // characters give different answers around the 250-byte limit.
+                let chars = 120 + self.pick(11);
+                self.note(format_args!("text_len_multibyte:{chars}"));
+                "\u{e9}".repeat(chars)
+            }
+        } else {
+            let i = self.pick(TEXTS.len());
+            self.note(format_args!("text:{i}"));
+            TEXTS[i].to_string()
+        }
+    }
+
+    fn domain(&mut self) -> Domain {
+        let kind = if self.clean {
+            self.pick(5)
+        } else {
+            self.pick(8)
+        };
+        let unit_name = |s: &mut Self, name: &str| s.note(format_args!("domain:{name}"));
+        match kind {
+            0..=2 => {
+                unit_name(self, "unit");
+                Domain::UNIT
+            }
+            3 | 4 => {
+                let (nlo, nhi) = if self.clean {
+                    (GOOD_LO, GOOD_HI)
+                } else {
+                    (DOMAIN_LO.len(), DOMAIN_HI.len())
+                };
+                let (lo, hi) = (self.pick(nlo), self.pick(nhi));
+                unit_name(self, "uniform");
+                self.finish_domain([DOMAIN_LO[lo]; 3], [DOMAIN_HI[hi]; 3])
+            }
+            _ => {
+                unit_name(self, "per_channel");
+                let mut lo = [0.0_f32; 3];
+                let mut hi = [1.0_f32; 3];
+                for c in 0..3 {
+                    lo[c] = DOMAIN_LO[self.pick(DOMAIN_LO.len())];
+                    hi[c] = DOMAIN_HI[self.pick(DOMAIN_HI.len())];
+                }
+                self.finish_domain(lo, hi)
+            }
+        }
+    }
+
+    fn finish_domain(&mut self, lo: [f32; 3], hi: [f32; 3]) -> Domain {
+        match Domain::new(lo, hi) {
+            Ok(domain) => {
+                if lo.iter().any(|v| v.to_bits() == (-0.0_f32).to_bits()) {
+                    self.note(format_args!("domain:negative_zero"));
+                }
+                if lo.iter().chain(hi.iter()).any(|v| v.abs() > 1e37) {
+                    self.note(format_args!("domain:too_large"));
+                }
+                domain
+            }
+            Err(_) => {
+                self.note(format_args!("domain:unordered_fallback"));
+                Domain::UNIT
+            }
+        }
+    }
+
+    /// The values of one table: raw bits from a xorshift seeded by the input (an exponent that
+    /// would pass 1e37 is cleared), a few edge values, and, one cube in 64, one value above
+    /// the reader's limit.
+    fn table(&mut self, entries: usize, spoil: Option<usize>) -> Box<[[f32; 3]]> {
+        let mut x = u32::from_le_bytes([
+            self.cursor.next(),
+            self.cursor.next(),
+            self.cursor.next(),
+            self.cursor.next(),
+        ]) | 1;
+        let mut out = Vec::with_capacity(entries);
+        for _ in 0..entries {
+            let mut entry = [0.0_f32; 3];
+            for slot in &mut entry {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                let mut v = f32::from_bits(x);
+                if x.is_multiple_of(11) {
+                    v = EDGE_VALUES[(x >> 8) as usize % EDGE_VALUES.len()];
+                } else if !v.is_finite() || v.abs() > 1e37 {
+                    v = f32::from_bits(x & 0x807F_FFFF);
+                }
+                *slot = v;
+            }
+            out.push(entry);
+        }
+        if let Some(at) = spoil {
+            let spoiled = [1.0000001e37_f32, 1e38, f32::MAX, -1.1e37];
+            let channel = at % 3;
+            let index = (at / 3) % entries.max(1);
+            if let Some(entry) = out.get_mut(index) {
+                entry[channel] = spoiled[at % spoiled.len()];
+            }
+        }
+        out.into_boxed_slice()
+    }
+
+    fn run(&mut self) -> (Cube, WriteOptions) {
+        self.clean = self.pick(2) == 0;
+        let body_kind = self.pick(3);
+        let spoil = if !self.clean && self.pick(32) == 31 {
+            self.note(format_args!("value:too_large"));
+            Some(usize::from(self.cursor.next()) * 7 + usize::from(self.cursor.next()))
+        } else {
+            self.note(format_args!("value:none_too_large"));
+            None
+        };
+        let lut1 = |g: &mut Self, spoil: Option<usize>| -> Lut1d {
+            let size = [2_u32, 3, 17, 64][g.pick(4)];
+            g.note(format_args!("size_1d:{size}"));
+            let domain = g.domain();
+            let table = g.table(size as usize, spoil);
+            Lut1d::from_table(size, domain, table).expect("generated 1D table is valid")
+        };
+        let lut3 = |g: &mut Self, spoil: Option<usize>| -> Lut3d {
+            let size = 2 + g.pick(8) as u16;
+            g.note(format_args!("size_3d:{size}"));
+            let domain = g.domain();
+            let table = g.table(usize::from(size).pow(3), spoil);
+            Lut3d::from_table(size, domain, table).expect("generated 3D table is valid")
+        };
+        let body = match body_kind {
+            0 => {
+                self.note(format_args!("body:d1"));
+                Body::D1(lut1(self, spoil))
+            }
+            1 => {
+                self.note(format_args!("body:d3"));
+                Body::D3(lut3(self, spoil))
+            }
+            _ => {
+                self.note(format_args!("body:shaped"));
+                let shaper = lut1(self, None);
+                Body::Shaped {
+                    shaper,
+                    lut: lut3(self, spoil),
+                }
+            }
+        };
+        let mut cube = Cube::new(body);
+
+        let comments = self.pick(4);
+        self.note(format_args!("comments:{comments}"));
+        for _ in 0..comments {
+            let text = self.text();
+            cube.comments.push(text);
+        }
+        if self.pick(2) == 1 {
+            self.note(format_args!("title:some"));
+            cube.title = Some(self.text());
+        } else {
+            self.note(format_args!("title:none"));
+        }
+        let extras = self.pick(4);
+        self.note(format_args!("extras:{extras}"));
+        for _ in 0..extras {
+            let k = self.pick(if self.clean {
+                GOOD_KEYS
+            } else {
+                EXTRA_KEYS.len()
+            });
+            self.note(format_args!("extra_key:{k}"));
+            let rest = if !self.clean && self.pick(8) == 0 {
+                self.note(format_args!("extra_rest:long"));
+                "b".repeat(235 + self.pick(25))
+            } else {
+                let r = self.pick(if self.clean {
+                    GOOD_RESTS
+                } else {
+                    EXTRA_RESTS.len()
+                });
+                self.note(format_args!("extra_rest:{r}"));
+                EXTRA_RESTS[r].to_string()
+            };
+            cube.extra.push((EXTRA_KEYS[k].to_string(), rest));
+        }
+
+        let flags = match if self.clean { 7 } else { self.pick(8) } {
+            0 => (true, false, "input"),
+            1 => (false, true, "output"),
+            2 => (true, true, "both"),
+            _ => (false, false, "none"),
+        };
+        self.note(format_args!("video:{}", flags.2));
+        cube.video_range.input = flags.0;
+        cube.video_range.output = flags.1;
+
+        let dialects = [Dialect::Adobe, Dialect::Resolve];
+        let names = ["adobe", "resolve"];
+        let (c, mut w) = (self.pick(2), self.pick(2));
+        if self.clean && matches!(cube.body, Body::Shaped { .. }) {
+            w = 1;
+        }
+        self.note(format_args!("cube_dialect:{}", names[c]));
+        self.note(format_args!("write_dialect:{}", names[w]));
+        cube.dialect = if self.clean && matches!(cube.body, Body::Shaped { .. }) {
+            Dialect::Resolve
+        } else {
+            dialects[c]
+        };
+
+        // 4 in 15 `RoundTrip`; the rest `Fixed(0)` to `Fixed(10)`, one more than is allowed.
+        let precision = match self.pick(15) {
+            0..=3 => {
+                self.note(format_args!("precision:roundtrip"));
+                Precision::RoundTrip
+            }
+            n => {
+                let decimals = u8::try_from(n - 4).unwrap_or(0);
+                let decimals = if self.clean {
+                    decimals.min(9)
+                } else {
+                    decimals
+                };
+                self.note(format_args!("precision:fixed{decimals}"));
+                Precision::Fixed(decimals)
+            }
+        };
+        (
+            cube,
+            WriteOptions {
+                dialect: dialects[w],
+                precision,
+            },
+        )
+    }
+}
+
+/// A cube and write options for `bytes`, counting each choice taken into `counts`. A short
+/// slice gives a small, plain cube: choices past the end are 0.
+pub fn generate_cube_counted(
+    bytes: &[u8],
+    counts: &mut BTreeMap<String, u64>,
+) -> (Cube, WriteOptions) {
+    CubeGen {
+        cursor: Cursor { bytes, pos: 0 },
+        counts: Some(counts),
+        clean: true,
+    }
+    .run()
+}
+
+/// A cube and write options for `bytes`.
+pub fn generate_cube(bytes: &[u8]) -> (Cube, WriteOptions) {
+    CubeGen {
+        cursor: Cursor { bytes, pos: 0 },
+        counts: None,
+        clean: true,
     }
     .run()
 }

@@ -5,8 +5,10 @@
 //! Adobe or a Resolve file (a 1D table, a 3D table, or a 1D shaper followed by a 3D table) into a
 //! [`Cube`] (a title, header comments, unknown keywords, a [`Body`], the [`Dialect`] and the
 //! [`VideoRange`] flags) with the warnings it tolerated ([`Parsed`], [`ParseOptions`],
-//! [`ParseError`], [`Warning`]), in a lenient or a strict mode. Writing, evaluating and applying
-//! 1D and 3D LUTs arrive in later changes.
+//! [`ParseError`], [`Warning`]), in a lenient or a strict mode. [`write`] turns a [`Cube`] back
+//! into the text of one dialect ([`WriteOptions`], [`Precision`], [`WriteError`]): LF line
+//! endings, the same bytes on every platform, and a cube the reader reads back bit for bit.
+//! Evaluating and applying 1D and 3D LUTs arrive in later changes.
 //!
 //! Design constraints that already hold:
 //!
@@ -30,12 +32,14 @@ extern crate std;
 mod error;
 mod model;
 mod parse;
+mod write;
 
 pub use error::{DomainError, SizeError, TableError};
 pub use model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 pub use parse::{
     NumberError, ParseError, ParseErrorKind, ParseOptions, Parsed, Warning, WarningKind, parse,
 };
+pub use write::{Precision, TextError, TextField, WriteError, WriteOptions, WriteTable, write};
 
 /// Crate-internal reader items re-exported so integration tests can reach them. Not part
 /// of the documented surface and not stable: it changes or disappears without notice.
@@ -45,5 +49,5 @@ pub mod __test_support {
     pub use crate::parse::keyword::{Case, Keyword, check_keyword, classify_keyword};
     pub use crate::parse::limits::{declared_1d_rows, declared_3d_rows};
     pub use crate::parse::lines::{Line, LineClass, Token, check_text, scan_lines, tokens};
-    pub use crate::parse::number::parse_number;
+    pub use crate::parse::number::{MAX_MAGNITUDE, parse_number};
 }

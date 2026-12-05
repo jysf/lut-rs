@@ -748,3 +748,331 @@ fn bitwise_comparison_tells_a_prefix_table_from_the_longer_one() {
     assert!(same_cube_bits(&shaped(2, 2), &shaped(2, 3)).is_err());
     assert_eq!(same_cube_bits(&shaped(2, 3), &shaped(2, 3)), Ok(()));
 }
+
+// ── The writer properties W1 to W4 (SPEC-011) ───────────────────────────────────────────────
+
+use check::{check_write, check_write_results, explain_refusal};
+use generate::{cube_choice_names, generate_cube, generate_cube_counted};
+use lut_rs::{Lut3d, Precision, TextError, TextField, WriteError, WriteOptions, write};
+
+fn read_opts(strict: bool) -> ParseOptions {
+    ParseOptions {
+        strict,
+        max_3d_size: 256,
+        max_1d_size: 65_536,
+    }
+}
+
+#[test]
+fn write_properties_on_generated_files() {
+    let (mut parsed, mut accepted) = (0_u32, 0_u32);
+    for i in 0..2000_u64 {
+        let generated = generate(&seed_bytes(i));
+        let Ok(ok) = parse(&generated, &read_opts(false)) else {
+            continue;
+        };
+        parsed += 1;
+        let cube = ok.cube;
+        for precision in [Precision::RoundTrip, Precision::Fixed(6)] {
+            let outcome = std::panic::catch_unwind(|| check_write(&cube, cube.dialect, precision));
+            assert!(
+                outcome.is_ok(),
+                "write properties failed on seed {i}: {generated:?}"
+            );
+        }
+        if write(
+            &cube,
+            &WriteOptions {
+                dialect: cube.dialect,
+                precision: Precision::RoundTrip,
+            },
+        )
+        .is_ok()
+        {
+            accepted += 1;
+        }
+    }
+    assert!(parsed >= 200, "files that parsed: {parsed}");
+    assert!(accepted >= 150, "files that were written: {accepted}");
+}
+
+#[test]
+fn write_properties_on_generated_cubes() {
+    let (mut accepted, mut refused) = (0_u32, 0_u32);
+    let mut reasons: BTreeSet<String> = BTreeSet::new();
+    for i in 0..2000_u64 {
+        let (cube, o) = generate_cube(&seed_bytes(i));
+        let outcome = std::panic::catch_unwind(|| check_write(&cube, o.dialect, o.precision));
+        assert!(
+            outcome.is_ok(),
+            "write properties failed on seed {i}: {cube:?} {o:?}"
+        );
+        match write(&cube, &o) {
+            Ok(_) => accepted += 1,
+            Err(e) => {
+                refused += 1;
+                let name = format!("{e:?}");
+                reasons.insert(name.split([' ', '{', '(']).next().unwrap_or("").to_string());
+            }
+        }
+    }
+    assert!(accepted >= 300, "accepted: {accepted}");
+    assert!(refused >= 300, "refused: {refused}");
+    for kind in [
+        "Precision",
+        "ShaperNeedsResolve",
+        "VideoRangeNeedsResolve",
+        "Text",
+        "PerChannelDomain",
+        "DomainTooLarge",
+        "ValueTooLarge",
+    ] {
+        assert!(
+            reasons.contains(kind),
+            "never refused with {kind}: {reasons:?}"
+        );
+    }
+}
+
+#[test]
+fn cube_generator_reaches_every_choice() {
+    let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+    for i in 0..2000_u64 {
+        let _ = generate_cube_counted(&seed_bytes(i), &mut counts);
+    }
+    let names = cube_choice_names();
+    let known: BTreeSet<&String> = names.iter().collect();
+    for name in counts.keys() {
+        assert!(known.contains(name), "counted choice {name} is not listed");
+    }
+    let missing: Vec<&String> = names
+        .iter()
+        .filter(|n| counts.get(*n).copied().unwrap_or(0) == 0)
+        .collect();
+    assert!(missing.is_empty(), "choices never taken: {missing:?}");
+}
+
+#[test]
+fn cube_generator_is_deterministic_and_small_for_short_input() {
+    for i in 0..50_u64 {
+        let bytes = seed_bytes(i);
+        let (a, oa) = generate_cube(&bytes);
+        let (b, ob) = generate_cube(&bytes);
+        assert_eq!(oa, ob);
+        same_cube_bits(&a, &b).unwrap();
+    }
+    // The empty input is the plainest cube: a 1D table, no text.
+    let (cube, _) = generate_cube(&[]);
+    assert!(cube.title.is_none() && cube.comments.is_empty() && cube.extra.is_empty());
+}
+
+fn identity_cube(dialect: lut_rs::Dialect) -> Cube {
+    let mut cube = Cube::new(Body::D3(Lut3d::identity(2).unwrap()));
+    cube.dialect = dialect;
+    cube
+}
+
+/// The four decisions on synthetic results: each property fires on a result the writer never
+/// gives, and a correct result is accepted.
+#[test]
+fn check_write_red() {
+    let cube = identity_cube(Dialect::Adobe);
+    let o = WriteOptions {
+        dialect: Dialect::Adobe,
+        precision: Precision::RoundTrip,
+    };
+    let good = write(&cube, &o);
+    let text = good.clone().unwrap();
+    let lenient = parse(text.as_bytes(), &read_opts(false));
+    let strict = parse(text.as_bytes(), &read_opts(true));
+    let decide =
+        |first: &Result<String, WriteError>, second: &Result<String, WriteError>, text: &str| {
+            let lenient = parse(text.as_bytes(), &read_opts(false));
+            let strict = parse(text.as_bytes(), &read_opts(true));
+            check_write_results(&cube, &o, first, second, Some(&lenient), Some(&strict))
+        };
+
+    // A correct result is accepted.
+    check_write_results(&cube, &o, &good, &good, Some(&lenient), Some(&strict)).unwrap();
+
+    // W4: the second write differs.
+    let other = Ok(text.replace("1 1 1", "1 1 0"));
+    let e = check_write_results(&cube, &o, &good, &other, Some(&lenient), Some(&strict));
+    assert!(e.unwrap_err().starts_with("W4"));
+
+    // W2: a refusal the spec does not predict, a wrong reason, and an acceptance it refuses.
+    let wrong = Err(WriteError::Precision { decimals: 255 });
+    let e = check_write_results(&cube, &o, &wrong, &wrong, None, None);
+    assert!(e.unwrap_err().starts_with("W2"));
+    let mut bad = identity_cube(Dialect::Adobe);
+    bad.title = Some("a\"b".to_string());
+    let right = Err(WriteError::Text {
+        field: TextField::Title,
+        reason: TextError::Quote,
+    });
+    check_write_results(&bad, &o, &right, &right, None, None).unwrap();
+    let off = Err(WriteError::Text {
+        field: TextField::Title,
+        reason: TextError::LineBreak,
+    });
+    let e = check_write_results(&bad, &o, &off, &off, None, None);
+    assert!(e.unwrap_err().starts_with("W2"));
+    let e = check_write_results(&bad, &o, &good, &good, Some(&lenient), Some(&strict));
+    assert!(e.unwrap_err().starts_with("W2"));
+
+    // W1: the read-back differs, the text has a CR, lacks the final LF, or has a long line.
+    let changed = text.replace("1 1 1\n", "1 1 0\n");
+    let e = decide(&Ok(changed.clone()), &Ok(changed.clone()), &changed);
+    assert!(e.unwrap_err().starts_with("W1"));
+    let crlf = text.replace('\n', "\r\n");
+    let e = decide(&Ok(crlf.clone()), &Ok(crlf.clone()), &crlf);
+    assert!(e.unwrap_err().starts_with("W1"));
+    let no_lf = text.trim_end_matches('\n').to_string();
+    let e = decide(&Ok(no_lf.clone()), &Ok(no_lf.clone()), &no_lf);
+    assert!(e.unwrap_err().starts_with("W1"));
+    let long = format!("#{}\n{text}", "x".repeat(250));
+    let e = decide(&Ok(long.clone()), &Ok(long.clone()), &long);
+    assert!(e.unwrap_err().starts_with("W1"));
+    // The reader refuses the text.
+    let broken = text.replace("LUT_3D_SIZE 2", "LUT_3D_SIZE 3");
+    let e = decide(&Ok(broken.clone()), &Ok(broken.clone()), &broken);
+    assert!(e.unwrap_err().starts_with("W1"));
+    // A warning the spec does not allow, and strict mode refusing a clean file.
+    let lower = text.replace("LUT_3D_SIZE", "lut_3d_size");
+    let e = decide(&Ok(lower.clone()), &Ok(lower.clone()), &lower);
+    assert!(e.unwrap_err().starts_with("W1"));
+    let blank = format!("\n{text}");
+    let e = decide(&Ok(blank.clone()), &Ok(blank.clone()), &blank);
+    assert!(e.unwrap_err().starts_with("W1"));
+    // The read-back results are required for an accepted write.
+    assert!(check_write_results(&cube, &o, &good, &good, None, None).is_err());
+
+    // W3: a Fixed(6) read-back beyond the bound, and a changed non-value field.
+    let fixed = WriteOptions {
+        dialect: Dialect::Adobe,
+        precision: Precision::Fixed(6),
+    };
+    let text6 = write(&cube, &fixed).unwrap();
+    let first = Ok(text6.clone());
+    let l = parse(text6.as_bytes(), &read_opts(false));
+    let s = parse(text6.as_bytes(), &read_opts(true));
+    check_write_results(&cube, &fixed, &first, &first, Some(&l), Some(&s)).unwrap();
+    // 1e-6 off at Fixed(6), where the bound is 5e-7 plus an ulp: twice the bound, so a bound of 1e-6 or more would pass it.
+    let off = text6.replace("1.000000 1.000000 1.000000", "1.000000 1.000000 1.000001");
+    let l = parse(off.as_bytes(), &read_opts(false));
+    let s = parse(off.as_bytes(), &read_opts(true));
+    let e = check_write_results(&cube, &fixed, &first, &first, Some(&l), Some(&s));
+    assert!(e.unwrap_err().starts_with("W3"));
+    // Within the bound is fine: 1e-7 off at Fixed(6) is below 5e-7.
+    let near = text6.replace("1.000000 1.000000 1.000000", "1.000000 1.000000 1.0000001");
+    let l = parse(near.as_bytes(), &read_opts(false));
+    let s = parse(near.as_bytes(), &read_opts(true));
+    check_write_results(&cube, &fixed, &first, &first, Some(&l), Some(&s)).unwrap();
+    let retitled = format!("TITLE \"x\"\n{text6}");
+    let l = parse(retitled.as_bytes(), &read_opts(false));
+    let s = parse(retitled.as_bytes(), &read_opts(true));
+    let e = check_write_results(&cube, &fixed, &first, &first, Some(&l), Some(&s));
+    assert!(e.unwrap_err().starts_with("W3"));
+}
+
+/// `explain_refusal` is the spec's table, checked here against hand-written cases so a copy of
+/// the writer's code cannot stand in for it.
+#[test]
+fn explain_refusal_follows_the_spec_table() {
+    let cube = identity_cube(Dialect::Adobe);
+    let adobe = |p| WriteOptions {
+        dialect: Dialect::Adobe,
+        precision: p,
+    };
+    assert_eq!(explain_refusal(&cube, &adobe(Precision::RoundTrip)), None);
+    assert_eq!(
+        explain_refusal(&cube, &adobe(Precision::Fixed(10))),
+        Some(WriteError::Precision { decimals: 10 })
+    );
+    let mut c = cube.clone();
+    c.extra = vec![("FO\u{d6}".to_string(), String::new())];
+    assert_eq!(
+        explain_refusal(&c, &adobe(Precision::RoundTrip)),
+        Some(WriteError::Text {
+            field: TextField::ExtraKey { index: 0 },
+            reason: TextError::NonAscii
+        })
+    );
+    c.extra = vec![("INFO".to_string(), "a b".to_string())];
+    assert_eq!(explain_refusal(&c, &adobe(Precision::RoundTrip)), None);
+    c.extra = vec![("Infinity".to_string(), String::new())];
+    assert_eq!(
+        explain_refusal(&c, &adobe(Precision::RoundTrip)),
+        Some(WriteError::Text {
+            field: TextField::ExtraKey { index: 0 },
+            reason: TextError::NotUnknownKeyword
+        })
+    );
+}
+
+/// Each W1 condition alone: the read-back results are the clean ones, so only the text's own
+/// shape or the warnings can fire. (A real CR or a real long line also makes the reader warn,
+/// which would hide a checker that skipped these tests.)
+#[test]
+fn check_write_red_each_condition_alone() {
+    let cube = identity_cube(Dialect::Adobe);
+    let o = WriteOptions {
+        dialect: Dialect::Adobe,
+        precision: Precision::RoundTrip,
+    };
+    let clean = write(&cube, &o).unwrap();
+    let lenient = parse(clean.as_bytes(), &read_opts(false));
+    let strict = parse(clean.as_bytes(), &read_opts(true));
+    let message = |text: String| {
+        let first = Ok(text);
+        check_write_results(&cube, &o, &first, &first, Some(&lenient), Some(&strict)).unwrap_err()
+    };
+    assert_eq!(
+        message(clean.replace('\n', "\r\n")),
+        "W1: the text contains a CR"
+    );
+    assert_eq!(
+        message(clean.trim_end_matches('\n').to_string()),
+        "W1: the text does not end with LF"
+    );
+    assert_eq!(
+        message(format!("#{}\n{clean}", "x".repeat(250))),
+        "W1: a line is 251 bytes"
+    );
+    // A line of exactly 250 bytes is fine.
+    let first = Ok(format!("#{}\n{clean}", "x".repeat(249)));
+    check_write_results(&cube, &o, &first, &first, Some(&lenient), Some(&strict)).unwrap();
+
+    // Warnings on a clean file, even of an allowed kind.
+    let warned = |kind| {
+        let mut l = parse(clean.as_bytes(), &read_opts(false)).unwrap();
+        l.warnings.push(Warning {
+            line: 1,
+            column: 1,
+            kind,
+        });
+        Ok(l)
+    };
+    let l = warned(WarningKind::NonAsciiText);
+    let first = Ok(clean.clone());
+    let e = check_write_results(&cube, &o, &first, &first, Some(&l), Some(&strict));
+    assert!(e.unwrap_err().starts_with("W1: warnings on a clean file"));
+
+    // With an extra line the reader warns `UnknownKeyword`, which is allowed; any other kind is not.
+    let mut with_extra = identity_cube(Dialect::Adobe);
+    with_extra.extra = vec![("FOO".to_string(), "a b".to_string())];
+    let text = write(&with_extra, &o).unwrap();
+    let first = Ok(text.clone());
+    let l = parse(text.as_bytes(), &read_opts(false));
+    let s = parse(text.as_bytes(), &read_opts(true));
+    check_write_results(&with_extra, &o, &first, &first, Some(&l), Some(&s)).unwrap();
+    let mut l = parse(text.as_bytes(), &read_opts(false)).unwrap();
+    l.warnings.push(Warning {
+        line: 1,
+        column: 1,
+        kind: WarningKind::BlankLine,
+    });
+    let l = Ok(l);
+    let e = check_write_results(&with_extra, &o, &first, &first, Some(&l), Some(&s));
+    assert!(e.unwrap_err().starts_with("W1: unexpected warning"));
+}
