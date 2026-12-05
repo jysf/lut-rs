@@ -22,4 +22,4 @@ Regenerate after adding or superseding one; `just decisions-index --check` fails
 | [DEC-011](DEC-011-public-friendly-content.md) | Public repository: public-friendly content and built-to-be-extended rule | 0.9 | accepted | PROJ-001 | — |
 | [DEC-012](DEC-012-ci-gates-and-wasm-test-strategy.md) | CI gates: one gate script, shown-red self-test, and wasm32 tests on wasip1 | 0.7 | accepted | PROJ-001 | — |
 | [DEC-013](DEC-013-native-oracle-mode.md) | Native oracle mode: the default runs from checksummed inputs on the machine, the container stays as an option and a CI job | 0.7 | proposed | PROJ-001 | — |
-| [DEC-014](DEC-014-fuzz-crate-and-toolchain.md) | The fuzz crate: libfuzzer-sys only, pinned nightly and cargo-fuzz, licences reviewed | 0.8 | proposed | PROJ-001 | — |
+| [DEC-014](DEC-014-fuzz-crate-and-toolchain.md) | The fuzz crate: libfuzzer-sys only, pinned nightly and cargo-fuzz, licences reviewed | 0.8 | accepted | PROJ-001 | — |
