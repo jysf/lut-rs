@@ -207,11 +207,11 @@ With `WRITE_ORACLE_FAULT=truncate`, 17 of 17 expected-`load` results become `rej
 
 ### The mutants
 
-137 mutants, run by a script that applies one change, runs `cargo test --locked --test write --test properties` (or `tests/write_oracle.sh --selftest` for the script's), and restores: **133 killed, 4 equivalent, 0 surviving.** 13 mutants were not killed on the first run, and are shown here in their final state: 4 are the equivalents below; 5 survived because the checker's tests did not isolate a condition (a real CR, a long line or a warning also made the reader complain, and the Fixed(6) case was 1e-5 off where a bound of 1e-5 still passes it), so `check_write_red_each_condition_alone` was added and that case moved to 1e-6; 4 had a bad patch and were rewritten.
+137 mutants, run by a script that applies one change, runs `cargo test --locked --test write --test properties` (or `tests/write_oracle.sh --selftest` for the script's), and restores: **133 killed, 4 marked equivalent, 0 surviving** (round 1; the equivalence claims for 3 of the 4 were wrong and are corrected in "Rework 1" below: 136 killed, 1 equivalent). 13 mutants were not killed on the first run, and are shown here in their final state: 4 are the equivalents below; 5 survived because the checker's tests did not isolate a condition (a real CR, a long line or a warning also made the reader complain, and the Fixed(6) case was 1e-5 off where a bound of 1e-5 still passes it), so `check_write_red_each_condition_alone` was added and that case moved to 1e-6; 4 had a bad patch and were rewritten.
 
 Families: format lines and order; digits and precision; each refusal row (both directions of the extra-key class); the order rules (each as a swap or a move of two adjacent checks); the checker, too strict and too loose (W1 to W4, the shape of the text, the warnings, the Fixed bound); `same_cube_bits` fields; the cube generator's reach; the oracle script's fault, its reject rule and its expected column.
 
-The four equivalents are redundant pre-checks in `key_reason`: the reader's own line scanner, run over the whole key at the end, refuses the same keys (`_FOO`, `FO#O`, a key with an LF, an empty key). They are kept because they name the cause early; removing the scanner call would not be equivalent.
+Round 1 called four pre-checks in `key_reason` equivalent. That was wrong for three of them (see "Rework 1"): only the empty-key one is equivalent.
 
 The real writer fault asked for in the verify plan, trailing `Padding` not checked (`ref-rest-trailing-padding-unchecked`), is found by `write_properties_on_generated_cubes` (and `extra_rest_cases`) in `tests/properties.rs`.
 
@@ -389,3 +389,20 @@ The real writer fault asked for in the verify plan, trailing `Padding` not check
 
 4. **Which kind of context problem was the worst one above?**
    — none
+
+### Rework 1 (verify round 1 punch list at 1339ed8)
+
+All three items were test gaps; `src/write.rs` is unchanged.
+
+- **Item 1, the key's reason.** `reasons_within_one_text_are_checked_in_order` now pins `NotUnknownKeyword` (exact `WriteError`, Adobe, `RoundTrip`, `D3(identity(2))`) for `F#Ö`, `FÖ#`, `FÖ\n`, `FÖ\r`, `_Ö`, `FÖ ` and `FÖ\t`, and `NonAscii` for `TITLEÖx`. Those five keys (`F#Ö`, `FÖ#`, `FÖ\n`, `FÖ\r`, `_Ö`) are also in the cube generator's `EXTRA_KEYS`, so W2 meets them.
+- **Corrected equivalents.** My round-1 claim that the `_`, `#` and LF pre-checks were equivalent was wrong: with a non-ASCII byte in the key, dropping them changes the reason from `NotUnknownKeyword` to `NonAscii`, because the whole-key scan only runs for ASCII keys. Only `ref-key-empty-ok` is equivalent (an empty key starts no keyword line). The CR pre-check had the same gap.
+- **Item 2.** New selftest case `ffmpeg-missing`: `ORACLE_HOST=1 ORACLE_PYTHON=<native venv python> FFMPEG=/nonexistent/ffmpeg`, so `oracle.py` runs, exits 2 with "cannot run ffmpeg", and the script must exit 2. The hook is the harness's own `FFMPEG` variable (host mode); the venv python comes from `oracle/native.sh paths`.
+- **Item 3.** New selftest case `wrong-reason`: runs the script against a doctored copy of the TSV (`Unsupported tag: 'TITLE'` changed to `'FOO'`) and expects exit 1. The test-only hook is `WRITE_ORACLE_TSV`, which names the TSV to read.
+- **Notes.** `docs/api-contract.md` now says "one ulp of the value read back". The generator spoils a value in 1 cube in 64 (was 1 in 128: the draw is made only for the non-clean half). The text menu has long multi-byte texts (120 to 130 `é`, 240 to 260 bytes), counted as `text_len_multibyte:N`.
+- **Selftest output (native):** control 0, fault-truncate 1, tool-missing 2, ffmpeg-missing 2, wrong-reason 1.
+- **Mutants re-run against the new tests:**
+  - killed: `ref-key-copied-class-underscore`, `ref-key-hash-unchecked`, `ref-key-lf-unchecked`, and the new `ref-key-cr-unchecked` (by `reasons_within_one_text_are_checked_in_order`, and for three of them `write_properties_on_generated_cubes`); every other `ref-key-*` mutant;
+  - killed by `--selftest` (exit 1): `orc-exit2-always-reject` (`elif [ "$rc" -eq 2 ]`), `orc-reason-mismatch-not-fatal` (no `mismatch=1`), and the four round-1 oracle-script mutants;
+  - killed by `comment_too_long_refused_at_250` and `write_properties_on_generated_cubes`: the characters-not-bytes comment-length mutant (the generator now reaches it);
+  - survivor: `ref-key-empty-ok` (equivalent, agreed).
+- **Checks run:** `cargo test --locked` on host and MSRV 1.90 (inside `./ci/gates.sh all`), `tests/write_oracle.sh --selftest` in native mode, `just gates`-equivalent `./ci/gates.sh all`, `just validate`, `just cost-audit`, and a 15 s `./ci/gates.sh fuzz` for the new generator. `tokens_total` and `cost.sessions` are unchanged.

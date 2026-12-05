@@ -658,7 +658,7 @@ const TEXTS: [&str; 14] = [
 ];
 
 /// Extra keys: valid ones, the reader's near misses, and the ones it reads as something else.
-const EXTRA_KEYS: [&str; 26] = [
+const EXTRA_KEYS: [&str; 31] = [
     "FOO",
     "foo",
     "X_Y",
@@ -685,6 +685,13 @@ const EXTRA_KEYS: [&str; 26] = [
     ".X",
     "+X",
     "\u{d6}",
+    // A disqualifying character together with non-ASCII text: the reason must stay
+    // `NotUnknownKeyword`.
+    "F#\u{d6}",
+    "F\u{d6}#",
+    "F\u{d6}\n",
+    "F\u{d6}\r",
+    "_\u{d6}",
 ];
 
 /// Extra rests.
@@ -741,6 +748,9 @@ pub fn cube_choice_names() -> Vec<String> {
     for len in 245..=260 {
         add(format!("text_len:{len}"));
     }
+    for chars in 120..=130 {
+        add(format!("text_len_multibyte:{chars}"));
+    }
     for (i, _) in EXTRA_KEYS.iter().enumerate() {
         add(format!("extra_key:{i}"));
     }
@@ -789,9 +799,17 @@ impl CubeGen<'_, '_> {
             return TEXTS[i].to_string();
         }
         if self.pick(4) == 0 {
-            let len = 245 + self.pick(16);
-            self.note(format_args!("text_len:{len}"));
-            "a".repeat(len)
+            if self.pick(2) == 0 {
+                let len = 245 + self.pick(16);
+                self.note(format_args!("text_len:{len}"));
+                "a".repeat(len)
+            } else {
+                // Two-byte characters: 240 to 260 bytes, so the length in bytes and in
+                // characters give different answers around the 250-byte limit.
+                let chars = 120 + self.pick(11);
+                self.note(format_args!("text_len_multibyte:{chars}"));
+                "\u{e9}".repeat(chars)
+            }
         } else {
             let i = self.pick(TEXTS.len());
             self.note(format_args!("text:{i}"));
@@ -893,7 +911,7 @@ impl CubeGen<'_, '_> {
     fn run(&mut self) -> (Cube, WriteOptions) {
         self.clean = self.pick(2) == 0;
         let body_kind = self.pick(3);
-        let spoil = if !self.clean && self.pick(64) == 63 {
+        let spoil = if !self.clean && self.pick(32) == 31 {
             self.note(format_args!("value:too_large"));
             Some(usize::from(self.cursor.next()) * 7 + usize::from(self.cursor.next()))
         } else {

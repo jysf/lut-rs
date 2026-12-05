@@ -169,7 +169,7 @@ arithmetic only.
 bits (`-0.0` and `0.0` differ). The warnings are a subset of `NonAsciiText` and `UnknownKeyword`,
 and there are none when every text is ASCII and `extra` is empty; strict mode then also accepts.
 With `Fixed(n)` the write is accepted exactly when the `RoundTrip` write is, every field except
-the table values is equal, and each value is within `0.5 * 10^-n` plus one ulp of the original.
+the table values is equal, and each value is within `0.5 * 10^-n` plus one ulp of the value read back.
 Writing the other dialect is a conversion and reads back as that dialect. The Resolve input range
 is always written, so a unit-domain Resolve cube reads back as `Resolve`; the cost is that
 ffmpeg's `lut3d` rejects every Resolve 3D file, so write Adobe for ffmpeg.

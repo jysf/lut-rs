@@ -1509,6 +1509,15 @@ fn reasons_within_one_text_are_checked_in_order() {
         ("2\u{d6}", TextError::NotUnknownKeyword),
         ("nan\u{d6}", TextError::NonAscii),
         ("F\u{d6}\u{d6}", TextError::NonAscii),
+        // A character that disqualifies the key wins over non-ASCII text, wherever it is.
+        ("F#\u{d6}", TextError::NotUnknownKeyword),
+        ("F\u{d6}#", TextError::NotUnknownKeyword),
+        ("F\u{d6}\n", TextError::NotUnknownKeyword),
+        ("F\u{d6}\r", TextError::NotUnknownKeyword),
+        ("_\u{d6}", TextError::NotUnknownKeyword),
+        ("F\u{d6} ", TextError::NotUnknownKeyword),
+        ("F\u{d6}\t", TextError::NotUnknownKeyword),
+        ("TITLE\u{d6}x", TextError::NonAscii),
     ] {
         cube.extra = vec![(key.to_string(), String::new())];
         assert_eq!(

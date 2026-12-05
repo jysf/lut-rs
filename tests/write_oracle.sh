@@ -2,8 +2,9 @@
 # Load or reject: do OpenColorIO and ffmpeg read the files the writer wrote? (SPEC-011, DEC-009)
 #
 #   tests/write_oracle.sh              write the sample set, run both tools on every file, compare
-#   tests/write_oracle.sh --selftest   the control (must exit 0), the fault (must exit 1) and a
-#                                      missing tool (must exit 2), each shown
+#   tests/write_oracle.sh --selftest   the control (must exit 0), the fault (must exit 1), a wrong
+#                                      quoted reason (1), a missing python (2) and ffmpeg missing under a
+#                                      running oracle.py (2), each shown
 #
 # `examples/write_samples.rs` writes the files named in tests/write_oracle.tsv. Each file goes to
 # `oracle.py ocio-eval` (linear, the 8 corners of the unit cube) and to `oracle.py ffmpeg-apply`
@@ -23,7 +24,8 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
-tsv=$here/write_oracle.tsv
+# WRITE_ORACLE_TSV is a test-only hook: the selftest points it at a doctored copy.
+tsv=${WRITE_ORACLE_TSV:-$here/write_oracle.tsv}
 
 if [ "${1:-}" = --selftest ]; then
     run_case() {
@@ -40,6 +42,16 @@ if [ "${1:-}" = --selftest ]; then
     run_case fault-truncate 1 env WRITE_ORACLE_FAULT=truncate sh "$0" || status=1
     # A tool that cannot run is an error of the harness, not a reject.
     run_case tool-missing 2 env ORACLE_HOST=1 ORACLE_PYTHON=/nonexistent/python3 sh "$0" || status=1
+    # oracle.py runs here but ffmpeg is missing: it exits 2 with a message that is not a refusal
+    # of the file, so the script must exit 2 too (not count every exit 2 as a reject). The
+    # python is the native venv's, which has PyOpenColorIO; FFMPEG is honoured in host mode.
+    venv_python=$(sh "$root/oracle/native.sh" paths | sed -n 's/^ORACLE_PYTHON=//p')
+    run_case ffmpeg-missing 2 env ORACLE_HOST=1 ORACLE_PYTHON="$venv_python" FFMPEG=/nonexistent/ffmpeg sh "$0" || status=1
+    # One quoted reason in a copy of the TSV is wrong: the message does not contain it, exit 1.
+    doctored=$(mktemp)
+    sed "s/Unsupported tag: 'TITLE'/Unsupported tag: 'FOO'/" "$tsv" >"$doctored"
+    run_case wrong-reason 1 env WRITE_ORACLE_TSV="$doctored" sh "$0" || status=1
+    rm -f "$doctored"
     exit "$status"
 fi
 
