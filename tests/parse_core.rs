@@ -296,3 +296,235 @@ fn never_panics_on_generated_lengths() {
         exercise(&vec![0xEF; len]);
     }
 }
+
+/// The exact text of one value of every kind (SPEC-010). A later wording change has to edit
+/// this table on purpose.
+#[test]
+fn display_text_is_pinned() {
+    let number_errors = [
+        (NumberError::Empty, "empty token"),
+        (NumberError::BadCharacter, "unexpected character"),
+        (NumberError::NoDigits, "no digits"),
+        (NumberError::BadExponent, "exponent has no digits"),
+        (NumberError::TooLarge, "magnitude above 1e37"),
+    ];
+    for (reason, text) in number_errors {
+        assert_eq!(reason.to_string(), text);
+        let error = ParseError {
+            line: 2,
+            column: 3,
+            kind: ParseErrorKind::BadNumber { reason },
+        };
+        assert_eq!(
+            error.to_string(),
+            format!("line 2, column 3: invalid number: {text}")
+        );
+    }
+
+    let warnings = [
+        (WarningKind::Bom, "byte order mark at the start of the file"),
+        (WarningKind::Crlf, "CRLF line terminator"),
+        (WarningKind::LoneCr, "lone CR line terminator"),
+        (WarningKind::LineTooLong, "line is longer than 250 bytes"),
+        (WarningKind::IndentedComment, "comment line is indented"),
+        (WarningKind::TrailingComment, "comment after data"),
+        (WarningKind::BlankLine, "blank line"),
+        (WarningKind::KeywordCase, "keyword is not in upper case"),
+        (WarningKind::NumberTrailingDot, "number has a trailing dot"),
+        (WarningKind::NonAsciiText, "non-ASCII text in a comment"),
+        (WarningKind::UnknownKeyword, "unknown keyword"),
+        (WarningKind::UnquotedTitle, "title is not a quoted string"),
+        (
+            WarningKind::TitleTrailingText,
+            "text after the closing quote of the title",
+        ),
+        (
+            WarningKind::KeywordAfterData,
+            "keyword after the first data row",
+        ),
+        (
+            WarningKind::DialectMix,
+            "DOMAIN_* mixed with Resolve keywords or a shaper",
+        ),
+        (
+            WarningKind::UnusedRange,
+            "input range for a table the file does not have",
+        ),
+    ];
+    assert_eq!(warnings.len(), WARNING_KINDS.len());
+    for (kind, text) in warnings {
+        assert_eq!(kind.to_string(), text);
+        let warning = Warning {
+            line: 2,
+            column: 3,
+            kind,
+        };
+        assert_eq!(
+            warning.to_string(),
+            format!("line 2, column 3: warning: {text}")
+        );
+        // Every `Strict(_)` names the condition it refuses.
+        let strict = ParseError {
+            line: 2,
+            column: 3,
+            kind: ParseErrorKind::Strict(kind),
+        };
+        assert_eq!(
+            strict.to_string(),
+            format!("line 2, column 3: {text} (not allowed in strict mode)")
+        );
+    }
+    assert_eq!(
+        ParseError {
+            line: 2,
+            column: 3,
+            kind: ParseErrorKind::Strict(WarningKind::Bom),
+        }
+        .to_string(),
+        "line 2, column 3: byte order mark at the start of the file (not allowed in strict mode)"
+    );
+
+    let errors = [
+        (
+            ParseErrorKind::SizeOutOfRange {
+                size: 257,
+                min: 2,
+                max: 256,
+            },
+            "size 257 is outside the supported range 2 to 256",
+        ),
+        (
+            ParseErrorKind::TooLarge {
+                size: 66,
+                limit: 65,
+            },
+            "size 66 is above the configured limit 65",
+        ),
+        (
+            ParseErrorKind::NonAscii,
+            "non-ASCII byte outside a comment or title",
+        ),
+        (ParseErrorKind::InvalidUtf8, "invalid UTF-8 in text"),
+        (
+            ParseErrorKind::LineTooLong { len: 251 },
+            "line is 251 bytes, above the 250-byte limit",
+        ),
+        (ParseErrorKind::RepeatedKeyword, "keyword repeated"),
+        (
+            ParseErrorKind::RowCount {
+                expected: 8,
+                found: 7,
+            },
+            "expected 8 data rows but found 7",
+        ),
+        (
+            ParseErrorKind::BadDomain {
+                reason: DomainError::Inverted { channel: 1 },
+            },
+            "invalid domain: domain for channel 1 needs a lower bound below the upper bound",
+        ),
+        (ParseErrorKind::MissingSize, "no table size before the data"),
+        (
+            ParseErrorKind::ValueCount {
+                expected: 3,
+                found: 2,
+            },
+            "expected 3 values but found 2",
+        ),
+    ];
+    for (kind, text) in errors {
+        let error = ParseError {
+            line: 2,
+            column: 3,
+            kind,
+        };
+        assert_eq!(error.to_string(), format!("line 2, column 3: {text}"));
+    }
+}
+
+/// The table in `docs/api-contract.md` has one row per kind and no row for a kind that does
+/// not exist (SPEC-010). Reads a file, so the host and MSRV runs cover it, not wasmtime.
+#[cfg(not(target_os = "wasi"))]
+#[test]
+fn api_contract_lists_every_kind() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/api-contract.md");
+    let doc = std::fs::read_to_string(path).expect("docs/api-contract.md is readable");
+    // The rows of the table under `### <heading>`: the first cell of each, without backticks.
+    let rows = |heading: &str| -> Vec<String> {
+        let start = format!("### {heading}");
+        let mut in_section = false;
+        let mut names = Vec::new();
+        for line in doc.lines() {
+            if line.starts_with("### ") || line.starts_with("## ") {
+                in_section = line == start;
+                continue;
+            }
+            if in_section && line.starts_with("| `") {
+                let cell = line.trim_start_matches("| `");
+                // The kind's name: the identifier at the start of the cell, before any
+                // fields (`RowCount { expected, found }`) or payload (`Strict(kind)`).
+                let name: String = cell
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                names.push(name);
+            }
+        }
+        names
+    };
+    let expect = |heading: &str, expected: &[&str]| {
+        let mut found = rows(heading);
+        found.sort();
+        let mut want: Vec<String> = expected.iter().map(ToString::to_string).collect();
+        want.sort();
+        assert_eq!(found, want, "table under `### {heading}`");
+    };
+    expect(
+        "Error kinds",
+        &[
+            "BadNumber",
+            "SizeOutOfRange",
+            "TooLarge",
+            "NonAscii",
+            "InvalidUtf8",
+            "LineTooLong",
+            "Strict",
+            "RepeatedKeyword",
+            "RowCount",
+            "BadDomain",
+            "MissingSize",
+            "ValueCount",
+        ],
+    );
+    expect(
+        "Warning kinds",
+        &[
+            "Bom",
+            "Crlf",
+            "LoneCr",
+            "LineTooLong",
+            "IndentedComment",
+            "TrailingComment",
+            "BlankLine",
+            "KeywordCase",
+            "NumberTrailingDot",
+            "NonAsciiText",
+            "UnknownKeyword",
+            "UnquotedTitle",
+            "TitleTrailingText",
+            "KeywordAfterData",
+            "DialectMix",
+            "UnusedRange",
+        ],
+    );
+    expect(
+        "Number error reasons",
+        &[
+            "Empty",
+            "BadCharacter",
+            "NoDigits",
+            "BadExponent",
+            "TooLarge",
+        ],
+    );
+}

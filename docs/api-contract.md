@@ -142,6 +142,100 @@ same position and a `WarningKind`. `Display` is one line suitable for a CLI. Con
 return `SizeError` / `TableError`; `apply_*` returns `ApplyError` on a length mismatch;
 `write` returns `WriteError`. No public function panics on any input (DEC-003).
 
+### Position rules, for every kind (SPEC-010)
+
+`line` and `column` are 1-based, and `column` is a byte offset into the line, counted after
+any byte order mark. A position lies inside the input (the fuzz target checks it, property
+P1): with `n` lines, `line <= n + 1`; on line `n` or before, `column <= len + 1`, where `len`
+leaves the terminator out; on line `n + 1` the column is 1. Line `n + 1` is the end of the
+input after a final terminator, or the only position of an empty input. The terminators are
+LF, CRLF and a lone CR; a final line may have none.
+
+The tables below hold one row per kind. The "Modes" column says what each mode does with the
+condition. The text of each kind is pinned in `tests/parse_core.rs` (`display_text_is_pinned`),
+and `api_contract_lists_every_kind` fails if a kind has no row here.
+
+### Error kinds
+
+| Kind | Condition | Modes | Position |
+|---|---|---|---|
+| `BadNumber { reason }` | A value token breaks the number grammar (reasons below), a size token is not plain digits, or a line starts with a byte that cannot start a keyword, a number or a comment. A line starting `nan`, `inf` or `infinity` (any case) is a data row, refused here. | Both modes. `+5` is also an error in strict mode only, as `BadCharacter`. | The first offending byte of the token. `TooLarge`: the token's first byte. A bad size token: the offending digit position. |
+| `SizeOutOfRange { size, min, max }` | A declared size is outside 2 to 256 (3D) or 2 to 65 536 (1D). `size` is saturated at `u64::MAX`. | Both modes. | The size keyword's value token. |
+| `TooLarge { size, limit }` | A size in range but above `max_3d_size` or `max_1d_size`, or whose row count or byte cost does not fit. | Both modes. | The size keyword's value token. |
+| `NonAscii` | A byte of 0x80 or above outside a comment or `TITLE` text. | Both modes. | That byte. |
+| `InvalidUtf8` | Ill-formed UTF-8 in a comment or `TITLE` text. | Both modes. | The offending byte. |
+| `LineTooLong { len }` | A line over 250 bytes, terminator not counted. | Strict mode. Lenient mode warns `LineTooLong`. | Column 251. |
+| `Strict(kind)` | Strict mode refuses a condition that lenient mode reports as the warning `kind`. The text names that condition. | Strict mode only. | The warning's position (next table). |
+| `RepeatedKeyword` | A known keyword twice in the header, in any case. `TITLE` included. | Both modes. | The second keyword token. |
+| `RowCount { expected, found }` | The data rows differ from the declared count: `size` for 1D, `size^3` for 3D, and for a shaper the shaper's size plus the 3D size cubed. `found` counts every data row. | Both modes. | Too many: the first token of the first extra row. Too few, none included: the value token of the size keyword whose table is incomplete (`LUT_1D_SIZE` if fewer than the shaper's rows were found, otherwise `LUT_3D_SIZE`). |
+| `BadDomain { reason }` | A domain has a lower bound that is not below its upper bound in some channel (equal bounds included). | Both modes. | `DOMAIN_*`: the channel's token on the later of the `DOMAIN_MIN` and `DOMAIN_MAX` lines. An input range: its `hi` token. |
+| `MissingSize` | A data row before any `LUT_1D_SIZE` or `LUT_3D_SIZE`, or no size keyword at all. | Both modes. | The first token of the first data row, or the end-of-input position. |
+| `ValueCount { expected, found }` | A keyword line or a data row holds the wrong number of values. | Both modes. | Too many: the first token past the expected count. Too few: just past the end of the line's content. |
+
+### Warning kinds
+
+Each warning kind is reported once per input, at its first occurrence. In strict mode a
+warning kind is an error `Strict(kind)` at the same position, with one exception: a blank line
+is silent in lenient mode and warns `BlankLine` in strict mode.
+
+| Kind | Condition | Modes | Position |
+|---|---|---|---|
+| `Bom` | A UTF-8 byte order mark at byte 0. | Lenient warns; strict errors. | Line 1, column 1. |
+| `Crlf` | A CRLF terminator. | Lenient warns; strict errors. | The end of the line: its length plus one. |
+| `LoneCr` | A lone CR terminator. | Lenient warns; strict errors. | The end of the line: its length plus one. |
+| `LineTooLong` | A line over 250 bytes, terminator not counted. | Lenient warns; strict is the error `LineTooLong`. | Column 251. |
+| `IndentedComment` | A comment line with leading spaces or tabs. | Lenient warns; strict errors. | Column 1 of the line (a text error in the comment comes first). |
+| `TrailingComment` | A comment after data on the same line. | Lenient warns; strict errors. | The `#`. |
+| `BlankLine` | A blank line. | Lenient is silent; strict warns. | Column 1. |
+| `KeywordCase` | A keyword that is not in upper case. | Lenient warns; strict errors. | The keyword token. |
+| `NumberTrailingDot` | A number with a trailing dot, such as `5.`. | Lenient warns; strict errors. | The dot. |
+| `NonAsciiText` | Valid non-ASCII text in a comment or `TITLE` text. | Lenient warns; strict errors. | The first non-ASCII byte. |
+| `UnknownKeyword` | A keyword the reader does not know; kept in `Cube::extra`. | Lenient warns; strict errors. | The keyword token. |
+| `UnquotedTitle` | A `TITLE` value that is not a complete quoted string. | Lenient warns; strict errors. | The opening quote if unterminated; otherwise the value's first byte; a bare `TITLE`: just past the end of the content. |
+| `TitleTrailingText` | Text after the closing quote of a `TITLE` value; dropped. | Lenient warns; strict errors. | The first byte after the closing quote that is not a space or tab. |
+| `KeywordAfterData` | A keyword line after the first data row; ignored. | Lenient warns; strict errors. | The keyword token. |
+| `DialectMix` | A `DOMAIN_*` keyword together with a Resolve keyword or both size keywords (a shaper); the Resolve keywords win. | Lenient warns; strict errors. | The keyword that completes the mix. |
+| `UnusedRange` | An input range for a table the file does not have; ignored. | Lenient warns; strict errors. | The range keyword. |
+
+### Number error reasons
+
+| Reason | Condition | Position |
+|---|---|---|
+| `Empty` | The token is empty. | The token. |
+| `BadCharacter` | A character the grammar does not allow (`nan`, `inf`, `0x10`, a second dot or sign). | That character. |
+| `NoDigits` | A sign or dot with no digit. | Where a digit was expected. |
+| `BadExponent` | An `e` or `E` with no digits after it and its optional sign. | The `e`. |
+| `TooLarge` | The magnitude is above 1e37, or overflows `f32`. | The token's first byte. |
+
+### The brief's names
+
+The brief's kind list maps onto the shipped names:
+
+| Brief | Shipped |
+|---|---|
+| `BadKeyword` | `UnknownKeyword` (warning), or `Strict(UnknownKeyword)` |
+| `DomainInverted` | `BadDomain` |
+| `ConflictingSize` | None: two sizes make a shaper, and a repeat is `RepeatedKeyword`. |
+
+### The memory bound (SPEC-010)
+
+`parse` allocates at most 32 bytes per input byte for the header and warnings, plus the table
+it builds. The table holds at most `max_3d_size³` (and `max_1d_size`) rows, and never more
+than the input has room for. Within 65,536 bytes of input no single allocation exceeds 1.5 MiB (the list of unknown keywords at 32,768 entries); the fuzz gate checks it.
+
+- **Measured.** The fuzz crate's `memory_bound` bin counts the peak heap of `parse` with the
+  default options on about 1 MiB of input: comment lines cost 12.0 bytes per input byte,
+  unknown keywords in lenient mode 24.5 (the most), blank lines and extra rows 0.0, and a table
+  of declared rows 2.0 (`LUT_3D_SIZE 65` then rows) or 0.7 (`LUT_1D_SIZE 65536`, short). Header
+  metadata is the only part that grows faster than the table, and it is linear in the input.
+- **No limit on comments or unknown keywords.** The cost is linear in the input, so a caller
+  that accepts untrusted input already bounds it by bounding the input size. `ParseOptions`
+  keeps its three fields.
+- **Shaper worst case.** A shaper plus a 3D table has no combined limit: each table is bounded
+  by its own limit. The worst case is `max_1d_size + max_3d_size³` rows of 12 bytes: 340 161
+  rows, about 4.1 MB at the defaults (65 536 + 65³; the 3D table alone is 3.3 MB). The input
+  has to hold those rows for the table to grow that far.
+
 ## Guarantees
 
 - Every `Lut1d`, `Lut3d` and `Cube` is `Send + Sync`.

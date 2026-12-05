@@ -43,6 +43,11 @@ typecheck:
 gates:
     ./ci/gates.sh all
 
+# Fuzz the `parse` targets, then the memory bound (needs the pinned nightly and cargo-fuzz,
+# DEC-014). FUZZ_SECONDS sets the time per target (default 600; `FUZZ_SECONDS=60 just fuzz`).
+fuzz:
+    ./ci/gates.sh fuzz
+
 # Show every gate red against a deliberate violation (REQUIRE_ALL=1 fails on a skip)
 gates-selftest:
     ./ci/gates-selftest.sh

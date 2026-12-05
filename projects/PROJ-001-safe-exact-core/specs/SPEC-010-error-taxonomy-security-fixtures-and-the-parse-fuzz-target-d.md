@@ -7,7 +7,7 @@
 task:
   id: SPEC-010
   type: story                      # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -106,7 +106,7 @@ Three items were carried into this spec:
 
 Probed on 2026-12-04 on the host (macOS arm64) in a scratch copy of `main` at `36e5134`. Nothing from the probe is committed.
 
-- **Toolchain.** `cargo-fuzz` 0.13.2 and `nightly` are installed; `rustc +nightly --version` reports `1.99.0-nightly (be8e82435 2026-07-11)`. `cargo +nightly fuzz init -t parse` makes `fuzz/Cargo.toml` with `libfuzzer-sys = "0.4"`, which resolves to 0.4.13. The target built in 5.3 s.
+- **Toolchain.** `cargo-fuzz` 0.13.2 and `nightly` are installed; `rustc +nightly-2026-07-11 -vV` prints `rustc 1.99.0-nightly (375b1431b 2026-07-10)` (the `nightly` toolchain on the design host was `be8e82435 2026-07-11`). `cargo +nightly fuzz init -t parse` makes `fuzz/Cargo.toml` with `libfuzzer-sys = "0.4"`, which resolves to 0.4.13. The target built in 5.3 s.
 - **Dependencies.** The full tree of the fuzz crate and its licences, read with `cargo metadata`, are listed in DEC-014. `libfuzzer-sys` is `(MIT OR Apache-2.0) AND NCSA`, and NCSA is not on `deny.toml`'s allow-list. DEC-014 accepts it for the fuzz crate only.
 - **A clean run.** A `parse` target, both modes, asserting `line >= 1 && column >= 1`, seeded with `tests/corpus/tier1`:
   - flags: `-max_total_time=60 -max_len=65536 -malloc_limit_mb=1`;
@@ -219,7 +219,7 @@ fuzz_target!(|data: &[u8]| { fault(); check(&generate(data)) });       // parse_
 
 `fault()` is the gate's test-only hook. It reads `LUT_RS_FUZZ_FAULT` once:
 - `panic`: panics;
-- `alloc`: allocates and keeps 2 MiB;
+- `alloc`: allocates and keeps 4 MiB (over the 2 MiB limit; the legitimate worst case within `-max_len` is 1.5 MiB);
 - anything else: does nothing.
 
 It exists only in `fuzz/fuzz_targets/`; `check` and `generate` never read the environment.
@@ -230,7 +230,7 @@ A counting `#[global_allocator]` tracks current and peak heap. The bin parses si
 - the six rows of the design-time table;
 - one input of 512 Ki unknown keywords, parsed in strict mode (it errors at the first one).
 
-For each input it asserts that peak heap ≤ `RATIO × input length + table bytes`. `table bytes` is 12 × the declared rows the parse allocates. `RATIO` is 32 by default and can be overridden with `LUT_RS_MEMORY_RATIO`, which is the red case's hook. It prints each ratio and exits 1 on any breach, naming the input. The bound written into `docs/api-contract.md` is:
+For each input it asserts that peak heap ≤ `RATIO × input length + table bytes`. `table bytes` is 12 × the declared rows the parse allocates. `RATIO` is 32 by default and can be overridden with `LUT_RS_MEMORY_RATIO`, which is the red case's hook. It prints each ratio and exits 1 on any breach, naming the input. It also tracks the largest single allocation and asserts it is under 2 MiB (the `-malloc_limit_mb=2` of the fuzz flags) on four 65,536-byte worst cases (`-max_len`), in both modes: 32,768 unknown-keyword lines (1,572,864 bytes, the `extra` list, the largest), 32,768 comment lines (786,432), and 3D and 1D rows to the end (about 131,000). `LUT_RS_SINGLE_ALLOC_LIMIT` (bytes) overrides the ceiling, which is a red case. The bound written into `docs/api-contract.md` is:
 
 > `parse` allocates at most 32 bytes per input byte for the header and warnings, plus the table it builds. The table holds at most `max_3d_size³` (and `max_1d_size`) rows, and never more than the input has room for.
 
@@ -239,7 +239,7 @@ For each input it asserts that peak heap ≤ `RATIO × input length + table byte
 - **Toolchain:** `FUZZ_TOOLCHAIN` (default `nightly-2026-07-11`) and `cargo-fuzz` 0.13.2. The gate checks `cargo fuzz --version` and fails on another version.
 - **Per target** (`parse`, then `parse_structured`):
   1. `mkdir -p fuzz/corpus/<target>`;
-  2. `cargo +$FUZZ_TOOLCHAIN fuzz run <target> fuzz/corpus/<target> tests/corpus/tier1 -- -max_total_time=$FUZZ_SECONDS -max_len=65536 -malloc_limit_mb=1 -rss_limit_mb=2048 -print_final_stats=1`.
+  2. `cargo +$FUZZ_TOOLCHAIN fuzz run <target> fuzz/corpus/<target> tests/corpus/tier1 -- -max_total_time=$FUZZ_SECONDS -max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048 -print_final_stats=1`.
   `FUZZ_SECONDS` defaults to 600.
 - **Then the memory bound:** `cargo +$FUZZ_TOOLCHAIN run --manifest-path fuzz/Cargo.toml --release --bin memory_bound`.
 - **Last, the lock check:** `fuzz/Cargo.lock` must be byte-identical to its content before the gate ran. The gate compares a checksum taken first, so a dependency drift fails the gate.
@@ -292,7 +292,7 @@ The brief's kind list maps onto the shipped names, and the table says so:
 ### Decisions carried in, settled here
 
 1. **No count limit on header comments or unknown keywords.** The measured cost is linear: at most 24.5 bytes per input byte, and only in lenient mode for unknown keywords. A caller that accepts untrusted input already bounds the input size. The bound is documented and enforced by `memory_bound`, not limited by a new option. `ParseOptions` keeps its three fields.
-2. **No combined limit for a shaper plus a 3D table.** Each table is bounded by its own limit, and the reserve is bounded by the input. The api-contract states the worst case: `max_1d_size + max_3d_size³` rows, which is about 3.3 MB at the defaults.
+2. **No combined limit for a shaper plus a 3D table.** Each table is bounded by its own limit, and the reserve is bounded by the input. The api-contract states the worst case: `max_1d_size + max_3d_size³` rows, which is 340,161 rows, about 4.1 MB at the defaults (the 3D table alone is 3.3 MB).
 
 ## Nearest wrong behaviour, per item
 
@@ -313,7 +313,7 @@ The brief's kind list maps onto the shipped names, and the table says so:
   - a row count not tied to the declared size, so nearly every generated file is a `RowCount` error and the deep paths are never reached.
   The coverage test catches both.
 - **Gate:**
-  - the run without `-malloc_limit_mb`, so the alloc red case passes;
+  - the run without `-malloc_limit_mb=2`, so the alloc red case passes;
   - the corpus directory order swapped, so new units would be written into `tests/corpus/tier1`;
   - the lock check after the run compared with itself;
   - `FUZZ_SECONDS` ignored.

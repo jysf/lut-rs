@@ -39,7 +39,9 @@ temp/
 # Rust
 target/
 fuzz/target/
+fuzz/corpus/
 fuzz/artifacts/
+fuzz/coverage/
 
 # Oracle tier-4 corpus: fetched by script, never committed (DEC-009)
 oracle/cache/
