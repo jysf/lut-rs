@@ -7,19 +7,19 @@
 task:
   id: SPEC-010
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: XL            # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -118,10 +118,20 @@ cost:
       duration_minutes: 21
       recorded_at: 2026-12-04
       notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (69 messages, each message.id counted once at its largest output), replacing the 6,845,637 floor. Verdict approved at 4e26f2e; 4 single-allocation-check mutants accepted residue. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-04
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 95267919
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 6
+shipped_at: 2026-12-04
 ---
 
 
@@ -473,34 +483,25 @@ Stop rule as before: a survivor is punch-listed only if it changes what the gate
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-033 and its "Rework 1" section) and the two verify rounds (HANDOFF-034, HANDOFF-035); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Check every fuzzer flag against the documented memory bound by arithmetic at design. I set `-malloc_limit_mb=1` from a 60-second probe that never grew an input far enough to trip it. Within `-max_len=65536` the parser legitimately makes one 1.5 MiB allocation (the `extra` list at 32,768 entries), so a longer run would have reported a false crash. No fuzzing was needed to find it, only multiplication. Second, I would have asked for the checker's own end-to-end red cases in the design. Seven mutants of `check.rs` survived round 1 because nothing showed `check` failing as a whole. Splitting the decision into a pure function over the parse results, with a test-only parser stand-in, made those cases cheap. I also underestimated the size: three pieces of work (taxonomy, security fixtures, fuzz crate and gate) took 95.27M tokens against a 35M estimate.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-014 is accepted with the user as decider, including rework 1's change to `-malloc_limit_mb=2` and the single-allocation check in its Validation. Template edits are not made here; they are recorded in `guidance/signals.yaml`:
+   - New: `fuzz-limits-by-arithmetic` and `harness-red-end-to-end`, both N=1.
+   - SPEC-010 evidence is added to `mutant-family-first-round`, `verify-stop-rule` and `verifier-own-worktree`.
+   - The N=3 signals still wait on the user's decision to promote them into the templates.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Small follow-ups, none blocking, for SPEC-013 or a patch:
+   - Change "red three ways" to four (adding `fuzz-single-alloc`) in DEC-014's Validation, `guidance/toolchain-brief.md`, the comment in `ci/gates-selftest.sh` and the spec. None of them misstates what is checked today.
+   - Tie `SINGLE_ALLOC_CEILING` in `fuzz/src/bin/memory_bound.rs` to the `-malloc_limit_mb` in `ci/gates.sh`, so changing one without the other fails.
+   - Make the api-contract test's error list fail on a new `ParseErrorKind`; today it is hand-written.
+   The carried questions are settled here: no count limit on comments or unknown keywords, and no combined limit for a shaper plus a 3D table. Each is bounded and documented instead.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify (a design error, the fuzz single-allocation limit below the parser's legitimate allocation, caught by verify round 1 before merge).
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, nothing showed that `parse` never panics or over-allocates on hostile input, and error positions and wording were unpinned. Now two fuzz targets (raw bytes and a structure-aware generator) run 10 minutes each in CI with no finding: 3.4M and 7.3M inputs on the first run. Every error and warning kind has pinned `Display` text and a position inside the input. The security fixtures pass, and peak memory is bounded and measured at no more than 24.5 bytes per input byte.

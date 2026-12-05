@@ -19,8 +19,8 @@ repo:
 created_at: 2026-12-04
 supersedes: null
 superseded_by: null
-status: proposed
-deciders: [claude]
+status: accepted
+deciders: [jysf, claude]
 affected_scope:
   - "fuzz/**"
   - "ci/gates.sh"

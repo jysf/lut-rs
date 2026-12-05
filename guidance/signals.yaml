@@ -259,7 +259,7 @@ signals:
   - id: mutant-family-first-round
     type: lesson
     summary: "List every edge of a parsing rule as one mutant family in the first verify round (start, end delimiter, spelling, position), instead of finding them one to three per round."
-    evidence: "SPEC-007 verify rounds 2 to 5: the TITLE first-token rule had new surviving neighbours each round (tab, padding, # and quote touching the keyword, TITLE as a value); SPEC-008 applied it as a trial (builder ran 128 mutants before the PR, verifier 156 families in round 1) and approved in round 2; SPEC-009 approved in round 1 (30 verifier mutants, 5 equivalent)"
+    evidence: "SPEC-007 verify rounds 2 to 5: the TITLE first-token rule had new surviving neighbours each round (tab, padding, # and quote touching the keyword, TITLE as a value); SPEC-008 applied it as a trial (builder ran 128 mutants before the PR, verifier 156 families in round 1) and approved in round 2; SPEC-009 approved in round 1 (30 verifier mutants, 5 equivalent); SPEC-010: round 1 ran the families over check.rs, the gate and the memory bound and found both punch items in one round; round 2 approved"
     bar: null
     status: open
     first_flagged: 2026-12-04
@@ -269,7 +269,7 @@ signals:
   - id: verify-stop-rule
     type: lesson
     summary: "Verify rounds need a stop rule from the start: a survivor goes on a punch list only if it changes output on input a real file could contain; equivalent and exotic ones are recorded as accepted residue."
-    evidence: "SPEC-007 took five verify rounds, 24.8M tokens of verify; round 5 applied the rule and approved; SPEC-008 used it from round 1: 13 survivors accepted as residue in round 1, two in round 2, two rounds in all; SPEC-009: 5 equivalent survivors recorded as residue, approved in round 1"
+    evidence: "SPEC-007 took five verify rounds, 24.8M tokens of verify; round 5 applied the rule and approved; SPEC-008 used it from round 1: 13 survivors accepted as residue in round 1, two in round 2, two rounds in all; SPEC-009: 5 equivalent survivors recorded as residue, approved in round 1; SPEC-010: round 1 recorded 9 residue survivors, round 2 recorded 4; two rounds"
     bar: null
     status: open
     first_flagged: 2026-12-04
@@ -329,7 +329,7 @@ signals:
   - id: verifier-own-worktree
     type: process-debt
     summary: "Run each verifier in its own isolated worktree, not a shared worktree the orchestrator created, so the worktree-isolation hook does not block its writes."
-    evidence: "SPEC-008 round 2: the hook refused a Write to the shared verify worktree; the verifier copied the file in with Bash, around the guard; SPEC-009 ran the verifier in an isolated agent worktree on a local verify branch: no hook block"
+    evidence: "SPEC-008 round 2: the hook refused a Write to the shared verify worktree; the verifier copied the file in with Bash, around the guard; SPEC-009 ran the verifier in an isolated agent worktree on a local verify branch: no hook block; SPEC-010: both verify rounds ran in isolated agent worktrees on a local verify branch; no hook block"
     bar: null
     status: open
     first_flagged: 2026-12-04
@@ -346,3 +346,23 @@ signals:
     last_touched: 2026-12-04
     raised_by: claude
     notes: "Candidate edit to the spec template's Failing Tests guidance."
+  - id: fuzz-limits-by-arithmetic
+    type: lesson
+    summary: "At design, check every fuzzer resource flag (single-allocation limit, RSS limit, max input length) against the documented memory bound by arithmetic: the largest legitimate allocation within max_len must sit under the limit."
+    evidence: "SPEC-010 round 1: -malloc_limit_mb=1 sat below the parser's legitimate 1.5 MiB allocation (the extra list at 32,768 entries) inside -max_len=65536; CI passed only because the fuzzer had not grown an input that far. Found by arithmetic, not by fuzzing."
+    bar: null
+    status: open
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "Rework 1 added a memory_bound check that ties the two (largest single allocation on the max_len worst cases under the limit). Candidate addition to the design checklist for any spec that sets fuzz or resource flags. N=1."
+  - id: harness-red-end-to-end
+    type: lesson
+    summary: "An oracle harness (a property checker, a comparison) needs its own end-to-end red case, not only red tests of its parts; make the decision a pure function over the results, and give the parser a test-only stand-in."
+    evidence: "SPEC-010 round 1: seven mutants of check.rs survived the whole suite (check never panics, P1 skipped on errors, P6 not called, same_cube_bits dropping the 3D or shaped tables); rework 1 split out check_results and a cfg(test) parse stand-in, and every one died"
+    bar: null
+    status: open
+    first_flagged: 2026-12-04
+    last_touched: 2026-12-04
+    raised_by: claude
+    notes: "Related to harness-mutant-needs-pair (accepted) and red-case-both-sides. Candidate edit to the spec template: a spec that adds a checker lists the checker's own red cases. N=1."
