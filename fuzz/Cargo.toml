@@ -28,6 +28,14 @@ test = false
 doc = false
 bench = false
 
+# Parse, write, parse (SPEC-011): the writer's properties W1 to W4.
+[[bin]]
+name = "parse_write_parse"
+path = "fuzz_targets/parse_write_parse.rs"
+test = false
+doc = false
+bench = false
+
 # The counting allocator (the only `unsafe` in the repository, DEC-014) and the memory bound.
 [[bin]]
 name = "memory_bound"

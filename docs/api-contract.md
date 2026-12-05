@@ -18,7 +18,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Construction | `Domain::new`, `Lut3d::identity`, `bake`, `from_table`; `Lut1d` equivalents; `size`, `domain`, `table`, `into_table` accessors | DEC-004, DEC-006 |
 | Model | `Cube`, `Body` (SPEC-008); `Dialect`, `VideoRange`, `Body::Shaped` (SPEC-009); `Encoding` to come | DEC-004, DEC-007 |
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
-| Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `Precision::{Fixed(6), RoundTrip}` | DEC-007 |
+| Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `WriteOptions { dialect, precision }`; `Precision::{Fixed(0..=9), RoundTrip}` (default `Fixed(6)`) (SPEC-011) | DEC-007 |
 | Evaluation | `Lut3d::eval`, `Cube::eval(rgb, Interp)`; `Interp::{Trilinear, Tetrahedral}` | DEC-006 |
 | Apply | `Cube::apply_f32/u16/u8`, `Layout::{Rgb, Rgba, Bgra}`, `Apply`, `Strength::{Uniform, PerPixel}` | DEC-006 |
 | GPU | `to_rgba_f32`, `to_rgba_f16_bits` (errors on overflow), `to_rgba_f16_bits_saturating` | DEC-008 |
@@ -135,12 +135,92 @@ under it.
   types) so integration tests can reach them. It changes or disappears without notice; it stays
   for the reader-core tests now that `parse` is public.
 
+## Writing (shipped by SPEC-011)
+
+`write(&Cube, &WriteOptions) -> Result<String, WriteError>` writes one dialect. The dialect is
+always explicit: `WriteOptions { dialect, precision }` is a plain struct with no `Default`.
+`Precision` is `Fixed(n)` (0 to 9 decimals; `Precision::default()` is `Fixed(6)`) or `RoundTrip`.
+The text is built whole and returned, or the first refusal is: there is never partial text.
+
+**The bytes.** Every line ends in LF, including the last. No CR is ever written. Separators are
+one space. The same cube and options give the same bytes on every platform (the golden file
+`tests/corpus/written/random9_roundtrip.cube` is compared on x86_64, aarch64 and wasm32).
+Lines appear in this order, and only the ones that apply:
+
+| # | Adobe | Resolve |
+|---|---|---|
+| 1 | `#<text>` for each comment, in order, with no space added | same |
+| 2 | `TITLE "<text>"` if `title` is `Some` | same |
+| 3 | `LUT_1D_SIZE n` or `LUT_3D_SIZE n` | `LUT_1D_SIZE n` (1D or shaper) |
+| 4 | `DOMAIN_MIN r g b`, `DOMAIN_MAX r g b`, only if the domain differs from `Domain::UNIT` in any bit | `LUT_1D_INPUT_RANGE lo hi` (1D or shaper), always |
+| 5 | | `LUT_3D_SIZE n`, `LUT_3D_INPUT_RANGE lo hi`, always, for a 3D or shaped body |
+| 6 | | `LUT_IN_VIDEO_RANGE` and `LUT_OUT_VIDEO_RANGE` if set |
+| 7 | `<key>` or `<key> <rest>` for each `extra` entry, in order | same |
+| 8 | data rows `r g b`, in table order | shaper rows, then 3D rows |
+
+`Fixed(n)` writes `n` decimals, rounding the exact binary value half to even (`0.0078125` gives
+`0.007812` at `Fixed(6)`). `RoundTrip` writes the shortest digits that read back as the same
+`f32`, never an exponent (`-0.0` is `-0`). Domains and input ranges always use the `RoundTrip`
+digits, so `Fixed` cannot merge `lo` and `hi`. Formatting is `core::fmt`, which uses integer
+arithmetic only.
+
+**The round trip.** For every cube `write` accepts with `RoundTrip` in `c.dialect`, `parse` with
+`strict: false, max_3d_size: 256, max_1d_size: 65536` returns an equal cube, floats compared by
+bits (`-0.0` and `0.0` differ). The warnings are a subset of `NonAsciiText` and `UnknownKeyword`,
+and there are none when every text is ASCII and `extra` is empty; strict mode then also accepts.
+With `Fixed(n)` the write is accepted exactly when the `RoundTrip` write is, every field except
+the table values is equal, and each value is within `0.5 * 10^-n` plus one ulp of the original.
+Writing the other dialect is a conversion and reads back as that dialect. The Resolve input range
+is always written, so a unit-domain Resolve cube reads back as `Resolve`; the cost is that
+ffmpeg's `lut3d` rejects every Resolve 3D file, so write Adobe for ffmpeg.
+
+**Refusals.** An error, never a lossy collapse. Checked in this order, the first one returned:
+
+1. `Precision { decimals }`: `Fixed(n)` with `n > 9`.
+2. The dialect against the cube: `ShaperNeedsResolve` (Adobe with a shaped body), then
+   `VideoRangeNeedsResolve` (Adobe with either flag).
+3. Each line in output order: every comment in turn, then the title, then
+   `PerChannelDomain { table }` (Resolve only: a table whose `lo` or `hi` channels are not
+   bit-identical), then `DomainTooLarge { table }`, then each extra entry (key before rest),
+   then, last, `ValueTooLarge { table, index, channel }` for the first table value above the
+   reader's limit (the shaper before the 3D table).
+
+The text reasons are `Text { field, reason }` with a `TextField` (`Comment { index }`, `Title`,
+`ExtraKey { index }`, `ExtraRest { index }`) and a `TextError`:
+
+| Field | Reason, in the order checked |
+|---|---|
+| comment | `LineBreak` (LF or CR), `TooLong { len }` (`1 + len` over 250) |
+| title | `Quote`, `LineBreak`, `TooLong { len }` (`8 + len` over 250) |
+| extra key | `NotUnknownKeyword` (empty; a space, tab, `#`, LF or CR; a first byte that does not start a keyword line; `nan`, `inf` or `infinity` in any case; a known keyword in any case), then `NonAscii` |
+| extra rest | `LineBreak`, `Hash`, `Padding` (starts or ends with a space or tab), `NonAscii`, then `TooLong { len }` (the whole line over 250) |
+
+A key is judged by the reader's own functions (its line scanner and its keyword table), so a key
+the reader would read as anything but this unknown keyword is refused. A value above `1e37` in
+magnitude is refused because the reader refuses it, even though `Lut1d`, `Lut3d` and `Domain`
+accept any finite `f32`; `1e37` itself is accepted.
+
+Allowed, and read back exactly: tabs, control bytes and non-ASCII text in comments and the title
+(the reader warns `NonAsciiText` for non-ASCII); `#` in the title; `"` and control bytes in extra
+keys and rests; an empty title `TITLE ""`; an empty comment `#`. The `WriteError` `Display` is
+one line with no trailing newline.
+
+**Size.** `write` returns a `String`. A 256^3 table written with `RoundTrip` can reach about
+2.4 GB of text. This is documented, not limited.
+
+**OpenColorIO and ffmpeg.** `just write-oracle` runs both tools on 13 written files and checks
+that each loads or rejects as `tests/write_oracle.tsv` says. Measured on OCIO 2.6.0 and ffmpeg
+9.0.2: both load Adobe 1D and 3D files with a title, comments and `DOMAIN_*`; both reject any
+unknown keyword line; OCIO rejects a Resolve 1D file with a `TITLE` (ffmpeg loads it); ffmpeg
+rejects every Resolve 3D file and a shaper plus 3D file (OCIO loads them); both reject the
+video-range flags. The writer writes what DEC-007 and the brief say, whatever a tool accepts.
+
 ## Errors
 
 `ParseError { line, column, kind }` with a `#[non_exhaustive]` `kind`; warnings carry the
 same position and a `WarningKind`. `Display` is one line suitable for a CLI. Constructors
 return `SizeError` / `TableError`; `apply_*` returns `ApplyError` on a length mismatch;
-`write` returns `WriteError`. No public function panics on any input (DEC-003).
+`write` returns `WriteError` (`#[non_exhaustive]`, `Send + Sync`, one-line `Display`; see "Writing"). No public function panics on any input (DEC-003).
 
 ### Position rules, for every kind (SPEC-010)
 

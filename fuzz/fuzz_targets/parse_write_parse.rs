@@ -1,0 +1,62 @@
+//! Fuzz target: parse, write, parse (SPEC-011). The first input byte picks the route.
+//!
+//! - Even, the text route: `generate` makes a `.cube`-shaped file from the other bytes; if it
+//!   parses in lenient mode (sizes up to 256 and 65 536), the cube is written in its own
+//!   dialect with `RoundTrip` and with `Fixed(6)` and both are checked (W1 to W4).
+//! - Odd, the cube route: `generate_cube` makes a cube and write options from the other bytes,
+//!   and `check_write` decides.
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+use lut_rs::{ParseOptions, Precision, parse};
+use lut_rs_fuzz::check::{check_write, check_write_with};
+use lut_rs_fuzz::generate::{generate, generate_cube};
+use std::sync::OnceLock;
+
+/// The gate's test-only hook (`ci/gates-selftest.sh`), read once from `LUT_RS_FUZZ_FAULT`:
+/// `write` makes the target change one byte of the written text before it is read back, so
+/// W1 must fire. Any other value does nothing here. It exists only in the targets; `check` and
+/// `generate` never read the environment.
+fn write_fault() -> bool {
+    static FAULT: OnceLock<bool> = OnceLock::new();
+    *FAULT.get_or_init(|| std::env::var("LUT_RS_FUZZ_FAULT").is_ok_and(|v| v == "write"))
+}
+
+/// The written text with its final LF replaced, so the read-back cannot be the cube.
+fn tamper(mut text: String) -> String {
+    text.pop();
+    text.push('X');
+    text
+}
+
+fn run(cube: &lut_rs::Cube, dialect: lut_rs::Dialect, precision: Precision) {
+    if write_fault() {
+        if let Err(message) = check_write_with(cube, dialect, precision, &tamper) {
+            panic!("write property failed: {message}");
+        }
+    } else {
+        check_write(cube, dialect, precision);
+    }
+}
+
+fuzz_target!(|data: &[u8]| {
+    let Some((route, rest)) = data.split_first() else {
+        return;
+    };
+    if route % 2 == 0 {
+        let file = generate(rest);
+        let options = ParseOptions {
+            strict: false,
+            max_3d_size: 256,
+            max_1d_size: 65_536,
+        };
+        if let Ok(parsed) = parse(&file, &options) {
+            let cube = parsed.cube;
+            run(&cube, cube.dialect, Precision::RoundTrip);
+            run(&cube, cube.dialect, Precision::Fixed(6));
+        }
+    } else {
+        let (cube, options) = generate_cube(rest);
+        run(&cube, options.dialect, options.precision);
+    }
+});

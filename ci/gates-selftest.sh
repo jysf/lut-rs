@@ -312,6 +312,10 @@ VIOLATION_ENV='LUT_RS_FUZZ_FAULT=panic'
 run_case fuzz-panic fuzz 'deadly signal' v_none
 VIOLATION_ENV='LUT_RS_FUZZ_FAULT=alloc'
 run_case fuzz-alloc fuzz 'out-of-memory \(malloc\(4194304\)' v_none
+# The writer's target (SPEC-011): the hook changes one byte of the written text before it is
+# read back, so W1 must fire. The other two targets ignore this value and run clean first.
+VIOLATION_ENV='LUT_RS_FUZZ_FAULT=write'
+run_case fuzz-write fuzz 'write property failed: W1' v_none
 VIOLATION_ENV='LUT_RS_MEMORY_RATIO=1'
 run_case fuzz-memory fuzz 'memory_bound: BREACH' v_none
 # A single-allocation ceiling below the 1.5 MiB the max_len worst case needs.

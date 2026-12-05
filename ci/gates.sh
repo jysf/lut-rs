@@ -77,7 +77,8 @@ gate_wasm_test() {
     run cargo test --locked --target wasm32-wasip1
 }
 
-# The `parse` fuzz targets (DEC-010, DEC-014): each runs for FUZZ_SECONDS under the limits
+# The fuzz targets (DEC-010, DEC-014): `parse`, `parse_structured` and, since SPEC-011,
+# `parse_write_parse`. Each runs for FUZZ_SECONDS under the limits
 # DEC-014 records, seeded from the tier-1 corpus, then the memory bound is measured, and last
 # fuzz/Cargo.lock must be byte-identical to what it was before the gate ran.
 # The names and bytes of the read-only seed corpus, as one checksum line.
@@ -100,7 +101,7 @@ gate_fuzz() {
             return 1
             ;;
     esac
-    for target in parse parse_structured; do
+    for target in parse parse_structured parse_write_parse; do
         # The first corpus directory is where libFuzzer writes new inputs; the tier-1
         # corpus after it is read-only seed material.
         mkdir -p "fuzz/corpus/$target"

@@ -73,6 +73,17 @@ comment on a data or keyword line, are not stored). `extra` holds every unknown 
 file order; lenient mode only, strict mode refuses unknown keywords. Keyword lines after the
 first data row are ignored and not stored. The domain defaults to `[0,0,0]` and `[1,1,1]`.
 
+## What `write` does with a `Cube` (SPEC-011)
+
+`write` reads every field of the cube except the table's evaluation: `comments`, `title`,
+`extra`, `video_range`, the body and its domains. It never reads `Cube::dialect`: the dialect to
+write is `WriteOptions::dialect`, and `parse(write(c))` equals `c` bitwise (with `dialect` set to
+the dialect written) for every cube `write` accepts with `RoundTrip`. The writer adds no field and
+no `Cube` invariant. Because the fields are public, a caller can build a cube the reader could not
+produce (a title with a quote, a key such as `TITLE`, a value above `1e37`, a Resolve domain that
+differs by channel); the writer refuses each with a named `WriteError` instead of writing a file
+that reads back differently. The refusals are listed in `docs/api-contract.md` ("Writing").
+
 ## Table layout
 
 Red varies fastest: `index = r + N*g + N*N*b`. The same order is used for the in-memory

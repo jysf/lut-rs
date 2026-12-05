@@ -69,3 +69,14 @@ oracle-native-selftest:
 # Licence, ban and source policy over the dependency graph (cargo-deny)
 deny:
     ./ci/gates.sh deny
+
+# Do OpenColorIO and ffmpeg load or reject each written sample file as expected? (SPEC-011)
+# Native oracle mode by default; add `--selftest` to see the fault and a missing tool shown red.
+# Not part of CI, which does not run the oracle.
+write-oracle *args:
+    sh tests/write_oracle.sh {{args}}
+
+# Write every finite f32 up to 1e37 in magnitude, read it back, compare bits (SPEC-011): about
+# 4.19 billion values, release build, all cores. Not part of `cargo test` or CI.
+write-exhaustive:
+    cargo test --release --locked --test write roundtrip_digits_every_f32 -- --ignored --nocapture

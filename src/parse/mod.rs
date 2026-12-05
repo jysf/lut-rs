@@ -9,7 +9,7 @@ pub(crate) mod limits;
 pub(crate) mod lines;
 pub(crate) mod number;
 pub(crate) mod options;
-mod reader;
+pub(crate) mod reader;
 
 pub use diag::{NumberError, ParseError, ParseErrorKind, Warning, WarningKind};
 pub use options::ParseOptions;

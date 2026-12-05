@@ -681,7 +681,7 @@ fn table_error(error: &TableError) -> ParseErrorKind {
 
 /// `nan`, `inf` and `infinity` in any ASCII case, as a whole token. `str::parse::<f32>`
 /// accepts them, so a file that holds one has a broken row, not a keyword.
-fn is_number_word(token: &[u8]) -> bool {
+pub(crate) fn is_number_word(token: &[u8]) -> bool {
     [&b"nan"[..], b"inf", b"infinity"]
         .iter()
         .any(|word| word.eq_ignore_ascii_case(token))

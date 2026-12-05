@@ -16,8 +16,9 @@
 //! - P6 parsing is deterministic.
 
 use lut_rs::{
-    Body, Cube, Dialect, Domain, Lut1d, ParseError, ParseOptions, Parsed, VideoRange, Warning,
-    WarningKind, parse,
+    Body, Cube, Dialect, Domain, Lut1d, ParseError, ParseOptions, Parsed, Precision, TextError,
+    TextField, VideoRange, Warning, WarningKind, WriteError, WriteOptions, WriteTable, parse,
+    write,
 };
 
 const BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
@@ -351,5 +352,368 @@ pub fn check(src: &[u8]) {
             "property failed: {message}; input ({} bytes): {shown:?}",
             src.len()
         );
+    }
+}
+
+// ── The writer properties W1 to W4 (SPEC-011) ───────────────────────────────────────────────
+
+/// The reader's magnitude limit, restated from the spec on purpose: `explain_refusal` is the
+/// oracle for the writer, so it must not read the writer's constants.
+const WRITE_MAX_MAGNITUDE: f32 = 1e37;
+
+/// The longest line the reader takes without a warning.
+const WRITE_MAX_LINE: usize = 250;
+
+/// The nine keywords, spelled out from the spec rather than taken from the reader.
+const KNOWN_KEYWORDS: [&str; 9] = [
+    "TITLE",
+    "DOMAIN_MIN",
+    "DOMAIN_MAX",
+    "LUT_1D_SIZE",
+    "LUT_3D_SIZE",
+    "LUT_1D_INPUT_RANGE",
+    "LUT_3D_INPUT_RANGE",
+    "LUT_IN_VIDEO_RANGE",
+    "LUT_OUT_VIDEO_RANGE",
+];
+
+/// The words the reader takes for numbers, so a line that starts with one is a data row.
+const NUMBER_WORDS: [&str; 3] = ["nan", "inf", "infinity"];
+
+fn too_large(v: f32) -> bool {
+    v.abs() > WRITE_MAX_MAGNITUDE
+}
+
+fn key_reason(key: &str) -> Option<TextError> {
+    let b = key.as_bytes();
+    let shape_bad = b.is_empty()
+        || b.iter()
+            .any(|x| matches!(x, b' ' | b'\t' | b'#' | b'\n' | b'\r'))
+        || !b[0].is_ascii_alphabetic()
+        || KNOWN_KEYWORDS.iter().any(|k| k.eq_ignore_ascii_case(key))
+        || NUMBER_WORDS.iter().any(|k| k.eq_ignore_ascii_case(key));
+    if shape_bad {
+        Some(TextError::NotUnknownKeyword)
+    } else if !key.is_ascii() {
+        Some(TextError::NonAscii)
+    } else {
+        None
+    }
+}
+
+fn rest_reason(rest: &str) -> Option<TextError> {
+    let b = rest.as_bytes();
+    if b.iter().any(|x| matches!(x, b'\n' | b'\r')) {
+        Some(TextError::LineBreak)
+    } else if b.contains(&b'#') {
+        Some(TextError::Hash)
+    } else if matches!(b.first(), Some(b' ' | b'\t')) || matches!(b.last(), Some(b' ' | b'\t')) {
+        Some(TextError::Padding)
+    } else if !rest.is_ascii() {
+        Some(TextError::NonAscii)
+    } else {
+        None
+    }
+}
+
+/// The tables in output order with their domains: the shaper (a 1D table) before the 3D table.
+fn output_tables(cube: &Cube) -> Vec<(WriteTable, Domain, Vec<[f32; 3]>)> {
+    match &cube.body {
+        Body::D1(l) => vec![(WriteTable::Lut1d, l.domain(), l.table().to_vec())],
+        Body::D3(l) => vec![(WriteTable::Lut3d, l.domain(), l.table().to_vec())],
+        Body::Shaped { shaper, lut } => vec![
+            (WriteTable::Lut1d, shaper.domain(), shaper.table().to_vec()),
+            (WriteTable::Lut3d, lut.domain(), lut.table().to_vec()),
+        ],
+    }
+}
+
+/// The spec's refusal tables as a pure function: the first refusal, in the order "Refusals and
+/// their order" gives, or `None` when `write` must accept. Written from the spec, not from
+/// `src/write.rs`; it is the oracle for W2.
+pub fn explain_refusal(cube: &Cube, opts: &WriteOptions) -> Option<WriteError> {
+    if let Precision::Fixed(n) = opts.precision
+        && n > 9
+    {
+        return Some(WriteError::Precision { decimals: n });
+    }
+    if opts.dialect == Dialect::Adobe {
+        if matches!(cube.body, Body::Shaped { .. }) {
+            return Some(WriteError::ShaperNeedsResolve);
+        }
+        if cube.video_range.input || cube.video_range.output {
+            return Some(WriteError::VideoRangeNeedsResolve);
+        }
+    }
+    let text = |field: TextField, reason: TextError| Some(WriteError::Text { field, reason });
+    for (index, c) in cube.comments.iter().enumerate() {
+        let field = TextField::Comment { index };
+        if c.contains('\n') || c.contains('\r') {
+            return text(field, TextError::LineBreak);
+        }
+        if 1 + c.len() > WRITE_MAX_LINE {
+            return text(field, TextError::TooLong { len: 1 + c.len() });
+        }
+    }
+    if let Some(t) = &cube.title {
+        if t.contains('"') {
+            return text(TextField::Title, TextError::Quote);
+        }
+        if t.contains('\n') || t.contains('\r') {
+            return text(TextField::Title, TextError::LineBreak);
+        }
+        if 8 + t.len() > WRITE_MAX_LINE {
+            return text(TextField::Title, TextError::TooLong { len: 8 + t.len() });
+        }
+    }
+    let tables = output_tables(cube);
+    if opts.dialect == Dialect::Resolve {
+        for (table, domain, _) in &tables {
+            let (lo, hi) = (domain.lo().map(f32::to_bits), domain.hi().map(f32::to_bits));
+            if lo.iter().any(|b| *b != lo[0]) || hi.iter().any(|b| *b != hi[0]) {
+                return Some(WriteError::PerChannelDomain { table: *table });
+            }
+        }
+    }
+    for (table, domain, _) in &tables {
+        if domain
+            .lo()
+            .iter()
+            .chain(domain.hi().iter())
+            .any(|v| too_large(*v))
+        {
+            return Some(WriteError::DomainTooLarge { table: *table });
+        }
+    }
+    for (index, (key, rest)) in cube.extra.iter().enumerate() {
+        if let Some(reason) = key_reason(key) {
+            return text(TextField::ExtraKey { index }, reason);
+        }
+        let field = TextField::ExtraRest { index };
+        if let Some(reason) = rest_reason(rest) {
+            return text(field, reason);
+        }
+        let len = key.len() + if rest.is_empty() { 0 } else { 1 + rest.len() };
+        if len > WRITE_MAX_LINE {
+            return text(field, TextError::TooLong { len });
+        }
+    }
+    for (table, _, values) in &tables {
+        for (index, entry) in values.iter().enumerate() {
+            for (channel, v) in entry.iter().enumerate() {
+                if too_large(*v) {
+                    return Some(WriteError::ValueTooLarge {
+                        table: *table,
+                        index,
+                        channel: channel as u8,
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Every table value in output order, the shaper first.
+fn flat_values(cube: &Cube) -> Vec<f32> {
+    output_tables(cube)
+        .into_iter()
+        .flat_map(|(_, _, t)| t.into_iter().flatten())
+        .collect()
+}
+
+type Shape = Vec<(WriteTable, u32, [u32; 3], [u32; 3])>;
+
+fn shape_of(c: &Cube) -> Shape {
+    let one = |t: WriteTable, size: u32, d: Domain| {
+        (t, size, d.lo().map(f32::to_bits), d.hi().map(f32::to_bits))
+    };
+    match &c.body {
+        Body::D1(l) => vec![one(WriteTable::Lut1d, l.size(), l.domain())],
+        Body::D3(l) => vec![one(WriteTable::Lut3d, u32::from(l.size()), l.domain())],
+        Body::Shaped { shaper, lut } => vec![
+            one(WriteTable::Lut1d, shaper.size(), shaper.domain()),
+            one(WriteTable::Lut3d, u32::from(lut.size()), lut.domain()),
+        ],
+    }
+}
+
+/// Everything but the table values: the text fields, the flags, the body kind, the sizes and
+/// the domains, by bits.
+fn same_shape(a: &Cube, b: &Cube) -> Result<(), String> {
+    if a.title != b.title || a.comments != b.comments || a.extra != b.extra {
+        return Err("title, comments or extra differ".to_string());
+    }
+    if a.dialect != b.dialect || a.video_range != b.video_range {
+        return Err(format!(
+            "dialect or video range differ: {:?} {:?} against {:?} {:?}",
+            a.dialect, a.video_range, b.dialect, b.video_range
+        ));
+    }
+    if shape_of(a) != shape_of(b) {
+        return Err(format!(
+            "body shape differs: {:?} against {:?}",
+            shape_of(a),
+            shape_of(b)
+        ));
+    }
+    Ok(())
+}
+
+/// The distance from `v` to the next `f32` away from zero, in `f64`.
+fn ulp_of(v: f32) -> f64 {
+    let magnitude = f32::from_bits(v.to_bits() & 0x7FFF_FFFF);
+    let next = f32::from_bits(magnitude.to_bits() + 1);
+    f64::from(next) - f64::from(magnitude)
+}
+
+/// W3's bound for one value: `|v' - v| <= 0.5 * 10^-n + ulp(v')`, in `f64`.
+pub fn within_fixed_bound(v: f32, read: f32, decimals: u8) -> bool {
+    let bound = 0.5 * 10f64.powi(-i32::from(decimals)) + ulp_of(read);
+    (f64::from(read) - f64::from(v)).abs() <= bound
+}
+
+fn all_ascii_texts(cube: &Cube) -> bool {
+    cube.title.as_deref().is_none_or(str::is_ascii) && cube.comments.iter().all(|c| c.is_ascii())
+}
+
+/// W1 to W4 for one write, as a pure decision over results the caller computed: the first
+/// write, a second write of the same cube, and, when the first was accepted, the text read
+/// back in lenient and in strict mode. No writing and no parsing happens here.
+pub fn check_write_results(
+    cube: &Cube,
+    opts: &WriteOptions,
+    first: &Result<String, WriteError>,
+    second: &Result<String, WriteError>,
+    lenient: Option<&Outcome>,
+    strict: Option<&Outcome>,
+) -> Result<(), String> {
+    // W4: the same cube gives the same bytes (or the same refusal) twice.
+    if first != second {
+        return Err("W4: two writes of the same cube differ".to_string());
+    }
+    // W2: the refusal the spec predicts, exactly.
+    let predicted = explain_refusal(cube, opts);
+    let text = match (first, &predicted) {
+        (Err(got), Some(want)) if got == want => return Ok(()),
+        (Err(got), Some(want)) => {
+            return Err(format!("W2: refused with {got:?}, the spec says {want:?}"));
+        }
+        (Err(got), None) => return Err(format!("W2: refused with {got:?}, the spec accepts")),
+        (Ok(_), Some(want)) => {
+            return Err(format!("W2: accepted, the spec refuses with {want:?}"));
+        }
+        (Ok(text), None) => text,
+    };
+    // The shape of the text itself.
+    if text.contains('\r') {
+        return Err("W1: the text contains a CR".to_string());
+    }
+    if !text.ends_with('\n') {
+        return Err("W1: the text does not end with LF".to_string());
+    }
+    if let Some(line) = text.split('\n').find(|l| l.len() > WRITE_MAX_LINE) {
+        return Err(format!("W1: a line is {} bytes", line.len()));
+    }
+    let (Some(lenient), Some(strict)) = (lenient, strict) else {
+        return Err("the read-back results are missing for an accepted write".to_string());
+    };
+    let lenient = lenient
+        .as_ref()
+        .map_err(|e| format!("W1: the reader refuses the written text: {e:?}"))?;
+    // What the reader must give back: the cube, in the dialect that was written.
+    let mut expected = cube.clone();
+    expected.dialect = opts.dialect;
+    let kind = match opts.precision {
+        Precision::RoundTrip => {
+            same_cube_bits(&lenient.cube, &expected).map_err(|e| format!("W1: {e}"))?;
+            "W1"
+        }
+        Precision::Fixed(n) => {
+            same_shape(&lenient.cube, &expected).map_err(|e| format!("W3: {e}"))?;
+            let (want, got) = (flat_values(&expected), flat_values(&lenient.cube));
+            if want.len() != got.len() {
+                return Err("W3: the value counts differ".to_string());
+            }
+            for (i, (v, r)) in want.iter().zip(&got).enumerate() {
+                if !within_fixed_bound(*v, *r, n) {
+                    return Err(format!(
+                        "W3: value {i} is {v:?}, read back as {r:?}, Fixed({n})"
+                    ));
+                }
+            }
+            "W3"
+        }
+    };
+    // Warnings: only the two the spec allows, and none for ASCII text without extra lines.
+    for w in &lenient.warnings {
+        if !matches!(
+            w.kind,
+            WarningKind::NonAsciiText | WarningKind::UnknownKeyword
+        ) {
+            return Err(format!("{kind}: unexpected warning {w:?}"));
+        }
+    }
+    if all_ascii_texts(cube) && cube.extra.is_empty() {
+        if !lenient.warnings.is_empty() {
+            return Err(format!(
+                "{kind}: warnings on a clean file: {:?}",
+                lenient.warnings
+            ));
+        }
+        let strict = strict
+            .as_ref()
+            .map_err(|e| format!("{kind}: strict mode refuses a clean file: {e:?}"))?;
+        if !strict.warnings.is_empty() {
+            return Err(format!("{kind}: strict warnings: {:?}", strict.warnings));
+        }
+        same_cube_bits(&strict.cube, &lenient.cube)
+            .map_err(|e| format!("{kind}: strict and lenient differ: {e}"))?;
+    }
+    Ok(())
+}
+
+/// The options the round trip is specified under.
+fn readback_options(strict: bool) -> ParseOptions {
+    ParseOptions {
+        strict,
+        max_3d_size: 256,
+        max_1d_size: 65_536,
+    }
+}
+
+/// W1 to W4 for `write(cube, {dialect, precision})`: writes twice, hands each text to `tamper`
+/// (the identity in `check_write`; the fuzz target's test-only fault hook changes a byte),
+/// reads the result back in both modes and decides with `check_write_results`.
+pub fn check_write_with(
+    cube: &Cube,
+    dialect: Dialect,
+    precision: Precision,
+    tamper: &dyn Fn(String) -> String,
+) -> Result<(), String> {
+    let opts = WriteOptions { dialect, precision };
+    let first = write(cube, &opts).map(tamper);
+    let second = write(cube, &opts).map(tamper);
+    let (lenient, strict) = match &first {
+        Ok(text) => (
+            Some(parse(text.as_bytes(), &readback_options(false))),
+            Some(parse(text.as_bytes(), &readback_options(true))),
+        ),
+        Err(_) => (None, None),
+    };
+    check_write_results(
+        cube,
+        &opts,
+        &first,
+        &second,
+        lenient.as_ref(),
+        strict.as_ref(),
+    )
+}
+
+/// Panics, naming the cube, if any of W1 to W4 fails.
+pub fn check_write(cube: &Cube, dialect: Dialect, precision: Precision) {
+    if let Err(message) = check_write_with(cube, dialect, precision, &|text| text) {
+        panic!("write property failed: {message}; {dialect:?} {precision:?}; cube: {cube:?}");
     }
 }
