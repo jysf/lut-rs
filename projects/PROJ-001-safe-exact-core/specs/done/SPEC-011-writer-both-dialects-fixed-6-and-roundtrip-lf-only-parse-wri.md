@@ -7,19 +7,19 @@
 task:
   id: SPEC-011
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: XL            # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -118,10 +118,20 @@ cost:
       duration_minutes: 10
       recorded_at: 2026-12-05
       notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (62 messages, each message.id counted once at its largest output), replacing the 6,693,850 floor. Verdict approved at 7561196. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-05
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 108750192
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 6
+shipped_at: 2026-12-05
 ---
 
 # SPEC-011: Writer: both dialects, `Fixed(6)` and `RoundTrip`, LF only, `parse(write(c)) == c`, OCIO and ffmpeg load every written file, parse-write-parse fuzz target
@@ -526,34 +536,34 @@ Stop rule as before: a survivor is punch-listed only if it changes the written b
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-036 and its "Rework 1" section) and the two verify rounds (HANDOFF-037, HANDOFF-038); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — I would ask, in the design, for a red case for every rule of every oracle and checker, not only for the code under test. The writer was right on every input both verifiers tried. All three punch items were checks that could not fail:
+   - the reason for a key with two faults;
+   - the script telling a tool's refusal from a tool that cannot run;
+   - the script's match on each rejection message.
+   The design probe paid for itself: the 1e37 reader limit, the Resolve range needed to keep the dialect, and the OCIO and ffmpeg table were all settled before build. The builder's tools matched all 26 cells. My estimate was again about half the actual: 55M against 108.75M.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision changed; DEC-007 held as written. The STAGE-002 success criterion on tool loading was reworded in the design PR, with your approval. Recorded in `guidance/signals.yaml`:
+   - `harness-red-end-to-end` and `design-probe-corpus` gain SPEC-011 evidence; they are now N=2 and N=3;
+   - SPEC-011 evidence is added to `mutant-family-first-round`, `verify-stop-rule` and `verifier-own-worktree`;
+   - new: `equivalence-needs-two-faults` (N=1), and `estimate-low-by-half` (process debt, N=2).
+   The template edits remain yours to approve at stage close.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Two small items for SPEC-013 or a patch:
+   - the `ffmpeg-missing` self-test case depends on the `control` case to provision the native venv; a `native.sh check venv` first would make it stand alone;
+   - the title's non-ASCII error text says "in a comment" (seen in the design probe). It is a reader message, so it is outside this spec.
+   SPEC-012 adds the encoding comment and the `encoding` field to both the reader and this writer. `same_cube_bits` and `explain_refusal` must learn the new field.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify. There was no writer defect; round 1 found three checks that could not fail.
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, the crate could read `.cube` files but not write them. Now `write` produces Adobe or Resolve files with `Fixed(0..=9)` or `RoundTrip` digits:
+   - the bytes are identical on aarch64, x86_64, MSRV 1.90 and wasm32;
+   - written in the cube's own dialect with `RoundTrip`, every accepted file reads back bitwise-equal;
+   - the digit check covers all 4,192,304,006 finite `f32` values the reader accepts;
+   - OCIO and ffmpeg load or reject each of 13 sample files exactly as the pinned table says;
+   - the `parse_write_parse` fuzz target runs 10 minutes clean in CI.
