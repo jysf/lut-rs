@@ -19,8 +19,8 @@ repo:
 created_at: 2026-12-05
 supersedes: null
 superseded_by: null
-status: proposed
-deciders: [claude]
+status: accepted
+deciders: [jysf, claude]
 affected_scope:
   - "src/encoding.rs"
   - "src/parse/**"
