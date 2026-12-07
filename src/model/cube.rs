@@ -1,6 +1,7 @@
 //! The parsed `.cube` file: a validated table body plus the text around it.
 
 use super::{Lut1d, Lut3d};
+use crate::encoding::Encoding;
 use alloc::{string::String, vec::Vec};
 
 /// The table a `.cube` file holds. A match over it is checked by the compiler, so the enum
@@ -66,13 +67,16 @@ pub struct Cube {
     pub dialect: Dialect,
     /// The video-range flags the header carried.
     pub video_range: VideoRange,
+    /// The colour encoding the table expects and produces, from the `# lut-rs v1:` comment;
+    /// [`Encoding::UNKNOWN`] when the file has none (DEC-015).
+    pub encoding: Encoding,
 }
 
 impl Cube {
     /// A cube with `body`, no title, no comments and no extra keywords.
     ///
     /// `dialect` is `Resolve` for a [`Body::Shaped`] body and `Adobe` otherwise, and
-    /// `video_range` is both flags false.
+    /// `video_range` is both flags false and `encoding` is [`Encoding::UNKNOWN`].
     pub fn new(body: Body) -> Cube {
         let dialect = match body {
             Body::Shaped { .. } => Dialect::Resolve,
@@ -85,6 +89,7 @@ impl Cube {
             extra: Vec::new(),
             dialect,
             video_range: VideoRange::default(),
+            encoding: Encoding::UNKNOWN,
         }
     }
 }

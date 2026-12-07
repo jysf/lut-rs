@@ -1,0 +1,11 @@
+# lut-rs v1: input=display/srgb/srgb output=log/arri-logc4
+# lut-rs v1: input=unknown output=unknown
+LUT_3D_SIZE 2
+0 0 0
+1 0 0
+0 1 0
+1 1 0
+0 0 1
+1 0 1
+0 1 1
+1 1 1

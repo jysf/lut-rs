@@ -1,0 +1,10 @@
+# lut-rs v1: input=unknown output=scene-linear/aces-ap1
+LUT_3D_SIZE 2
+0 0 0
+1 0 0
+0 1 0
+1 1 0
+0 0 1
+1 0 1
+0 1 1
+1 1 1

@@ -27,7 +27,7 @@ fn options_default() {
     assert_eq!(strict.max_3d_size, 65);
 }
 
-const WARNING_KINDS: [WarningKind; 16] = [
+const WARNING_KINDS: [WarningKind; 17] = [
     WarningKind::Bom,
     WarningKind::Crlf,
     WarningKind::LoneCr,
@@ -44,6 +44,7 @@ const WARNING_KINDS: [WarningKind; 16] = [
     WarningKind::KeywordAfterData,
     WarningKind::DialectMix,
     WarningKind::UnusedRange,
+    WarningKind::EncodingComment,
 ];
 
 #[test]
@@ -350,6 +351,10 @@ fn display_text_is_pinned() {
             WarningKind::UnusedRange,
             "input range for a table the file does not have",
         ),
+        (
+            WarningKind::EncodingComment,
+            "malformed lut-rs encoding comment (encoding left unknown)",
+        ),
     ];
     assert_eq!(warnings.len(), WARNING_KINDS.len());
     for (kind, text) in warnings {
@@ -515,6 +520,7 @@ fn api_contract_lists_every_kind() {
             "KeywordAfterData",
             "DialectMix",
             "UnusedRange",
+            "EncodingComment",
         ],
     );
     expect(

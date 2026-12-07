@@ -13,7 +13,10 @@
 //! This file is brought into the main crate's tests by `#[path]` and compiled by the fuzz
 //! crate on the pinned nightly: stable std only, no crate attributes, no environment.
 
-use lut_rs::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, Precision, WriteOptions};
+use lut_rs::{
+    Body, Cube, Dialect, Domain, Encoding, LogCurve, Lut1d, Lut3d, Precision, Primaries, Space,
+    Transfer, WriteOptions,
+};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -56,14 +59,77 @@ const SIZES: [&str; 9] = ["1", "2", "3", "17", "65", "66", "256", "257", "429496
 /// Tokens that parse in both modes: what a "clean" file is made of.
 const SAFE: [&str; 7] = ["0", "1", "-0", "0.5", "007", ".5", "-1"];
 
-const COMMENTS: [&str; 4] = ["plain", "indented_space", "indented_tab", "non_ascii"];
-const EVENTS: [&str; 5] = [
+/// The comment menu. The first four are SPEC-010's; the rest are the encoding comment of
+/// SPEC-012: a well-formed one, each malformation, and an indented one. A second well-formed
+/// one in a file is also counted as `enc_duplicate` (`ENCODING_EXTRA`).
+const COMMENTS: [&str; 15] = [
+    "plain",
+    "indented_space",
+    "indented_tab",
+    "non_ascii",
+    "enc_valid",
+    "enc_wrong_version",
+    "enc_missing_part",
+    "enc_unknown_token",
+    "enc_token_prefix",
+    "enc_token_extra_byte",
+    "enc_tab_after_hash",
+    "enc_no_space_after_hash",
+    "enc_two_spaces",
+    "enc_trailing_text",
+    "enc_indented",
+];
+/// Menu entries counted but not drawn directly.
+const ENCODING_EXTRA: [&str; 1] = ["enc_duplicate"];
+/// The entries of `COMMENTS` a mood-0 file may draw: nothing strict mode refuses.
+const MOOD_0_COMMENTS: [usize; 11] = [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const EVENTS: [&str; 6] = [
     "none",
     "keyword_after_data",
     "trailing_comment",
     "padded_line",
     "non_ascii_byte",
+    "encoding_after_data",
 ];
+
+/// The line for entry `which` (4 to 14) of `COMMENTS`, built from two space texts: the
+/// well-formed comment (4), each malformation (5 to 13) and the indented comment (14).
+pub fn encoding_comment_line(which: usize, input: &str, output: &str) -> String {
+    match which {
+        4 => format!("# lut-rs v1: input={input} output={output}"),
+        5 => format!("# lut-rs v2: input={input} output={output}"),
+        6 => format!("# lut-rs v1: input={input}"),
+        7 => format!("# lut-rs v1: input={input} output=log/nonesuch"),
+        8 => format!("# lut-rs v1: input={input} output=display/srgb/gamma2"),
+        9 => format!("# lut-rs v1: input={input} output=display/srgb/srgbx"),
+        10 => format!("#\tlut-rs v1: input={input} output={output}"),
+        11 => format!("#lut-rs v1: input={input} output={output}"),
+        12 => format!("# lut-rs v1: input={input}  output={output}"),
+        13 => format!("# lut-rs v1: input={input} output={output} extra"),
+        _ => format!("  # lut-rs v1: input={input} output={output}"),
+    }
+}
+
+/// Every `Space` form: `unknown`, each primaries and transfer pair, each log curve and each
+/// scene-linear primaries.
+fn all_spaces() -> Vec<Space> {
+    let mut spaces = vec![Space::Unknown];
+    for &primaries in Primaries::ALL {
+        for &transfer in Transfer::ALL {
+            spaces.push(Space::Display {
+                primaries,
+                transfer,
+            });
+        }
+    }
+    spaces.extend(LogCurve::ALL.iter().map(|&curve| Space::Log(curve)));
+    spaces.extend(
+        Primaries::ALL
+            .iter()
+            .map(|&primaries| Space::SceneLinear { primaries }),
+    );
+    spaces
+}
 const ROWS_DELTA: [&str; 5] = ["0", "+1", "-1", "+2", "-2"];
 const TERMINATORS: [&str; 4] = ["lf", "random", "crlf", "cr"];
 const LINE_KINDS: [&str; 6] = ["keyword", "title", "unknown", "comment", "blank", "size"];
@@ -100,8 +166,11 @@ pub fn choice_names() -> Vec<String> {
     for unknown in UNKNOWN {
         add(format!("unknown:{unknown}"));
     }
-    for comment in COMMENTS {
+    for comment in COMMENTS.iter().chain(ENCODING_EXTRA.iter()) {
         add(format!("comment:{comment}"));
+    }
+    for space in all_spaces() {
+        add(format!("encoding_space:{space}"));
     }
     for token in SAFE {
         add(format!("token:safe:{token}"));
@@ -165,6 +234,8 @@ struct Gen<'a, 'c> {
     size_3d: Option<u64>,
     /// Which known keywords a header line has used, by index into `KEYWORDS`.
     used: [bool; 9],
+    /// Whether a well-formed encoding comment has been drawn in this file.
+    encoding_drawn: bool,
 }
 
 impl Gen<'_, '_> {
@@ -322,17 +393,43 @@ impl Gen<'_, '_> {
         line
     }
 
+    /// A space text from the menu of every form and token, counted.
+    fn space_text(&mut self) -> String {
+        let spaces = all_spaces();
+        let space = spaces[self.cursor.pick(spaces.len())];
+        self.note(format_args!("encoding_space:{space}"));
+        space.to_string()
+    }
+
     fn comment_line(&mut self) -> Vec<u8> {
         self.note(format_args!("line:comment"));
         let which = self.cursor.pick(COMMENTS.len());
-        let which = if self.mood == 0 { 0 } else { which };
+        // Mood 0 is a file strict mode accepts: no indented or non-ASCII comment.
+        let which = if self.mood == 0 {
+            MOOD_0_COMMENTS[which % MOOD_0_COMMENTS.len()]
+        } else {
+            which
+        };
         self.note(format_args!("comment:{}", COMMENTS[which]));
         match which {
             0 => b"# a comment".to_vec(),
             1 => b"  # indented".to_vec(),
             2 => b"\t# indented".to_vec(),
-            _ => "# caf\u{e9}".as_bytes().to_vec(),
+            3 => "# caf\u{e9}".as_bytes().to_vec(),
+            _ => self.encoding_comment(which),
         }
+    }
+
+    /// The encoding comment or one malformation of it, by index into `COMMENTS`.
+    fn encoding_comment(&mut self, which: usize) -> Vec<u8> {
+        let (input, output) = (self.space_text(), self.space_text());
+        if which == 4 {
+            if self.encoding_drawn {
+                self.note(format_args!("comment:enc_duplicate"));
+            }
+            self.encoding_drawn = true;
+        }
+        encoding_comment_line(which, &input, &output).into_bytes()
     }
 
     fn header_line(&mut self) -> Vec<u8> {
@@ -516,7 +613,7 @@ impl Gen<'_, '_> {
         }
 
         // 4. One scattered event.
-        let event = match self.cursor.pick(8) {
+        let event = match self.cursor.pick(9) {
             _ if mood == 0 => 0,
             0..=3 => 0,
             n => n - 3,
@@ -552,6 +649,11 @@ impl Gen<'_, '_> {
                     Some(last) if has_rows => last.push(byte),
                     _ => lines.push(vec![b'0', b' ', byte]),
                 }
+            }
+            5 => {
+                // A well-formed encoding comment after the data: dropped, never read.
+                let (input, output) = (self.space_text(), self.space_text());
+                lines.push(format!("# lut-rs v1: input={input} output={output}").into_bytes());
             }
             _ => {}
         }
@@ -620,6 +722,7 @@ pub fn generate_counted(bytes: &[u8], counts: &mut BTreeMap<String, u64>) -> Vec
         size_1d: None,
         size_3d: None,
         used: [false; 9],
+        encoding_drawn: false,
     }
     .run()
 }
@@ -633,6 +736,7 @@ pub fn generate(bytes: &[u8]) -> Vec<u8> {
         size_1d: None,
         size_3d: None,
         used: [false; 9],
+        encoding_drawn: false,
     }
     .run()
 }
@@ -640,7 +744,7 @@ pub fn generate(bytes: &[u8]) -> Vec<u8> {
 // ── The cube generator (SPEC-011) ───────────────────────────────────────────────────────────
 
 /// Texts for comments and the title: what the writer must take and what it must refuse.
-const TEXTS: [&str; 14] = [
+const TEXTS: [&str; 20] = [
     "",
     "plain",
     " lead",
@@ -655,6 +759,14 @@ const TEXTS: [&str; 14] = [
     "t # x",
     "crlf\r\nx",
     "  ",
+    // The encoding marker (SPEC-012): a well-formed comment, another version, a tab-led and a
+    // bare one are refused; the last two only mention `lut-rs` and are written as they are.
+    " lut-rs v1: input=display/srgb/srgb output=log/arri-logc4",
+    " lut-rs v2: input=unknown output=unknown",
+    "\tlut-rs v",
+    "lut-rs v1",
+    " lut-rs is the writer of this file",
+    "x lut-rs v1",
 ];
 
 /// Extra keys: valid ones, the reader's near misses, and the ones it reads as something else.
@@ -706,7 +818,7 @@ const DOMAIN_HI: [f32; 7] = [1.0, 2.0, 0.5, 1e37, 2e-7, 3e37, 0.0];
 
 /// The entries of `TEXTS`, `EXTRA_KEYS` and `EXTRA_RESTS` that the writer takes, and how many
 /// leading domain bounds are fine: what a "clean" cube draws from.
-const GOOD_TEXTS: [usize; 10] = [0, 1, 2, 3, 4, 8, 9, 10, 11, 13];
+const GOOD_TEXTS: [usize; 12] = [0, 1, 2, 3, 4, 8, 9, 10, 11, 13, 18, 19];
 const GOOD_KEYS: usize = 8;
 const GOOD_RESTS: usize = 7;
 const GOOD_LO: usize = 5;
@@ -741,6 +853,12 @@ pub fn cube_choice_names() -> Vec<String> {
     }
     for kind in ["none", "some"] {
         add(format!("title:{kind}"));
+    }
+    for kind in ["both_unknown", "known"] {
+        add(format!("encoding:{kind}"));
+    }
+    for space in all_spaces() {
+        add(format!("encoding_space:{space}"));
     }
     for (i, _) in TEXTS.iter().enumerate() {
         add(format!("text:{i}"));
@@ -986,6 +1104,20 @@ impl CubeGen<'_, '_> {
                 EXTRA_RESTS[r].to_string()
             };
             cube.extra.push((EXTRA_KEYS[k].to_string(), rest));
+        }
+
+        // One time in four neither side is known (no encoding line); otherwise each side is
+        // drawn from every form and token, `unknown` included.
+        if self.pick(4) == 0 {
+            self.note(format_args!("encoding:both_unknown"));
+        } else {
+            self.note(format_args!("encoding:known"));
+            let spaces = all_spaces();
+            let input = spaces[self.pick(spaces.len())];
+            let output = spaces[self.pick(spaces.len())];
+            self.note(format_args!("encoding_space:{input}"));
+            self.note(format_args!("encoding_space:{output}"));
+            cube.encoding = Encoding { input, output };
         }
 
         let flags = match if self.clean { 7 } else { self.pick(8) } {

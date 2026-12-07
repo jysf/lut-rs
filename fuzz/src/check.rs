@@ -9,7 +9,8 @@
 //! fuzz crate on the pinned nightly: stable std only, no crate attributes, no environment.
 //!
 //! - P1 positions are inside the input;
-//! - P2 strict acceptance implies the same lenient result;
+//! - P2 strict acceptance implies the same lenient result, silently, apart from the
+//!   `EncodingComment` warning, which both modes give alike (DEC-015);
 //! - P3 a lenient error implies a strict error;
 //! - P4 warnings are deduplicated;
 //! - P5 the model is consistent;
@@ -138,6 +139,12 @@ pub fn same_cube_bits(a: &Cube, b: &Cube) -> Result<(), String> {
             a.video_range, b.video_range
         ));
     }
+    if a.encoding != b.encoding {
+        return Err(format!(
+            "encoding {:?} against {:?}",
+            a.encoding, b.encoding
+        ));
+    }
     match (&a.body, &b.body) {
         (Body::D1(x), Body::D1(y)) => same_1d("1D table", x, y),
         (Body::D3(x), Body::D3(y)) => {
@@ -252,19 +259,44 @@ pub fn check_modes(
         let Ok(l) = lenient else {
             return Err("strict accepts but lenient refuses".to_string());
         };
-        if !l.warnings.is_empty() {
+        // The encoding comment is the one warning that is not an error in strict mode, so it
+        // is the one the lenient result may carry when strict accepts.
+        if let Some(w) = l
+            .warnings
+            .iter()
+            .find(|w| w.kind != WarningKind::EncodingComment)
+        {
+            return Err(format!("strict accepts but lenient warns: {w:?}"));
+        }
+        // Corollary: strict can only warn about a blank line or the encoding comment.
+        if let Some(w) = s.warnings.iter().find(|w| {
+            !matches!(
+                w.kind,
+                WarningKind::BlankLine | WarningKind::EncodingComment
+            )
+        }) {
             return Err(format!(
-                "strict accepts but lenient warns: {:?}",
-                l.warnings
+                "strict accepts with a warning that is not a blank line or the encoding comment: {w:?}"
+            ));
+        }
+        // The encoding warnings are the same in both modes, positions included.
+        let encoding_warnings = |warnings: &[Warning]| -> Vec<Warning> {
+            warnings
+                .iter()
+                .filter(|w| w.kind == WarningKind::EncodingComment)
+                .cloned()
+                .collect()
+        };
+        let (lenient_enc, strict_enc) = (
+            encoding_warnings(&l.warnings),
+            encoding_warnings(&s.warnings),
+        );
+        if lenient_enc != strict_enc {
+            return Err(format!(
+                "the encoding warnings differ: lenient {lenient_enc:?}, strict {strict_enc:?}"
             ));
         }
         same_cube_bits(&s.cube, &l.cube).map_err(|e| format!("strict and lenient differ: {e}"))?;
-        // Corollary: strict can only warn about a blank line.
-        if let Some(w) = s.warnings.iter().find(|w| w.kind != WarningKind::BlankLine) {
-            return Err(format!(
-                "strict accepts with a warning that is not a blank line: {w:?}"
-            ));
-        }
     }
     // P3: a lenient error implies a strict error.
     if lenient.is_err() && strict.is_ok() {
@@ -454,6 +486,11 @@ pub fn explain_refusal(cube: &Cube, opts: &WriteOptions) -> Option<WriteError> {
         if 1 + c.len() > WRITE_MAX_LINE {
             return text(field, TextError::TooLong { len: 1 + c.len() });
         }
+        // The reader would take it for the encoding comment: after spaces and tabs it starts
+        // with `lut-rs v`. Restated from DEC-015, not from the crate's matcher.
+        if c.trim_start_matches([' ', '\t']).starts_with("lut-rs v") {
+            return text(field, TextError::EncodingMarker);
+        }
     }
     if let Some(t) = &cube.title {
         if t.contains('"') {
@@ -543,6 +580,12 @@ fn shape_of(c: &Cube) -> Shape {
 fn same_shape(a: &Cube, b: &Cube) -> Result<(), String> {
     if a.title != b.title || a.comments != b.comments || a.extra != b.extra {
         return Err("title, comments or extra differ".to_string());
+    }
+    if a.encoding != b.encoding {
+        return Err(format!(
+            "encoding {:?} against {:?}",
+            a.encoding, b.encoding
+        ));
     }
     if a.dialect != b.dialect || a.video_range != b.video_range {
         return Err(format!(

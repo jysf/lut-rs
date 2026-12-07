@@ -16,7 +16,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Area | Items | Decision |
 |---|---|---|
 | Construction | `Domain::new`, `Lut3d::identity`, `bake`, `from_table`; `Lut1d` equivalents; `size`, `domain`, `table`, `into_table` accessors | DEC-004, DEC-006 |
-| Model | `Cube`, `Body` (SPEC-008); `Dialect`, `VideoRange`, `Body::Shaped` (SPEC-009); `Encoding` to come | DEC-004, DEC-007 |
+| Model | `Cube`, `Body` (SPEC-008); `Dialect`, `VideoRange`, `Body::Shaped` (SPEC-009); `Encoding { input, output }`, `Space`, `Primaries`, `Transfer`, `LogCurve`, `Cube::encoding` (SPEC-012) | DEC-004, DEC-007, DEC-015 |
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `WriteOptions { dialect, precision }`; `Precision::{Fixed(0..=9), RoundTrip}` (default `Fixed(6)`) (SPEC-011) | DEC-007 |
 | Evaluation | `Lut3d::eval`, `Cube::eval(rgb, Interp)`; `Interp::{Trilinear, Tetrahedral}` | DEC-006 |
@@ -57,10 +57,20 @@ non-finite value); `Domain` is built by `Domain::new`, not a struct literal; `Lu
 - `Parsed { cube: Cube, warnings: Vec<Warning> }` (`#[non_exhaustive]`, `Clone, Debug,
   PartialEq`, `Send + Sync`): warnings are in the order first seen, one per kind.
 - `Cube { title: Option<String>, comments: Vec<String>, body: Body, extra: Vec<(String,
-  String)>, dialect: Dialect, video_range: VideoRange }` (`#[non_exhaustive]`, `Clone, Debug,
-  PartialEq`, `Send + Sync`) with `Cube::new(body) -> Cube` (no title, no comments, no extra;
-  `dialect` is `Resolve` for a `Shaped` body and `Adobe` otherwise; `video_range` is both flags
-  false). The fields are public.
+  String)>, dialect: Dialect, video_range: VideoRange, encoding: Encoding }`
+  (`#[non_exhaustive]`, `Clone, Debug, PartialEq`, `Send + Sync`) with `Cube::new(body) -> Cube`
+  (no title, no comments, no extra; `dialect` is `Resolve` for a `Shaped` body and `Adobe`
+  otherwise; `video_range` is both flags false; `encoding` is `Encoding::UNKNOWN`). The fields
+  are public.
+- **The encoding (SPEC-012, DEC-015).** `Encoding { input: Space, output: Space }` (not
+  `#[non_exhaustive]`, so a struct literal works; `Clone, Copy, Debug, Default, PartialEq, Eq,
+  Hash`; `Encoding::UNKNOWN` is its `Default`). `Space` is `#[non_exhaustive]`: `Unknown`,
+  `Display { primaries, transfer }`, `Log(LogCurve)`, `SceneLinear { primaries }`; its `Display`
+  prints the token text (`unknown`, `display/srgb/srgb`, `log/arri-logc4`,
+  `scene-linear/aces-ap1`) and `Space::from_token(&str) -> Option<Space>` is its exact inverse.
+  `Primaries`, `Transfer` and `LogCurve` are `#[non_exhaustive]`, one variant per DEC-015 token,
+  each with `ALL: &'static [Self]` and `const fn token(self) -> &'static str`. The crate records
+  the encoding and never converts between encodings. The tokens are names only.
 - `Body { D1(Lut1d), D3(Lut3d), Shaped { shaper: Lut1d, lut: Lut3d } }` (`Clone, Debug,
   PartialEq`, `Send + Sync`), not `#[non_exhaustive]` (DEC-004). A `Shaped` body is a 1D shaper
   applied first, then the 3D table.
@@ -149,6 +159,7 @@ Lines appear in this order, and only the ones that apply:
 
 | # | Adobe | Resolve |
 |---|---|---|
+| 0 | `# lut-rs v1: input=<space> output=<space>` if `encoding` is not `Encoding::UNKNOWN` (an unknown side is written `unknown`) | same |
 | 1 | `#<text>` for each comment, in order, with no space added | same |
 | 2 | `TITLE "<text>"` if `title` is `Some` | same |
 | 3 | `LUT_1D_SIZE n` or `LUT_3D_SIZE n` | `LUT_1D_SIZE n` (1D or shaper) |
@@ -190,7 +201,7 @@ The text reasons are `Text { field, reason }` with a `TextField` (`Comment { ind
 
 | Field | Reason, in the order checked |
 |---|---|
-| comment | `LineBreak` (LF or CR), `TooLong { len }` (`1 + len` over 250) |
+| comment | `LineBreak` (LF or CR), `TooLong { len }` (`1 + len` over 250), `EncodingMarker` (the reader would take it for the encoding comment: after spaces and tabs it starts with `lut-rs v`) |
 | title | `Quote`, `LineBreak`, `TooLong { len }` (`8 + len` over 250) |
 | extra key | `NotUnknownKeyword` (empty; a space, tab, `#`, LF or CR; a first byte that does not start a keyword line; `nan`, `inf` or `infinity` in any case; a known keyword in any case), then `NonAscii` |
 | extra rest | `LineBreak`, `Hash`, `Padding` (starts or ends with a space or tab), `NonAscii`, then `TooLong { len }` (the whole line over 250) |
@@ -256,7 +267,8 @@ and `api_contract_lists_every_kind` fails if a kind has no row here.
 
 Each warning kind is reported once per input, at its first occurrence. In strict mode a
 warning kind is an error `Strict(kind)` at the same position, with one exception: a blank line
-is silent in lenient mode and warns `BlankLine` in strict mode.
+is silent in lenient mode and warns `BlankLine` in strict mode, and `EncodingComment` warns in
+both modes.
 
 | Kind | Condition | Modes | Position |
 |---|---|---|---|
@@ -276,6 +288,7 @@ is silent in lenient mode and warns `BlankLine` in strict mode.
 | `KeywordAfterData` | A keyword line after the first data row; ignored. | Lenient warns; strict errors. | The keyword token. |
 | `DialectMix` | A `DOMAIN_*` keyword together with a Resolve keyword or both size keywords (a shaper); the Resolve keywords win. | Lenient warns; strict errors. | The keyword that completes the mix. |
 | `UnusedRange` | An input range for a table the file does not have; ignored. | Lenient warns; strict errors. | The range keyword. |
+| `EncodingComment` | A header comment that starts (after spaces and tabs) with `lut-rs v` but is not exactly `# lut-rs v1: input=<space> output=<space>` with DEC-015's tokens; or a second well-formed one. The comment is kept in `comments` and `encoding` is left as it was. | Lenient warns; strict warns. Never an error, and the one kind that stays a warning in strict mode. | The first byte at which the text can no longer match the form (just past the end of the line's content for a text that stops early); a second well-formed comment: its `l`. |
 
 ### Number error reasons
 

@@ -75,6 +75,8 @@ pub enum WarningKind {
     DialectMix,
     /// An input range for a table the file does not have; ignored.
     UnusedRange,
+    /// A comment that starts like the `lut-rs` encoding comment but is not it, or a second one.
+    EncodingComment,
 }
 
 impl fmt::Display for WarningKind {
@@ -96,6 +98,7 @@ impl fmt::Display for WarningKind {
             Self::KeywordAfterData => "keyword after the first data row",
             Self::DialectMix => "DOMAIN_* mixed with Resolve keywords or a shaper",
             Self::UnusedRange => "input range for a table the file does not have",
+            Self::EncodingComment => "malformed lut-rs encoding comment (encoding left unknown)",
         })
     }
 }
@@ -319,6 +322,9 @@ pub enum Rule {
     DialectMix,
     /// An input range for a table the body does not have.
     UnusedRange,
+    /// A comment that starts like the encoding comment but is not the v1 form, or a second
+    /// well-formed one.
+    EncodingComment,
     /// The data row count differs from the declared count.
     RowCount {
         /// The rows the size keyword declares.
@@ -431,6 +437,8 @@ pub fn outcome(rule: Rule, strict: bool) -> Outcome {
         ),
         Rule::DialectMix => pick(strict, Warn(W::DialectMix), strict_error(W::DialectMix)),
         Rule::UnusedRange => pick(strict, Warn(W::UnusedRange), strict_error(W::UnusedRange)),
+        // The one rule that warns in both modes and never turns into `Strict(_)` (DEC-015).
+        Rule::EncodingComment => pick(strict, Warn(W::EncodingComment), Warn(W::EncodingComment)),
         Rule::RowCount { expected, found } => pick(
             strict,
             Error(ParseErrorKind::RowCount { expected, found }),
@@ -486,7 +494,7 @@ mod tests {
     use super::*;
     use alloc::string::ToString;
 
-    const ALL_WARNINGS: [WarningKind; 16] = [
+    const ALL_WARNINGS: [WarningKind; 17] = [
         WarningKind::Bom,
         WarningKind::Crlf,
         WarningKind::LoneCr,
@@ -503,6 +511,7 @@ mod tests {
         WarningKind::KeywordAfterData,
         WarningKind::DialectMix,
         WarningKind::UnusedRange,
+        WarningKind::EncodingComment,
     ];
 
     #[test]
@@ -591,7 +600,7 @@ mod tests {
     fn rule_table_new_rows() {
         use Outcome::{Error, Warn};
         let strict = |w| Error(ParseErrorKind::Strict(w));
-        let rows: [(Rule, Outcome, Outcome); 7] = [
+        let rows: [(Rule, Outcome, Outcome); 8] = [
             (
                 Rule::UnknownKeyword,
                 Warn(WarningKind::UnknownKeyword),
@@ -630,6 +639,11 @@ mod tests {
                     expected: 8,
                     found: 7,
                 }),
+            ),
+            (
+                Rule::EncodingComment,
+                Warn(WarningKind::EncodingComment),
+                Warn(WarningKind::EncodingComment),
             ),
             (
                 Rule::DomainInverted { channel: 2 },

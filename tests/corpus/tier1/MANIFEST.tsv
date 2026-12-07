@@ -65,3 +65,10 @@ number_negative_zero.cube	DEC-005 / number grammar: negative zero	accept	accept	
 number_leading_dot.cube	DEC-005 / number grammar: leading dot	accept	accept	accept	
 comment_non_ascii.cube	DEC-005 / text fields: valid non-ASCII in a comment	accept+warn	error	accept	
 comment_invalid_utf8.cube	DEC-005 / text fields: invalid UTF-8 in a comment	error	error	accept	OCIO accepts invalid UTF-8 in a comment (DEC-005 says error).
+encoding_valid.cube	DEC-015 / encoding comment: well-formed	accept	accept	accept	
+encoding_unknown_side.cube	DEC-015 / encoding comment: one side unknown	accept	accept	accept	
+encoding_malformed.cube	DEC-015 / encoding comment: malformed	accept+warn	accept+warn	accept	
+encoding_version.cube	DEC-015 / encoding comment: another version	accept+warn	accept+warn	accept	
+encoding_duplicate.cube	DEC-015 / encoding comment: a second one	accept+warn	accept+warn	accept	
+encoding_after_data.cube	DEC-015 / encoding comment: after the first data row	accept	accept	accept	
+comment_mentions_lut_rs.cube	DEC-015 / encoding comment: an ordinary comment that names lut-rs	accept	accept	accept	

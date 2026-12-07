@@ -36,7 +36,7 @@ platform.
   video-range flags; `DOMAIN_*` with a shaper). A reader file is the smallest valid `.cube` (a 2-point 3D
   table, eight rows) that shows only that row's condition.
 - `tier1/MANIFEST.tsv`: `file`, `row` (the brief's row name, or `<row> / <variant>`, or
-  `DEC-005 / ...`), `lenient` and `strict` (`accept`, `accept+warn` or `error`), `ocio` (what
+  `DEC-005 / ...` or `DEC-015 / ...`, the encoding comment), `lenient` and `strict` (`accept`, `accept+warn` or `error`), `ocio` (what
   OpenColorIO 2.6.0 did, from `observe_ocio.sh --update`) and `note`. A note records every place OCIO
   disagrees with the expected outcome and is never edited to make them agree. Where the brief's
   table and DEC-005 differ (a mix of `DOMAIN_*` and `*_INPUT_RANGE`, keyword case), the columns
