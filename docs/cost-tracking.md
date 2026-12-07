@@ -19,7 +19,7 @@ cost:
       notes: "…"
   totals:
     tokens_total: 201141      # sum of non-null sessions (use 0, never null)
-    estimated_usd: 1.34
+    estimated_usd: 1.34       # null when no session is priced (0.00 reads as free)
     session_count: 4
 ```
 
@@ -33,7 +33,9 @@ if present, for forward-compatibility.)
 
 - **build / verify cycles** are the metered ones. The agent that runs the cycle
   measures its own cycle (below) and the real `tokens_total` /
-  `duration_minutes` / `estimated_usd` are written into the spec at **ship**.
+  `duration_minutes` / `estimated_usd` go in the handoff's `handback:` block, and
+  `just handback-sync` is the only writer of the spec's `cost.sessions`.
+  A figure taken before the last commit is a floor until re-summed.
 - **design / ship cycles** are main-loop work with no clean per-cycle metering —
   leave their numerics `null` with a "main-loop, not separately metered" note.
   Orchestrator spend is recorded once per stage, in the stage's

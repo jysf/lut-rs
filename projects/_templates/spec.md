@@ -127,6 +127,13 @@ job in **build** is to make these pass.
   - `"test description 1"` — asserts: ...
   - `"test description 2"` — asserts: ...
 
+Before the handoff, walk the design checklist in AGENTS.md §15 ("During
+design"). In this section that means: each rule's nearest wrong behaviour has
+a test that tells them apart; a token rule names its start, end delimiter and
+owning layer; a new checker or gate lists its own red cases, each with its own
+named cause; and each case says whether only the container, CI or the network
+can show it.
+
 ## Non-Goals
 
 Explicit scope limits. If the implementer thinks any of these need to

@@ -186,7 +186,7 @@ cost:
       notes: "orchestrator ship session, not separately metered"
   totals:
     tokens_total: 44478638
-    estimated_usd: 0.00
+    estimated_usd: null
     session_count: 12
 shipped_at: 2026-12-04
 ---
