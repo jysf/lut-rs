@@ -81,8 +81,13 @@ of `resolve_shaper_3d_17.cube` differ, each by 1e-6 in one number as far as the 
 two files that hold only the sRGB and gamma 2.2 curves are byte-identical on both. The host
 `regen_tier2.sh --check` first checks every committed cube against the sha256 in its sidecar (any
 mismatch fails), then compares a fresh bake: a byte difference prints `INFO` and passes only for
-those three named files (`HOST_DIFFERS` in the script) and only with host tools; in any other file,
-or in the container (the oracle workflow, strict for every file), it fails. The workflow keeps the
+those three named files (the sidecars that say `host_differs: yes`) and only when the run's mode
+(`oracle/run.sh --mode`) is `native` or `host`; in any other file, or in the container mode (the
+oracle workflow's container job, strict for every file), it fails. No variable is needed for the
+default native run on macOS; `CORPUS_ASSUME_HOST=1` or `0` overrides the mode. Every sidecar must
+say `host_differs: yes` or `host_differs: no`, and `--check` refuses one that does not before it
+runs a tool. `tests/corpus.rs` (`tier2_host_differs_pinned`) holds the three names as literals, so
+the list lives in two files. The workflow keeps the
 freshly baked files as an artifact. After a change to a tier-2 command, or if a new container build
 prints other digits, download that artifact and run `regen_tier2.sh --adopt <dir>` to commit the
 container's bytes.

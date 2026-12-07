@@ -6,6 +6,11 @@
 //! parse reserves for its table. `RATIO` is 32 unless `LUT_RS_MEMORY_RATIO` overrides it, which
 //! is the gate self-test's red case. A breach prints `memory_bound: BREACH ...` and exits 1.
 //!
+//! The single-allocation ceiling has no default here: `LUT_RS_SINGLE_ALLOC_LIMIT` (bytes) must be
+//! set to a positive integer, or this exits 2 before it measures anything. `ci/gates.sh` sets it
+//! from `FUZZ_MALLOC_LIMIT_MB`, the same number it gives libFuzzer as `-malloc_limit_mb`, so the
+//! two cannot differ (SPEC-013). The gate self-test's `fuzz-single-alloc` case sets it lower.
+//!
 //! The bound is the one written into `docs/api-contract.md`.
 
 use lut_rs::{ParseOptions, parse};
@@ -18,10 +23,28 @@ static PEAK: AtomicUsize = AtomicUsize::new(0);
 /// The largest single allocation (or reallocation target) since the last reset.
 static LARGEST: AtomicUsize = AtomicUsize::new(0);
 
-/// The libFuzzer `-malloc_limit_mb=2` of the gate (DEC-014): no single allocation of `parse`
-/// within `-max_len=65536` may reach it. `LUT_RS_SINGLE_ALLOC_LIMIT` (bytes) overrides it,
-/// which is the self-test's red case.
-const SINGLE_ALLOC_CEILING: usize = 2 * 1024 * 1024;
+/// The single-allocation ceiling in bytes, from `LUT_RS_SINGLE_ALLOC_LIMIT`: the libFuzzer
+/// `-malloc_limit_mb` of the gate (DEC-014), which no single allocation of `parse` within
+/// `-max_len=65536` may reach. There is no default: unset, not a number, or zero is exit 2.
+fn single_alloc_ceiling() -> usize {
+    match std::env::var("LUT_RS_SINGLE_ALLOC_LIMIT") {
+        Ok(text) => match text.parse::<usize>() {
+            Ok(bytes) if bytes > 0 => bytes,
+            _ => {
+                eprintln!(
+                    "memory_bound: LUT_RS_SINGLE_ALLOC_LIMIT={text:?} is not a positive integer (bytes)"
+                );
+                std::process::exit(2);
+            }
+        },
+        Err(_) => {
+            eprintln!(
+                "memory_bound: LUT_RS_SINGLE_ALLOC_LIMIT is not set (ci/gates.sh sets it from FUZZ_MALLOC_LIMIT_MB)"
+            );
+            std::process::exit(2);
+        }
+    }
+}
 
 fn grow(by: usize) {
     let now = CURRENT.fetch_add(by, Ordering::Relaxed).saturating_add(by);
@@ -199,6 +222,8 @@ fn worst_cases() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 fn main() {
+    // Read first, so a missing ceiling stops the run before anything is measured.
+    let ceiling = single_alloc_ceiling();
     let ratio: usize = match std::env::var("LUT_RS_MEMORY_RATIO") {
         Ok(text) => text.parse().unwrap_or_else(|_| {
             eprintln!("memory_bound: LUT_RS_MEMORY_RATIO={text:?} is not a number");
@@ -236,10 +261,6 @@ fn main() {
             breached = true;
         }
     }
-    let ceiling: usize = std::env::var("LUT_RS_SINGLE_ALLOC_LIMIT")
-        .ok()
-        .and_then(|text| text.parse().ok())
-        .unwrap_or(SINGLE_ALLOC_CEILING);
     for (name, input) in worst_cases() {
         for strict in [false, true] {
             let options = ParseOptions {

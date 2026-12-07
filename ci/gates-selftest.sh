@@ -266,6 +266,14 @@ v_fuzz_corpus_order() {
     mv ci/gates.sh.new ci/gates.sh
 }
 
+# The gate stops handing memory_bound its ceiling: memory_bound has no default of its own, so it
+# must refuse to run (exit 2) rather than measure against a number the gate does not control.
+v_fuzz_no_ceiling() {
+    sed 's|run env "LUT_RS_SINGLE_ALLOC_LIMIT=$single_alloc_limit" cargo|run env -u LUT_RS_SINGLE_ALLOC_LIMIT cargo|' ci/gates.sh >ci/gates.sh.new
+    mv ci/gates.sh.new ci/gates.sh
+    grep -q 'env -u LUT_RS_SINGLE_ALLOC_LIMIT cargo' ci/gates.sh
+}
+
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
@@ -322,10 +330,12 @@ run_case fuzz-memory fuzz 'memory_bound: BREACH' v_none
 VIOLATION_ENV='LUT_RS_SINGLE_ALLOC_LIMIT=1000000'
 run_case fuzz-single-alloc fuzz 'single allocation of [0-9]+ bytes reaches the ceiling' v_none
 VIOLATION_ENV=
-# Two more reds for the gate's own guards (not DEC-014's three): a lock file that changes
-# during the run, and a seed corpus that is written to.
+# More reds for the gate's own guards (not DEC-014's three): a lock file that changes
+# during the run, a seed corpus that is written to, and a ceiling the gate does not pass.
 run_case fuzz-lock fuzz 'fuzz/Cargo.lock changed during the gate' v_fuzz_lock
 run_case fuzz-corpus-order fuzz 'tests/corpus/tier1 changed during the gate' v_fuzz_corpus_order
+# SPEC-013: the ceiling comes from the gate's one number; memory_bound has no default (exit 2).
+run_case fuzz-ceiling-unset fuzz 'LUT_RS_SINGLE_ALLOC_LIMIT is not set' v_fuzz_no_ceiling
 SKIP_CONTROL=
 
 echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"

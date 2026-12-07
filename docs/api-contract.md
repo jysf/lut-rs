@@ -244,7 +244,7 @@ LF, CRLF and a lone CR; a final line may have none.
 
 The tables below hold one row per kind. The "Modes" column says what each mode does with the
 condition. The text of each kind is pinned in `tests/parse_core.rs` (`display_text_is_pinned`),
-and `api_contract_lists_every_kind` fails if a kind has no row here.
+and the unit tests `api_contract_lists_every_kind` (`src/parse/diag.rs`) and `api_contract_names_every_write_kind` (`src/write.rs`) fail if a kind has no row or mention here, or a row names no kind.
 
 ### Error kinds
 

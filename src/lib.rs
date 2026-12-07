@@ -32,6 +32,9 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+#[cfg(test)]
+#[macro_use]
+mod doc_kinds;
 mod encoding;
 mod error;
 mod model;

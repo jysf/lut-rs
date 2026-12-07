@@ -857,6 +857,32 @@ fn other_whitespace_is_not_padding() {
             vec![warning(1, 2, WarningKind::NonAsciiText)]
         };
         assert_eq!(back.warnings, expected, "{comment:?}");
+        // Strict mode too: VT and FF are ordinary ASCII, so the file is accepted with no
+        // warning and the comment kept; the no-break space is non-ASCII text, which strict
+        // mode refuses at the byte after the `#`.
+        match read(&text, true) {
+            Ok(strict) => {
+                assert!(
+                    comment.is_ascii(),
+                    "{comment:?} was accepted in strict mode"
+                );
+                assert_eq!(strict.cube.comments, [comment], "{comment:?}");
+                assert_eq!(strict.cube.encoding, Encoding::UNKNOWN);
+                assert_eq!(strict.warnings, vec![], "{comment:?}");
+            }
+            Err(error) => {
+                assert!(!comment.is_ascii(), "{comment:?}: {error:?}");
+                assert_eq!(
+                    error,
+                    ParseError {
+                        line: 1,
+                        column: 2,
+                        kind: ParseErrorKind::Strict(WarningKind::NonAsciiText),
+                    },
+                    "{comment:?}"
+                );
+            }
+        }
     }
     // The reader, directly: a VT before the marker is silent in both modes and kept.
     let src = file(&["#\x0blut-rs v1: input=unknown output=unknown"]);

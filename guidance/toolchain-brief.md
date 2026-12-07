@@ -59,6 +59,11 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
   `generate_cube`. `check_write` (W1 to W4) and `explain_refusal` (the spec's refusal table as a
   pure function, the oracle for W2) are in `check.rs`. `LUT_RS_FUZZ_FAULT=write` makes the target
   change one byte of the written text, so the gate self-test case `fuzz-write` must go red.
+- **The ceiling is written once.** `ci/gates.sh` defines `FUZZ_MALLOC_LIMIT_MB=2` and uses it for
+  every target's `-malloc_limit_mb` and, times 1,048,576, as `LUT_RS_SINGLE_ALLOC_LIMIT` (bytes)
+  for `memory_bound` (unless the caller already set it, as the `fuzz-single-alloc` red case does).
+  `memory_bound` has no default: unset or not a positive integer, it exits 2 before measuring
+  (the `fuzz-ceiling-unset` case shows it).
 - **Flags.** `-max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048`, seeded from
   `tests/corpus/tier1`, with `fuzz/corpus/<target>` as the first corpus directory (libFuzzer
   writes new inputs to the first one, so it is never the tier-1 directory). cargo-fuzz builds with

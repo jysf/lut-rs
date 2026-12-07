@@ -332,7 +332,10 @@ fn display_text_is_pinned() {
         (WarningKind::BlankLine, "blank line"),
         (WarningKind::KeywordCase, "keyword is not in upper case"),
         (WarningKind::NumberTrailingDot, "number has a trailing dot"),
-        (WarningKind::NonAsciiText, "non-ASCII text in a comment"),
+        (
+            WarningKind::NonAsciiText,
+            "non-ASCII text in a comment or title",
+        ),
         (WarningKind::UnknownKeyword, "unknown keyword"),
         (WarningKind::UnquotedTitle, "title is not a quoted string"),
         (
@@ -445,92 +448,4 @@ fn display_text_is_pinned() {
         };
         assert_eq!(error.to_string(), format!("line 2, column 3: {text}"));
     }
-}
-
-/// The table in `docs/api-contract.md` has one row per kind and no row for a kind that does
-/// not exist (SPEC-010). Reads a file, so the host and MSRV runs cover it, not wasmtime.
-#[cfg(not(target_os = "wasi"))]
-#[test]
-fn api_contract_lists_every_kind() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/api-contract.md");
-    let doc = std::fs::read_to_string(path).expect("docs/api-contract.md is readable");
-    // The rows of the table under `### <heading>`: the first cell of each, without backticks.
-    let rows = |heading: &str| -> Vec<String> {
-        let start = format!("### {heading}");
-        let mut in_section = false;
-        let mut names = Vec::new();
-        for line in doc.lines() {
-            if line.starts_with("### ") || line.starts_with("## ") {
-                in_section = line == start;
-                continue;
-            }
-            if in_section && line.starts_with("| `") {
-                let cell = line.trim_start_matches("| `");
-                // The kind's name: the identifier at the start of the cell, before any
-                // fields (`RowCount { expected, found }`) or payload (`Strict(kind)`).
-                let name: String = cell
-                    .chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                    .collect();
-                names.push(name);
-            }
-        }
-        names
-    };
-    let expect = |heading: &str, expected: &[&str]| {
-        let mut found = rows(heading);
-        found.sort();
-        let mut want: Vec<String> = expected.iter().map(ToString::to_string).collect();
-        want.sort();
-        assert_eq!(found, want, "table under `### {heading}`");
-    };
-    expect(
-        "Error kinds",
-        &[
-            "BadNumber",
-            "SizeOutOfRange",
-            "TooLarge",
-            "NonAscii",
-            "InvalidUtf8",
-            "LineTooLong",
-            "Strict",
-            "RepeatedKeyword",
-            "RowCount",
-            "BadDomain",
-            "MissingSize",
-            "ValueCount",
-        ],
-    );
-    expect(
-        "Warning kinds",
-        &[
-            "Bom",
-            "Crlf",
-            "LoneCr",
-            "LineTooLong",
-            "IndentedComment",
-            "TrailingComment",
-            "BlankLine",
-            "KeywordCase",
-            "NumberTrailingDot",
-            "NonAsciiText",
-            "UnknownKeyword",
-            "UnquotedTitle",
-            "TitleTrailingText",
-            "KeywordAfterData",
-            "DialectMix",
-            "UnusedRange",
-            "EncodingComment",
-        ],
-    );
-    expect(
-        "Number error reasons",
-        &[
-            "Empty",
-            "BadCharacter",
-            "NoDigits",
-            "BadExponent",
-            "TooLarge",
-        ],
-    );
 }
