@@ -7,19 +7,19 @@
 task:
   id: SPEC-013
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 21
       recorded_at: 2026-12-07
       notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (85 messages, each message.id counted once at its largest output), replacing the 11,751,205 floor. Verdict approved at 67d88ed in round 1. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-07
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 52205154
     estimated_usd: 0.00
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-07
 ---
 
 # SPEC-013: Corpus and oracle hardening patch: the carried STAGE-001 follow-ups (pin `HOST_DIFFERS`, container red case for the sidecar checksum, OCIO guard in `observe_ocio.sh --update`, `nested()` message check, `regen_tier2.sh` keyed to native mode)
@@ -324,34 +334,30 @@ Written before build and watched failing first.
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-042) and verify round 1 (HANDOFF-043); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Ask, in the design, for each red case to prove its own cause, not only its exit code. Two of the builder's fixes were about this:
+   - The container-mode checksum case first passed for the wrong reason. On a macOS host, the other listed files fail strict mode, so exit 1 came from them. A one-file copy fixed it.
+   - Removing `memory_bound`'s default ceiling needed a gate case of its own, `fuzz-ceiling-unset`, before a restored default would go red.
+   This spec was approved in round 1, at 52.21M tokens against a 40M estimate.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **DEC-014.** Its Validation paragraph is reworded with your explicit approval: the fuzz gate is now shown red eight ways, and the ceiling has one source. Nothing else in the decision changed.
+   **Signals** in `guidance/signals.yaml`:
+   - `harness-red-end-to-end` is now at N=4.
+   - SPEC-013 evidence is added to `mutant-family-first-round`, `verify-stop-rule`, `verifier-own-worktree` and `estimate-low-by-half`.
+   - The accepted STAGE-001 signals `pinned-list-same-file` and `selftest-host-cannot-show-strict-red` were applied here. The pin moved to a different file, and the stub `--mode` cases stand in for the container.
+   Template edits remain yours, at the stage close that comes next.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Three optional tidy-ups go to the stage close list:
+   - `observe_ocio.sh`'s self-test holds literal tabs and newlines inside `printf` and `awk` strings;
+   - nothing stops a second literal `-malloc_limit_mb=2` coming back, because `fuzz-control` pins `=2`;
+   - the checksum cases' labels come from the same variable as their mode.
+   The other STAGE-001 carry-overs are still open for the stage close: the Linux aarch64 native run, provenance rows P-01, P-02, P-08 and P-09, and pinning outcomes to the brief's cells.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — build. The builder found that the checksum red case passed for the wrong reason; verify found nothing.
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — `none`: this is test and oracle infrastructure. The only library change is clearer `NonAsciiText` text ("in a comment or title"). STAGE-002 now closes with every carried corpus and oracle check shown to fail on the fault it guards, and a default native oracle run on macOS needs no extra variable.

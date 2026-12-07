@@ -94,9 +94,9 @@ Ordered. IDs are assigned by `just frame-stage STAGE-002` once you confirm the l
 - [x] SPEC-010 (shipped on 2026-12-04) [XL] Error taxonomy, security fixtures and the `parse` fuzz target (DEC-010)
 - [x] SPEC-011 (shipped on 2026-12-05) [XL] Writer: both dialects, `Fixed(6)` and `RoundTrip`, LF only, `parse(write(c)) == c`, OCIO and ffmpeg load every written file, parse-write-parse fuzz target
 - [x] SPEC-012 (shipped on 2026-12-06) [L] Encoding metadata: `# lut-rs v1:` comment read and write, `Unknown` plus warning on a missing or malformed comment
-- [ ] SPEC-013 (design) [M] Corpus and oracle hardening patch: the carried STAGE-001 follow-ups (pin `HOST_DIFFERS`, container red case for the sidecar checksum, OCIO guard in `observe_ocio.sh --update`, `nested()` message check, `regen_tier2.sh` keyed to native mode)
+- [x] SPEC-013 (shipped on 2026-12-07) [M] Corpus and oracle hardening patch: the carried STAGE-001 follow-ups (pin `HOST_DIFFERS`, container red case for the sidecar checksum, OCIO guard in `observe_ocio.sh --update`, `nested()` message check, `regen_tier2.sh` keyed to native mode)
 
-**Count:** 6 shipped / 1 active / 0 pending
+**Count:** 7 shipped / 0 active / 0 pending
 
 ## Design Notes
 
