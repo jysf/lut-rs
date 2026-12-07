@@ -51,11 +51,11 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 33000000               # REAL combined count — what cost-audit reads
+  tokens_total: 35600000               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 150
   branch: feat/spec-012-encoding
-  pr: null
+  pr: 60
   completed_at: 2026-12-06         # YYYY-MM-DD
   notes: "tokens_total is the deduplicated transcript of this build session (floor): input, cache creation, cache read and output, each message.id once, output at its maximum. It is cache-read dominated, a spend indicator and not a measure of effort. estimated_usd is null because no list rates for claude-sonnet-5-5 are recorded in the repository."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -141,14 +141,14 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-012-encoding`, PR #null
+- **Branch / PR:** `feat/spec-012-encoding`, PR #60
 - **Completed at:** 2026-12-06
 - **All acceptance criteria met?** yes. API, reading (four rows, both modes, exact positions), writing (line 0, refusal and its order), properties (P2 amended, W1 to W4 on 2,000 generated files and cubes, every new choice reached), docs, and hygiene (`cargo test --locked` on the host, MSRV 1.90 and wasmtime; `just gates`, `just validate`, `just decisions-index --check`). The seven fixtures read as the spec says, and OCIO accepts all seven.
 - **For `verify`:** not applicable (build handoff).
 
 ### Cost self-report
 
-- **Tokens (total):** 33000000 (floor)
+- **Tokens (total):** 35600000 (floor)
 - **Estimated USD:** null (no list rates for the model are recorded in the repository)
 - **Duration (minutes):** about 150
 - **Source of the number:** the session transcript, measured as `docs/cost-tracking.md` "Measuring a cycle" says (each `message.id` once, largest `output_tokens`, this build session only, the orchestrator excluded).
