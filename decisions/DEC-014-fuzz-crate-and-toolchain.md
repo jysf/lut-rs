@@ -83,7 +83,7 @@ DEC-010 requires a `parse` fuzz target in a separate crate, 10 minutes per targe
 
 ## Validation
 
-The gate self-test shows the fuzz gate red three ways: a panic, an over-limit allocation, and a memory ratio above the bound. The `memory_bound` bin also asserts that the largest single allocation stays at or under 2 MiB on the 65,536-byte worst cases, so the fuzz limit cannot sit below what the parser legitimately allocates. A change to `fuzz/Cargo.lock` during the gate fails it. Revisit when `libfuzzer-sys` releases 0.5 or the pinned nightly stops building.
+The gate self-test shows the fuzz gate red eight ways, each next to a passing control: a panic, an allocation over the limit, a memory ratio above the bound, a single allocation over the ceiling, the ceiling not passed to `memory_bound`, a change to `fuzz/Cargo.lock` during the gate, the corpus directories given in the wrong order, and a failed write round trip (SPEC-011). The `memory_bound` bin takes its single-allocation ceiling from the same number as `-malloc_limit_mb` (SPEC-013), and asserts that the largest single allocation on the 65,536-byte worst cases stays at or under it, so the fuzz limit cannot sit below what the parser legitimately allocates. Revisit when `libfuzzer-sys` releases 0.5 or the pinned nightly stops building.
 
 ## References
 

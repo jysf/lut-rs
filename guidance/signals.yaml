@@ -259,21 +259,21 @@ signals:
   - id: mutant-family-first-round
     type: lesson
     summary: "List every edge of a parsing rule as one mutant family in the first verify round (start, end delimiter, spelling, position), instead of finding them one to three per round."
-    evidence: "SPEC-007 verify rounds 2 to 5: the TITLE first-token rule had new surviving neighbours each round (tab, padding, # and quote touching the keyword, TITLE as a value); SPEC-008 applied it as a trial (builder ran 128 mutants before the PR, verifier 156 families in round 1) and approved in round 2; SPEC-009 approved in round 1 (30 verifier mutants, 5 equivalent); SPEC-010: round 1 ran the families over check.rs, the gate and the memory bound and found both punch items in one round; round 2 approved; SPEC-011: round 1 ran 156 mutants over nine families and found all three gaps in one round; round 2 approved; SPEC-012: round 1 ran 50 mutants over 8 families plus 13 builder re-runs and found the one gap; round 2 approved"
+    evidence: "SPEC-007 verify rounds 2 to 5: the TITLE first-token rule had new surviving neighbours each round (tab, padding, # and quote touching the keyword, TITLE as a value); SPEC-008 applied it as a trial (builder ran 128 mutants before the PR, verifier 156 families in round 1) and approved in round 2; SPEC-009 approved in round 1 (30 verifier mutants, 5 equivalent); SPEC-010: round 1 ran the families over check.rs, the gate and the memory bound and found both punch items in one round; round 2 approved; SPEC-011: round 1 ran 156 mutants over nine families and found all three gaps in one round; round 2 approved; SPEC-012: round 1 ran 50 mutants over 8 families plus 13 builder re-runs and found the one gap; round 2 approved; SPEC-013: approved in round 1, with own mutants for all ten items and three order mutants"
     bar: null
     status: open
     first_flagged: 2026-12-04
-    last_touched: 2026-12-06
+    last_touched: 2026-12-07
     raised_by: claude
     notes: "Candidate edit to the verify prompt template and to the build prompt (builder runs the family before opening the PR). N=2 (SPEC-007 problem, SPEC-008 trial worked). N=3."
   - id: verify-stop-rule
     type: lesson
     summary: "Verify rounds need a stop rule from the start: a survivor goes on a punch list only if it changes output on input a real file could contain; equivalent and exotic ones are recorded as accepted residue."
-    evidence: "SPEC-007 took five verify rounds, 24.8M tokens of verify; round 5 applied the rule and approved; SPEC-008 used it from round 1: 13 survivors accepted as residue in round 1, two in round 2, two rounds in all; SPEC-009: 5 equivalent survivors recorded as residue, approved in round 1; SPEC-010: round 1 recorded 9 residue survivors, round 2 recorded 4; two rounds; SPEC-011: round 1 recorded 8 residue survivors and punch-listed only the 6 that change an error or the oracle script's report; SPEC-012: round 1 recorded 7 residue survivors and punch-listed only the 2 that change a refusal or a warning"
+    evidence: "SPEC-007 took five verify rounds, 24.8M tokens of verify; round 5 applied the rule and approved; SPEC-008 used it from round 1: 13 survivors accepted as residue in round 1, two in round 2, two rounds in all; SPEC-009: 5 equivalent survivors recorded as residue, approved in round 1; SPEC-010: round 1 recorded 9 residue survivors, round 2 recorded 4; two rounds; SPEC-011: round 1 recorded 8 residue survivors and punch-listed only the 6 that change an error or the oracle script's report; SPEC-012: round 1 recorded 7 residue survivors and punch-listed only the 2 that change a refusal or a warning; SPEC-013: every survivor was a test-weakening mutant paired with its fault, or residue; no punch list"
     bar: null
     status: open
     first_flagged: 2026-12-04
-    last_touched: 2026-12-06
+    last_touched: 2026-12-07
     raised_by: claude
     notes: "Candidate edit to the verify prompt template. Round 5 of SPEC-007 is the worked example. N=2. N=3."
   - id: spec-token-end-delimiter
@@ -329,11 +329,11 @@ signals:
   - id: verifier-own-worktree
     type: process-debt
     summary: "Run each verifier in its own isolated worktree, not a shared worktree the orchestrator created, so the worktree-isolation hook does not block its writes."
-    evidence: "SPEC-008 round 2: the hook refused a Write to the shared verify worktree; the verifier copied the file in with Bash, around the guard; SPEC-009 ran the verifier in an isolated agent worktree on a local verify branch: no hook block; SPEC-010: both verify rounds ran in isolated agent worktrees on a local verify branch; no hook block; SPEC-011: both rounds in isolated agent worktrees on a local verify branch; no hook block; SPEC-012: both rounds in isolated agent worktrees; no hook block"
+    evidence: "SPEC-008 round 2: the hook refused a Write to the shared verify worktree; the verifier copied the file in with Bash, around the guard; SPEC-009 ran the verifier in an isolated agent worktree on a local verify branch: no hook block; SPEC-010: both verify rounds ran in isolated agent worktrees on a local verify branch; no hook block; SPEC-011: both rounds in isolated agent worktrees on a local verify branch; no hook block; SPEC-012: both rounds in isolated agent worktrees; no hook block; SPEC-013: verify in an isolated agent worktree; no hook block"
     bar: null
     status: open
     first_flagged: 2026-12-04
-    last_touched: 2026-12-06
+    last_touched: 2026-12-07
     raised_by: claude
     notes: "Orchestrator practice change from SPEC-009: cut verify/spec-NNN inside an isolated agent worktree. Practice change applied from SPEC-009; candidate to close at stage close."
   - id: spec-test-names-mode
@@ -359,13 +359,13 @@ signals:
   - id: harness-red-end-to-end
     type: lesson
     summary: "An oracle harness (a property checker, a comparison) needs its own end-to-end red case, not only red tests of its parts; make the decision a pure function over the results, and give the parser a test-only stand-in."
-    evidence: "SPEC-010 round 1: seven mutants of check.rs survived the whole suite (check never panics, P1 skipped on errors, P6 not called, same_cube_bits dropping the 3D or shaped tables); rework 1 split out check_results and a cfg(test) parse stand-in, and every one died; SPEC-011 round 1: two oracle-script rules (tool refused versus cannot run; the reject-reason match) were never shown red, and the builder's first check_write red cases were hidden by a second check; rework 1 added a red case per rule; SPEC-012 build: the generator reach tests counted choice names only, and two generator mutants survived them until the builder added tests that read the generated bytes"
+    evidence: "SPEC-010 round 1: seven mutants of check.rs survived the whole suite (check never panics, P1 skipped on errors, P6 not called, same_cube_bits dropping the 3D or shaped tables); rework 1 split out check_results and a cfg(test) parse stand-in, and every one died; SPEC-011 round 1: two oracle-script rules (tool refused versus cannot run; the reject-reason match) were never shown red, and the builder's first check_write red cases were hidden by a second check; rework 1 added a red case per rule; SPEC-012 build: the generator reach tests counted choice names only, and two generator mutants survived them until the builder added tests that read the generated bytes; SPEC-013 build: the container-mode checksum red case first passed for the wrong reason (other files failed strict mode on the host), fixed with a one-file copy; and memory_bound's default ceiling needed its own gate case (fuzz-ceiling-unset)"
     bar: null
     status: open
     first_flagged: 2026-12-04
-    last_touched: 2026-12-06
+    last_touched: 2026-12-07
     raised_by: claude
-    notes: "Related to harness-mutant-needs-pair (accepted) and red-case-both-sides. Candidate edit to the spec template: a spec that adds a checker lists the checker's own red cases. N=1. N=2. N=3."
+    notes: "Related to harness-mutant-needs-pair (accepted) and red-case-both-sides. Candidate edit to the spec template: a spec that adds a checker lists the checker's own red cases. N=1. N=2. N=3. N=4."
   - id: equivalence-needs-two-faults
     type: lesson
     summary: "Before calling a pre-check redundant (an equivalent mutant), try inputs that also carry a fault a later check reports: the pre-check often decides which error is reported, not whether one is."
@@ -379,11 +379,11 @@ signals:
   - id: estimate-low-by-half
     type: process-debt
     summary: "tokens_estimate at design has come in about half the actual for two specs running; the design estimate should count the oracle scripts, fuzz targets and gate cases as separate work."
-    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over)"
+    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012)"
     bar: null
     status: open
     first_flagged: 2026-12-05
-    last_touched: 2026-12-06
+    last_touched: 2026-12-07
     raised_by: claude
     notes: "Read `just calibration` at stage close. N=2."
   - id: char-class-complement
