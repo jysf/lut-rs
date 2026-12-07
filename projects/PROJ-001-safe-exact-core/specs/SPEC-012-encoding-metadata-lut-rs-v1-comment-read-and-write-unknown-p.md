@@ -69,11 +69,59 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 50000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-05
+      notes: "orchestrator session (design, DEC-015 proposed, design probe, handoff, build prompt), main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-039
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 42299116
+      estimated_usd: null
+      duration_minutes: 71
+      recorded_at: 2026-12-05
+      notes: "First build turn, re-summed by the orchestrator from the complete build subagent transcript (144 messages, each message.id counted once at its largest output), replacing the 35,600,000 floor. Rework 1 is the next session. estimated_usd null: rates not applied."
+    - cycle: build
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 10874159
+      estimated_usd: null
+      duration_minutes: 73
+      recorded_at: 2026-12-05
+      notes: "Rework 1 after verify round 1 (26 messages in this turn, split at the SendMessage resume, from the complete builder transcript), replacing the 9.58M floor the builder reported. Tests, one generator line and one Display line. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-040
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 10641739
+      estimated_usd: null
+      duration_minutes: 36
+      recorded_at: 2026-12-05
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (63 messages, each message.id counted once at its largest output), replacing the 9,531,704 floor. Verdict punch list at 384bcf3: padding before the marker unpinned; 50 mutants, 42 killed, 7 residue. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-041
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3479810
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2026-12-05
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (35 messages, each message.id counted once at its largest output), replacing the 2,521,516 floor. Verdict approved at 497b752. estimated_usd null: rates not applied."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 67294824
+    estimated_usd: 0.00
+    session_count: 5
 ---
 
 # SPEC-012: Encoding metadata: `# lut-rs v1:` comment read and write, `Unknown` plus warning on a missing or malformed comment
