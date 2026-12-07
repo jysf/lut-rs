@@ -7,19 +7,19 @@
 task:
   id: SPEC-012
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -118,10 +118,20 @@ cost:
       duration_minutes: 9
       recorded_at: 2026-12-05
       notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (35 messages, each message.id counted once at its largest output), replacing the 2,521,516 floor. Verdict approved at 497b752. estimated_usd null: rates not applied."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-06
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 67294824
     estimated_usd: 0.00
-    session_count: 5
+    session_count: 6
+shipped_at: 2026-12-06
 ---
 
 # SPEC-012: Encoding metadata: `# lut-rs v1:` comment read and write, `Unknown` plus warning on a missing or malformed comment
@@ -416,34 +426,33 @@ Stop rule as before: a survivor is punch-listed only if it changes:
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-039 and its "Rework 1" section) and the two verify rounds (HANDOFF-040, HANDOFF-041); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — When the spec names a character class, list its complement in "Nearest wrong behaviour". The spec said "spaces and tabs" for the padding before `lut-rs v`, but listed no input with a vertical tab, form feed or no-break space. Both round-1 survivors widened exactly that class, one in the reader and one in the writer.
+   The design probe again paid for itself. Reading DEC-007 against the corpus showed that a warning on a *missing* comment would touch every file. DEC-015 settled that before any code was written.
+   The estimate was closer this time: 50M against 67.29M.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **DEC-015 is accepted,** with you as decider. It narrows DEC-007 on the missing comment; DEC-007 itself is unchanged.
+   **Signals** (`guidance/signals.yaml`):
+   - `harness-red-end-to-end` is now at N=3: the generator reach tests counted names, not bytes, until the builder fixed them.
+   - `design-probe-corpus` is now at N=4.
+   - New: `char-class-complement` (N=1).
+   - `equivalence-needs-two-faults` was applied by both agents and worked.
+   - `estimate-low-by-half` gains SPEC-012's closer figure.
+   Template edits remain yours to approve at stage close.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. One optional item for SPEC-013: `other_whitespace_is_not_padding` reads the writer's output back in lenient mode only. A strict read-back is cheap hardening; no mutant hides there, since `padding_len` takes no mode.
+   SPEC-013 is the last STAGE-002 spec. It is the corpus and oracle hardening patch, carrying the follow-ups from SPEC-010 and SPEC-011.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify. There was no code defect: round 1 found one unpinned character class.
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, a `.cube` file carried no record of the colour encoding it expects or produces. Now:
+   - a `Cube` has `encoding: Encoding { input, output }`;
+   - it is read from and written to one `# lut-rs v1:` comment that OCIO and ffmpeg ignore;
+   - DEC-015 defines 22 tokens;
+   - the encoding survives `parse(write(c))`;
+   - a malformed comment warns without ever failing a read, and a file without one reads exactly as before.
