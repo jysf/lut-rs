@@ -263,3 +263,15 @@ No crash, no new artifact; `memory_bound` printed its ceilings (every largest al
 
 4. **Which kind of context problem was the worst one above?**
    — none
+
+### Rework 1 (verify round 1 punch list, 1 item)
+
+Tests only; no library logic changed.
+
+- **Item 1, only spaces and tabs are padding.** Added `"\x0blut-rs v1"`, `"\x0clut-rs v1"` and `"\u{a0}lut-rs v1"` to the `NotOurs` list of `read_comment_cases`. Added `other_whitespace_is_not_padding`: the writer writes `#\x0blut-rs v1`, `#\x0clut-rs v`, `#\x0clut-rs v1` and `#\u{a0}lut-rs v1` as they are (exact bytes pinned), they read back into `comments` with the encoding unknown and no `EncodingComment` warning (the no-break space also gives the usual `NonAsciiText`), and a reader-side file `#\x0blut-rs v1: input=unknown output=unknown` is silent in both modes and kept in `comments`. The cube generator's text menu gained `"\x0clut-rs v1"` and `"\u{a0}lut-rs v1"` (both in the clean menu), so W1 and W2 meet them.
+- **Cosmetic.** `TextError::EncodingMarker` now displays "would be read as the lut-rs encoding comment", so a `WriteError` reads "comment 3 would be read as the lut-rs encoding comment". `write_error_display_is_pinned` and `encoding_marker_text_is_pinned` hold the exact text.
+- **Mutants re-run against the new tests.**
+  - V-X3, the writer refusal on `comment.trim_start()`: killed by `other_whitespace_is_not_padding` and `write_properties_on_generated_cubes`.
+  - V-R1, `padding_len` also skipping VT: killed by `other_whitespace_is_not_padding` and `read_comment_cases`.
+  - V-R1b, `padding_len` also skipping FF: killed by `other_whitespace_is_not_padding`, `read_comment_cases` and `write_properties_on_generated_cubes`.
+- **Checks.** `cargo test --locked` on the host and MSRV 1.90, `just gates` (including wasmtime), `just validate` and `just cost-audit` pass. `tokens_total` and `cost.sessions` are untouched.

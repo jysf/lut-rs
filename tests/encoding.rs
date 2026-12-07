@@ -219,6 +219,10 @@ fn read_comment_cases() {
         " lut-rs  v1",
         "x lut-rs v1",
         " lut-r",
+        // Only spaces and tabs are padding: other whitespace is not skipped.
+        "\x0blut-rs v1",
+        "\x0clut-rs v1",
+        "\u{a0}lut-rs v1",
     ] {
         assert_eq!(
             read_comment(text.as_bytes()),
@@ -825,6 +829,48 @@ fn encoding_marker_refused() {
     );
 }
 
+/// Only spaces and tabs are padding before `lut-rs v`, in the reader and in the writer's refusal.
+/// Other whitespace (VT, FF, no-break space) makes an ordinary comment: written as it is, read
+/// back into `comments`, encoding unknown, no encoding warning.
+#[test]
+fn other_whitespace_is_not_padding() {
+    let o = opts(Dialect::Adobe, Precision::RoundTrip);
+    for (comment, written) in [
+        ("\x0blut-rs v1", "#\x0blut-rs v1\n"),
+        ("\x0clut-rs v", "#\x0clut-rs v\n"),
+        ("\x0clut-rs v1", "#\x0clut-rs v1\n"),
+        ("\u{a0}lut-rs v1", "#\u{a0}lut-rs v1\n"),
+    ] {
+        let text = write(&with(Encoding::UNKNOWN, &[comment]), &o)
+            .unwrap_or_else(|e| panic!("{comment:?}: {e:?}"));
+        assert!(text.starts_with(written), "{comment:?}: {text:?}");
+        assert!(
+            text[written.len()..].starts_with("LUT_3D_SIZE 2\n"),
+            "{text:?}"
+        );
+        let back = read(&text, false).expect("reads back");
+        assert_eq!(back.cube.comments, [comment], "{comment:?}");
+        assert_eq!(back.cube.encoding, Encoding::UNKNOWN);
+        let expected: Vec<Warning> = if comment.is_ascii() {
+            vec![]
+        } else {
+            vec![warning(1, 2, WarningKind::NonAsciiText)]
+        };
+        assert_eq!(back.warnings, expected, "{comment:?}");
+    }
+    // The reader, directly: a VT before the marker is silent in both modes and kept.
+    let src = file(&["#\x0blut-rs v1: input=unknown output=unknown"]);
+    for strict in [false, true] {
+        let p = read(&src, strict).expect("accepts");
+        assert_eq!(
+            p.cube.comments,
+            ["\x0blut-rs v1: input=unknown output=unknown"]
+        );
+        assert_eq!(p.cube.encoding, Encoding::UNKNOWN);
+        assert_eq!(p.warnings, vec![]);
+    }
+}
+
 #[test]
 fn encoding_marker_after_too_long() {
     let o = opts(Dialect::Adobe, Precision::RoundTrip);
@@ -861,10 +907,10 @@ fn encoding_marker_after_too_long() {
 fn encoding_marker_text_is_pinned() {
     assert_eq!(
         TextError::EncodingMarker.to_string(),
-        "comment would be read as the lut-rs encoding comment"
+        "would be read as the lut-rs encoding comment"
     );
     assert_eq!(
         marker_error(3).to_string(),
-        "comment 3 comment would be read as the lut-rs encoding comment"
+        "comment 3 would be read as the lut-rs encoding comment"
     );
 }

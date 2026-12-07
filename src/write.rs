@@ -177,9 +177,7 @@ impl fmt::Display for TextError {
             Self::Hash => f.write_str("contains #"),
             Self::Padding => f.write_str("starts or ends with a space or tab"),
             Self::NonAscii => f.write_str("contains non-ASCII text"),
-            Self::EncodingMarker => {
-                f.write_str("comment would be read as the lut-rs encoding comment")
-            }
+            Self::EncodingMarker => f.write_str("would be read as the lut-rs encoding comment"),
         }
     }
 }

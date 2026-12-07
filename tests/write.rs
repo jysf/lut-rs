@@ -1398,7 +1398,7 @@ fn write_error_display_is_pinned() {
         ),
         (
             comment_error(1, TextError::EncodingMarker),
-            "comment 1 comment would be read as the lut-rs encoding comment",
+            "comment 1 would be read as the lut-rs encoding comment",
         ),
         (
             title_error(TextError::Quote),

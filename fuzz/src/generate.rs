@@ -744,7 +744,7 @@ pub fn generate(bytes: &[u8]) -> Vec<u8> {
 // ── The cube generator (SPEC-011) ───────────────────────────────────────────────────────────
 
 /// Texts for comments and the title: what the writer must take and what it must refuse.
-const TEXTS: [&str; 20] = [
+const TEXTS: [&str; 22] = [
     "",
     "plain",
     " lead",
@@ -767,6 +767,9 @@ const TEXTS: [&str; 20] = [
     "lut-rs v1",
     " lut-rs is the writer of this file",
     "x lut-rs v1",
+    // Other whitespace before the marker is not padding: written as it is.
+    "\x0clut-rs v1",
+    "\u{a0}lut-rs v1",
 ];
 
 /// Extra keys: valid ones, the reader's near misses, and the ones it reads as something else.
@@ -818,7 +821,7 @@ const DOMAIN_HI: [f32; 7] = [1.0, 2.0, 0.5, 1e37, 2e-7, 3e37, 0.0];
 
 /// The entries of `TEXTS`, `EXTRA_KEYS` and `EXTRA_RESTS` that the writer takes, and how many
 /// leading domain bounds are fine: what a "clean" cube draws from.
-const GOOD_TEXTS: [usize; 12] = [0, 1, 2, 3, 4, 8, 9, 10, 11, 13, 18, 19];
+const GOOD_TEXTS: [usize; 14] = [0, 1, 2, 3, 4, 8, 9, 10, 11, 13, 18, 19, 20, 21];
 const GOOD_KEYS: usize = 8;
 const GOOD_RESTS: usize = 7;
 const GOOD_LO: usize = 5;
