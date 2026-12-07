@@ -58,7 +58,7 @@ handback:
   pr: null
   completed_at: 2026-12-07         # YYYY-MM-DD
   notes: "A floor: summed from this build session transcript (140 messages, each counted once, largest output_tokens) before the push, the PR and the CI wait. Includes the fuzz and mutant runs. Deviations: one added gate self-test case, fuzz-ceiling-unset (see the Handback section)."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-042: Corpus and oracle hardening patch

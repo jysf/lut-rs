@@ -69,11 +69,40 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 40000000
-  sessions: []
+  sessions:
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-07
+      notes: "orchestrator session (design, design probe, handoff, build prompt), main-loop, not separately metered"
+    - cycle: build
+      handoff: HANDOFF-042
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 38168747
+      estimated_usd: null
+      duration_minutes: 89
+      recorded_at: 2026-12-07
+      notes: "Re-summed by the orchestrator from the complete build subagent transcript (175 messages, each message.id counted once at its largest output, including the push, PR and CI wait), replacing the 27,479,515 floor. estimated_usd null: rates not applied."
+    - cycle: verify
+      handoff: HANDOFF-043
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 14036407
+      estimated_usd: null
+      duration_minutes: 21
+      recorded_at: 2026-12-07
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (85 messages, each message.id counted once at its largest output), replacing the 11,751,205 floor. Verdict approved at 67d88ed in round 1. estimated_usd null: rates not applied."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 52205154
+    estimated_usd: 0.00
+    session_count: 3
 ---
 
 # SPEC-013: Corpus and oracle hardening patch: the carried STAGE-001 follow-ups (pin `HOST_DIFFERS`, container red case for the sidecar checksum, OCIO guard in `observe_ocio.sh --update`, `nested()` message check, `regen_tier2.sh` keyed to native mode)
