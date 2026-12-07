@@ -8,6 +8,9 @@
 //! [`ParseError`], [`Warning`]), in a lenient or a strict mode. [`write`] turns a [`Cube`] back
 //! into the text of one dialect ([`WriteOptions`], [`Precision`], [`WriteError`]): LF line
 //! endings, the same bytes on every platform, and a cube the reader reads back bit for bit.
+//! A cube also records the colour encoding it expects and produces ([`Encoding`], [`Space`]) in
+//! one versioned header comment, `# lut-rs v1: input=<space> output=<space>`; the crate never
+//! converts between encodings.
 //! Evaluating and applying 1D and 3D LUTs arrive in later changes.
 //!
 //! Design constraints that already hold:
@@ -29,11 +32,13 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+mod encoding;
 mod error;
 mod model;
 mod parse;
 mod write;
 
+pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
 pub use error::{DomainError, SizeError, TableError};
 pub use model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 pub use parse::{
@@ -45,6 +50,7 @@ pub use write::{Precision, TextError, TextField, WriteError, WriteOptions, Write
 /// of the documented surface and not stable: it changes or disappears without notice.
 #[doc(hidden)]
 pub mod __test_support {
+    pub use crate::encoding::{Candidate, padding_len, read_comment};
     pub use crate::parse::diag::Sink;
     pub use crate::parse::keyword::{Case, Keyword, check_keyword, classify_keyword};
     pub use crate::parse::limits::{declared_1d_rows, declared_3d_rows};

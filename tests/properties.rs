@@ -63,6 +63,7 @@ fn tier1() -> Vec<(&'static str, &'static [u8])> {
         "comment_indented.cube",
         "comment_indented_tab.cube",
         "comment_invalid_utf8.cube",
+        "comment_mentions_lut_rs.cube",
         "comment_non_ascii.cube",
         "comment_trailing.cube",
         "comments.cube",
@@ -72,6 +73,12 @@ fn tier1() -> Vec<(&'static str, &'static [u8])> {
         "domain_min_eq_max.cube",
         "domain_min_ge_max.cube",
         "domain_only.cube",
+        "encoding_after_data.cube",
+        "encoding_duplicate.cube",
+        "encoding_malformed.cube",
+        "encoding_unknown_side.cube",
+        "encoding_valid.cube",
+        "encoding_version.cube",
         "gamma2_17.cube",
         "identity_17.cube",
         "identity_1d_17.cube",
@@ -154,7 +161,7 @@ fn corpus_satisfies_properties() {
         listed, embedded,
         "the embedded list must match the manifest"
     );
-    assert_eq!(files.len(), 62);
+    assert_eq!(files.len(), 69);
     for (name, bytes) in files {
         let outcome = std::panic::catch_unwind(|| check(bytes));
         assert!(outcome.is_ok(), "properties failed on {name}");
@@ -1075,4 +1082,406 @@ fn check_write_red_each_condition_alone() {
     let l = Ok(l);
     let e = check_write_results(&with_extra, &o, &first, &first, Some(&l), Some(&s));
     assert!(e.unwrap_err().starts_with("W1: unexpected warning"));
+}
+
+// ---- SPEC-012: the encoding comment
+
+/// What `check_modes` is given for one file in each mode.
+fn both_modes(name: &str) -> (lut_rs::Parsed, lut_rs::Parsed) {
+    (parsed_of(file(name), false), parsed_of(file(name), true))
+}
+
+fn encoding_warning(line: u32, column: u32) -> Warning {
+    Warning {
+        line,
+        column,
+        kind: WarningKind::EncodingComment,
+    }
+}
+
+fn other_warning(kind: WarningKind) -> Warning {
+    Warning {
+        line: 1,
+        column: 1,
+        kind,
+    }
+}
+
+/// P2 as amended: when strict accepts, lenient accepts, its warnings are all `EncodingComment`,
+/// strict's are `BlankLine` or `EncodingComment`, the `EncodingComment` warnings are equal in
+/// both modes (positions included) and the cubes are equal. Each synthetic violation is
+/// rejected, in both directions, and each correct result is accepted.
+#[test]
+fn p2_allows_encoding_warnings_only() {
+    let verdict =
+        |l: &lut_rs::Parsed, s: &lut_rs::Parsed| check_modes(&Ok(l.clone()), &Ok(s.clone()));
+    let differ = "the encoding warnings differ";
+
+    // The real results: a malformed and a duplicate comment warn alike in both modes.
+    for name in [
+        "encoding_malformed.cube",
+        "encoding_version.cube",
+        "encoding_duplicate.cube",
+        "encoding_valid.cube",
+        "encoding_after_data.cube",
+    ] {
+        let (l, s) = both_modes(name);
+        assert_eq!(verdict(&l, &s), Ok(()), "{name}");
+        check(file(name));
+    }
+    let (l, _) = both_modes("encoding_malformed.cube");
+    assert_eq!(l.warnings, vec![encoding_warning(2, 32)]);
+
+    // Strict also warns about a blank line: allowed. In lenient mode it is not.
+    let (mut l, mut s) = both_modes("encoding_malformed.cube");
+    s.warnings.insert(0, other_warning(WarningKind::BlankLine));
+    assert_eq!(verdict(&l, &s), Ok(()));
+    l.warnings.insert(0, other_warning(WarningKind::BlankLine));
+    assert!(
+        verdict(&l, &s)
+            .unwrap_err()
+            .starts_with("strict accepts but lenient warns")
+    );
+
+    // A lenient `EncodingComment` that strict lacks, and the reverse.
+    let (l, mut s) = both_modes("encoding_malformed.cube");
+    s.warnings.clear();
+    assert!(verdict(&l, &s).unwrap_err().starts_with(differ));
+    let (mut l, s) = both_modes("encoding_malformed.cube");
+    l.warnings.clear();
+    assert!(verdict(&l, &s).unwrap_err().starts_with(differ));
+
+    // An `EncodingComment` at different positions in the two modes: the line, then the column.
+    let (l, mut s) = both_modes("encoding_malformed.cube");
+    s.warnings = vec![encoding_warning(3, 32)];
+    assert!(verdict(&l, &s).unwrap_err().starts_with(differ));
+    s.warnings = vec![encoding_warning(2, 31)];
+    assert!(verdict(&l, &s).unwrap_err().starts_with(differ));
+
+    // A lenient `UnknownKeyword` alongside the `EncodingComment`, strict accepting.
+    let (mut l, s) = both_modes("encoding_malformed.cube");
+    l.warnings.push(other_warning(WarningKind::UnknownKeyword));
+    assert!(
+        verdict(&l, &s)
+            .unwrap_err()
+            .starts_with("strict accepts but lenient warns")
+    );
+    // The same warning on the strict side is refused by the corollary.
+    let (l, mut s) = both_modes("encoding_malformed.cube");
+    s.warnings.push(other_warning(WarningKind::UnknownKeyword));
+    assert!(
+        verdict(&l, &s)
+            .unwrap_err()
+            .starts_with("strict accepts with a warning that is not a blank line or the encoding")
+    );
+
+    // The cubes must be equal, `encoding` included.
+    let (l, mut s) = both_modes("encoding_valid.cube");
+    s.cube.encoding = lut_rs::Encoding::UNKNOWN;
+    assert!(
+        verdict(&l, &s)
+            .unwrap_err()
+            .starts_with("strict and lenient differ: encoding")
+    );
+
+    // P3 is unchanged: a lenient error with a strict acceptance is refused; the converse is fine.
+    let (l, s) = both_modes("encoding_malformed.cube");
+    let refusal = bad_position(1, 1);
+    assert!(check_modes(&refusal, &Ok(s)).is_err());
+    assert_eq!(check_modes(&Ok(l), &refusal), Ok(()));
+}
+
+#[test]
+fn cube_comparison_covers_the_encoding() {
+    let base = cube_1d([[0.0; 3], [1.0; 3]]);
+    assert_eq!(same_cube_bits(&base, &base.clone()), Ok(()));
+    let mut c = base.clone();
+    c.encoding.output = lut_rs::Space::Log(lut_rs::LogCurve::AcesCct);
+    assert!(
+        same_cube_bits(&base, &c)
+            .unwrap_err()
+            .starts_with("encoding")
+    );
+    let mut c = base.clone();
+    c.encoding.input = lut_rs::Space::Log(lut_rs::LogCurve::AcesCct);
+    assert!(same_cube_bits(&base, &c).is_err());
+}
+
+#[test]
+fn explain_refusal_knows_the_encoding_marker() {
+    let adobe = WriteOptions {
+        dialect: Dialect::Adobe,
+        precision: Precision::RoundTrip,
+    };
+    let with = |comments: &[&str]| {
+        let mut c = identity_cube(Dialect::Adobe);
+        c.comments = comments.iter().map(ToString::to_string).collect();
+        c
+    };
+    let marker = |index| {
+        Some(WriteError::Text {
+            field: TextField::Comment { index },
+            reason: TextError::EncodingMarker,
+        })
+    };
+    for comment in [
+        " lut-rs v1: input=unknown output=unknown",
+        " lut-rs v2",
+        "\tlut-rs v",
+        "lut-rs v1",
+        " \t lut-rs vx",
+    ] {
+        assert_eq!(explain_refusal(&with(&[comment]), &adobe), marker(0));
+        assert_eq!(explain_refusal(&with(&["ok", comment]), &adobe), marker(1));
+    }
+    for comment in [
+        " lut-rs is x",
+        "lut-rsv1",
+        " LUT-RS v1",
+        "x lut-rs v1",
+        " lut-rs  v",
+    ] {
+        assert_eq!(
+            explain_refusal(&with(&[comment]), &adobe),
+            None,
+            "{comment:?}"
+        );
+    }
+    // A line break and a too-long line are checked first.
+    assert_eq!(
+        explain_refusal(&with(&[" lut-rs v\n"]), &adobe),
+        Some(WriteError::Text {
+            field: TextField::Comment { index: 0 },
+            reason: TextError::LineBreak
+        })
+    );
+    let long = format!(" lut-rs v{}", "x".repeat(260));
+    assert_eq!(
+        explain_refusal(&with(&[&long]), &adobe),
+        Some(WriteError::Text {
+            field: TextField::Comment { index: 0 },
+            reason: TextError::TooLong {
+                len: 1 + long.len()
+            }
+        })
+    );
+    // The checker rejects a write result that disagrees: an accepted marker comment, and a
+    // refusal with another reason.
+    let cube = with(&[" lut-rs v2"]);
+    let accepted = Ok("# lut-rs v2\nLUT_3D_SIZE 2\n".to_string());
+    let e = check_write_results(&cube, &adobe, &accepted, &accepted, None, None);
+    assert!(e.unwrap_err().starts_with("W2"));
+    let wrong = Err(WriteError::Text {
+        field: TextField::Comment { index: 0 },
+        reason: TextError::LineBreak,
+    });
+    let e = check_write_results(&cube, &adobe, &wrong, &wrong, None, None);
+    assert!(e.unwrap_err().starts_with("W2"));
+    let right = Err(marker(0).unwrap());
+    check_write_results(&cube, &adobe, &right, &right, None, None).unwrap();
+}
+
+/// The W1 round trip covers the encoding: a read-back that drops it, or changes one side, fails.
+#[test]
+fn check_write_red_encoding_round_trip() {
+    let mut cube = identity_cube(Dialect::Adobe);
+    cube.encoding = lut_rs::Encoding {
+        input: lut_rs::Space::Unknown,
+        output: lut_rs::Space::Log(lut_rs::LogCurve::ArriLogC4),
+    };
+    let o = WriteOptions {
+        dialect: Dialect::Adobe,
+        precision: Precision::RoundTrip,
+    };
+    let text = write(&cube, &o).unwrap();
+    assert!(text.starts_with("# lut-rs v1: input=unknown output=log/arri-logc4\n"));
+    let first = Ok(text.clone());
+    let l = parse(text.as_bytes(), &read_opts(false));
+    let s = parse(text.as_bytes(), &read_opts(true));
+    check_write_results(&cube, &o, &first, &first, Some(&l), Some(&s)).unwrap();
+    // The line is dropped from the text, or a side is changed: the read-back differs.
+    for tampered in [
+        text.replace("# lut-rs v1: input=unknown output=log/arri-logc4\n", ""),
+        text.replace("log/arri-logc4", "log/arri-logc3"),
+        text.replace("input=unknown", "input=log/acescc"),
+    ] {
+        let first = Ok(tampered.clone());
+        let l = parse(tampered.as_bytes(), &read_opts(false));
+        let s = parse(tampered.as_bytes(), &read_opts(true));
+        let e = check_write_results(&cube, &o, &first, &first, Some(&l), Some(&s));
+        assert!(e.unwrap_err().starts_with("W1: encoding"), "{tampered}");
+    }
+    // At Fixed(n) the shape comparison covers it too.
+    let fixed = WriteOptions {
+        dialect: Dialect::Adobe,
+        precision: Precision::Fixed(6),
+    };
+    let text6 = write(&cube, &fixed).unwrap();
+    let tampered = text6.replace("log/arri-logc4", "log/arri-logc3");
+    let first = Ok(tampered.clone());
+    let l = parse(tampered.as_bytes(), &read_opts(false));
+    let s = parse(tampered.as_bytes(), &read_opts(true));
+    let e = check_write_results(&cube, &fixed, &first, &first, Some(&l), Some(&s));
+    assert!(e.unwrap_err().starts_with("W3"));
+}
+
+/// The generators reach the encoding paths that matter, not only name each choice: files with an
+/// encoding that parse, files whose strict result carries the warning, cubes written with the
+/// line, and cubes refused for the marker.
+#[test]
+fn generators_reach_the_encoding_paths() {
+    let (mut with_encoding, mut strict_with_encoding) = (0_u32, 0_u32);
+    let (mut lenient_warns, mut strict_warns) = (0_u32, 0_u32);
+    for i in 0..2000_u64 {
+        let generated = generate(&seed_bytes(i));
+        let has_warning = |p: &lut_rs::Parsed| {
+            p.warnings
+                .iter()
+                .any(|w| w.kind == WarningKind::EncodingComment)
+        };
+        if let Ok(l) = parse(&generated, &opts(false)) {
+            with_encoding += u32::from(l.cube.encoding != lut_rs::Encoding::UNKNOWN);
+            lenient_warns += u32::from(has_warning(&l));
+        }
+        if let Ok(s) = parse(&generated, &opts(true)) {
+            strict_with_encoding += u32::from(s.cube.encoding != lut_rs::Encoding::UNKNOWN);
+            strict_warns += u32::from(has_warning(&s));
+        }
+    }
+    assert!(
+        with_encoding >= 50,
+        "lenient with an encoding: {with_encoding}"
+    );
+    assert!(
+        strict_with_encoding >= 20,
+        "strict with an encoding: {strict_with_encoding}"
+    );
+    assert!(strict_warns >= 20, "strict warnings: {strict_warns}");
+    assert!(lenient_warns >= 50, "lenient warnings: {lenient_warns}");
+
+    // The comment placed after the data is really there, and the reader really ignores it: a
+    // generated file whose only `lut-rs v` line follows the first data row reads with the
+    // encoding unknown and no `EncodingComment` warning.
+    let mut after_data = 0_u32;
+    for i in 0..2000_u64 {
+        let generated = generate(&seed_bytes(i));
+        let text = String::from_utf8_lossy(&generated);
+        let lines: Vec<&str> = text.lines().collect();
+        let is_row = |l: &&str| l.starts_with(|c: char| c.is_ascii_digit() || "-+.".contains(c));
+        let Some(first_row) = lines.iter().position(is_row) else {
+            continue;
+        };
+        let marker_lines: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.trim_start().starts_with("# lut-rs v") || l.starts_with("#lut-rs v"))
+            .map(|(at, _)| at)
+            .collect();
+        if marker_lines.is_empty() || marker_lines.iter().any(|at| *at < first_row) {
+            continue;
+        }
+        if let Ok(l) = parse(&generated, &opts(false)) {
+            assert_eq!(l.cube.encoding, lut_rs::Encoding::UNKNOWN, "seed {i}");
+            assert!(
+                l.warnings
+                    .iter()
+                    .all(|w| w.kind != WarningKind::EncodingComment),
+                "seed {i}: {:?}",
+                l.warnings
+            );
+            after_data += 1;
+        }
+    }
+    assert!(
+        after_data >= 5,
+        "files with a comment after the data: {after_data}"
+    );
+
+    // Every form and token is written, on each side.
+    let mut inputs: BTreeSet<String> = BTreeSet::new();
+    let mut outputs: BTreeSet<String> = BTreeSet::new();
+    let (mut lines, mut refusals, mut written_unknown) = (0_u32, 0_u32, 0_u32);
+    for i in 0..2000_u64 {
+        let (cube, o) = generate_cube(&seed_bytes(i));
+        match write(&cube, &o) {
+            Ok(text) => {
+                if text.starts_with("# lut-rs v1: ") {
+                    inputs.insert(cube.encoding.input.to_string());
+                    outputs.insert(cube.encoding.output.to_string());
+                    lines += 1;
+                } else if cube.encoding == lut_rs::Encoding::UNKNOWN {
+                    written_unknown += 1;
+                }
+            }
+            Err(WriteError::Text {
+                reason: TextError::EncodingMarker,
+                ..
+            }) => refusals += 1,
+            Err(_) => {}
+        }
+    }
+    assert!(lines >= 100, "cubes written with the line: {lines}");
+    assert!(
+        written_unknown >= 50,
+        "cubes written without it: {written_unknown}"
+    );
+    assert!(refusals >= 20, "marker refusals: {refusals}");
+    // 53 forms: `unknown`, 36 display pairs, 10 log curves, 6 scene-linear primaries. A cube with
+    // an `unknown` side and a known one is written with the line, so `unknown` is on both sides.
+    for (what, seen) in [("input", &inputs), ("output", &outputs)] {
+        assert_eq!(seen.len(), 53, "{what} spaces written: {seen:?}");
+    }
+}
+
+/// Each menu entry of the file generator builds what its name says, as the real reader sees it:
+/// the well-formed comment is well-formed, every malformation is malformed (at the byte the
+/// grammar names), and the indented one is well-formed behind a warning. The reach test counts
+/// names; this one checks the text behind each name.
+#[test]
+fn generator_encoding_comments_are_what_they_claim() {
+    use generate::encoding_comment_line;
+    use lut_rs::__test_support::{Candidate, read_comment};
+    let (input, output) = ("display/srgb/srgb", "log/arri-logc4");
+    let text = |which: usize| {
+        let line = encoding_comment_line(which, input, output);
+        line.strip_prefix('#').expect("a comment line").to_string()
+    };
+    let valid = lut_rs::Encoding {
+        input: lut_rs::Space::from_token(input).unwrap(),
+        output: lut_rs::Space::from_token(output).unwrap(),
+    };
+    assert_eq!(
+        read_comment(text(4).as_bytes()),
+        Candidate::WellFormed(valid)
+    );
+    // (entry, the offset of the first impossible byte, or the text's length for a prefix)
+    let head = " lut-rs v1: input=display/srgb/srgb".len();
+    let full = text(4).len();
+    for (which, offset) in [
+        (5, 9),
+        (6, head),
+        (7, head + " output=log/".len()),
+        (8, text(8).len()),
+        (9, text(9).len() - 1),
+        (10, 0),
+        (11, 0),
+        (12, head + 1),
+        (13, full),
+    ] {
+        assert_eq!(
+            read_comment(text(which).as_bytes()),
+            Candidate::Malformed { offset },
+            "entry {which}: {:?}",
+            text(which)
+        );
+    }
+    // The indented comment: the reader takes the encoding after an `IndentedComment` warning.
+    let line = encoding_comment_line(14, input, output);
+    let src = format!("{line}\nLUT_3D_SIZE 2\n{}", "0 0 0\n".repeat(8));
+    let parsed = parse(src.as_bytes(), &opts(false)).unwrap();
+    assert_eq!(parsed.cube.encoding, valid);
+    assert_eq!(
+        parsed.warnings.iter().map(|w| w.kind).collect::<Vec<_>>(),
+        vec![WarningKind::IndentedComment]
+    );
 }

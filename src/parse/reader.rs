@@ -17,6 +17,7 @@ use super::limits::{declared_1d_rows, declared_3d_rows};
 use super::lines::{Line, LineClass, LineScanner, Token, is_padding, tokens};
 use super::number::parse_number;
 use super::options::ParseOptions;
+use crate::encoding::{Candidate, Encoding, padding_len, read_comment};
 use crate::error::{DomainError, SizeError, TableError};
 use crate::model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 use alloc::{string::String, vec::Vec};
@@ -133,6 +134,9 @@ struct Reader<'o> {
     src_len: usize,
     title: Option<String>,
     comments: Vec<String>,
+    /// The encoding from the first well-formed `lut-rs` comment, and whether one was read.
+    encoding: Encoding,
+    encoding_read: bool,
     extra: Vec<(String, String)>,
     seen: Seen,
     size_1d: Option<Size>,
@@ -162,6 +166,8 @@ impl<'o> Reader<'o> {
             src_len,
             title: None,
             comments: Vec::new(),
+            encoding: Encoding::UNKNOWN,
+            encoding_read: false,
             extra: Vec::new(),
             seen: Seen::default(),
             size_1d: None,
@@ -185,7 +191,7 @@ impl<'o> Reader<'o> {
     fn line(&mut self, line: &Line<'_>, sink: &mut Sink) -> Result<(), ParseError> {
         match line.class {
             LineClass::Blank => Ok(()),
-            LineClass::Comment => self.comment(line),
+            LineClass::Comment => self.comment(line, sink),
             LineClass::Data => self.data_row(line, sink),
             LineClass::Keyword => {
                 let Some(key) = tokens(line).next() else {
@@ -208,14 +214,41 @@ impl<'o> Reader<'o> {
         }
     }
 
-    /// A comment line: kept before the first data row, dropped after it.
-    fn comment(&mut self, line: &Line<'_>) -> Result<(), ParseError> {
+    /// A comment line: kept before the first data row, dropped after it. The text checks have
+    /// already run in the line scanner; the encoding comment is then told apart by
+    /// `read_comment`, the one owner of its grammar (DEC-015).
+    ///
+    /// - An ordinary comment is appended to `comments`.
+    /// - The first well-formed encoding comment sets `encoding` and is not appended.
+    /// - A malformed one, and a well-formed one after the first, are appended and warn
+    ///   `EncodingComment` (in both modes: it is never an error).
+    fn comment(&mut self, line: &Line<'_>, sink: &mut Sink) -> Result<(), ParseError> {
         if self.header_ended {
             return Ok(());
         }
-        let text = line.content.get(1..).unwrap_or_default();
-        let text = utf8(text, line.number, advance(line.column, 1))?;
-        self.comments.push(text);
+        let bytes = line.content.get(1..).unwrap_or_default();
+        // The column of the first byte after the `#`.
+        let text_column = advance(line.column, 1);
+        let text = utf8(bytes, line.number, text_column)?;
+        let strict = self.opts.strict;
+        match read_comment(bytes) {
+            Candidate::NotOurs => self.comments.push(text),
+            Candidate::WellFormed(encoding) if !self.encoding_read => {
+                self.encoding = encoding;
+                self.encoding_read = true;
+            }
+            Candidate::WellFormed(_) => {
+                // A later one is reported at the `l` of `lut-rs`.
+                let column = advance(text_column, padding_len(bytes));
+                decide(Rule::EncodingComment, strict, line.number, column, sink)?;
+                self.comments.push(text);
+            }
+            Candidate::Malformed { offset } => {
+                let column = advance(text_column, offset);
+                decide(Rule::EncodingComment, strict, line.number, column, sink)?;
+                self.comments.push(text);
+            }
+        }
         Ok(())
     }
 
@@ -572,6 +605,7 @@ impl<'o> Reader<'o> {
         let mut cube = Cube::new(body);
         cube.title = self.title;
         cube.comments = self.comments;
+        cube.encoding = self.encoding;
         cube.extra = self.extra;
         cube.dialect = if resolve {
             Dialect::Resolve

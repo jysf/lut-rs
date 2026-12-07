@@ -1266,6 +1266,7 @@ fn tier1() -> Vec<(&'static str, &'static [u8])> {
         "comment_indented.cube",
         "comment_indented_tab.cube",
         "comment_invalid_utf8.cube",
+        "comment_mentions_lut_rs.cube",
         "comment_non_ascii.cube",
         "comment_trailing.cube",
         "comments.cube",
@@ -1275,6 +1276,12 @@ fn tier1() -> Vec<(&'static str, &'static [u8])> {
         "domain_min_eq_max.cube",
         "domain_min_ge_max.cube",
         "domain_only.cube",
+        "encoding_after_data.cube",
+        "encoding_duplicate.cube",
+        "encoding_malformed.cube",
+        "encoding_unknown_side.cube",
+        "encoding_valid.cube",
+        "encoding_version.cube",
         "gamma2_17.cube",
         "identity_17.cube",
         "identity_1d_17.cube",
@@ -1368,7 +1375,7 @@ fn tier1_parse_write_parse() {
 
 #[test]
 fn write_error_display_is_pinned() {
-    let cases: [(WriteError, &str); 21] = [
+    let cases: [(WriteError, &str); 22] = [
         (
             WriteError::Precision { decimals: 10 },
             "Fixed(10) is not supported: decimals are 0 to 9",
@@ -1388,6 +1395,10 @@ fn write_error_display_is_pinned() {
         (
             comment_error(0, TextError::TooLong { len: 251 }),
             "comment 0 would make a line of 251 bytes, over 250",
+        ),
+        (
+            comment_error(1, TextError::EncodingMarker),
+            "comment 1 would be read as the lut-rs encoding comment",
         ),
         (
             title_error(TextError::Quote),

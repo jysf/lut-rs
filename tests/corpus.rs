@@ -191,6 +191,9 @@ fn synthetic_files() -> Vec<(&'static str, &'static str, String)> {
     ]
 }
 
+/// The encoding comment of the `encoding_valid` fixture (DEC-015).
+const ENCODING_VALID: &str = "# lut-rs v1: input=display/srgb/srgb output=log/arri-logc4";
+
 const NODES: [&str; 8] = [
     "0 0 0", "1 0 0", "0 1 0", "1 1 0", "0 0 1", "1 0 1", "0 1 1", "1 1 1",
 ];
@@ -266,6 +269,9 @@ fn reader_cases() -> Vec<Case> {
     after_data.push_str("DOMAIN_MAX 1 1 1\n");
     let mut no_newline = base();
     no_newline.pop();
+    // DEC-015: the encoding comment, in the seven forms SPEC-012 pins.
+    let mut encoding_after_data = NODES.to_vec();
+    encoding_after_data.insert(1, ENCODING_VALID);
 
     vec![
         // 1. DOMAIN_* and *_INPUT_RANGE (a mix; DEC-005 decides, the brief row differs).
@@ -686,6 +692,67 @@ fn reader_cases() -> Vec<Case> {
             "error",
             invalid_utf8,
         ),
+        // DEC-015 additions: the encoding comment.
+        case(
+            "encoding_valid.cube",
+            "DEC-015 / encoding comment: well-formed",
+            "accept",
+            "accept",
+            with_nodes(&[ENCODING_VALID, "LUT_3D_SIZE 2"]),
+        ),
+        case(
+            "encoding_unknown_side.cube",
+            "DEC-015 / encoding comment: one side unknown",
+            "accept",
+            "accept",
+            with_nodes(&[
+                "# lut-rs v1: input=unknown output=scene-linear/aces-ap1",
+                "LUT_3D_SIZE 2",
+            ]),
+        ),
+        case(
+            "encoding_malformed.cube",
+            "DEC-015 / encoding comment: malformed",
+            "accept+warn",
+            "accept+warn",
+            with_nodes(&[
+                "# made by hand",
+                "# lut-rs v1: input=display/srgb output=unknown",
+                "LUT_3D_SIZE 2",
+            ]),
+        ),
+        case(
+            "encoding_version.cube",
+            "DEC-015 / encoding comment: another version",
+            "accept+warn",
+            "accept+warn",
+            with_nodes(&["# lut-rs v2: input=unknown output=unknown", "LUT_3D_SIZE 2"]),
+        ),
+        case(
+            "encoding_duplicate.cube",
+            "DEC-015 / encoding comment: a second one",
+            "accept+warn",
+            "accept+warn",
+            with_nodes(&[
+                ENCODING_VALID,
+                "# lut-rs v1: input=unknown output=unknown",
+                "LUT_3D_SIZE 2",
+            ]),
+        ),
+        case(
+            "encoding_after_data.cube",
+            "DEC-015 / encoding comment: after the first data row",
+            "accept",
+            "accept",
+            join(&["LUT_3D_SIZE 2"], &encoding_after_data),
+        ),
+        case(
+            "comment_mentions_lut_rs.cube",
+            "DEC-015 / encoding comment: an ordinary comment that names lut-rs",
+            "accept",
+            "accept",
+            with_nodes(&["# lut-rs is the writer of this file", "LUT_3D_SIZE 2"]),
+        ),
     ]
 }
 
@@ -1103,6 +1170,54 @@ fn check_property(stem: &str, b: &[u8]) -> Result<(), String> {
             lines_of(b).iter().any(|l| l.starts_with(b"#")) && std::str::from_utf8(b).is_err(),
             || "needs invalid UTF-8 in a comment".into(),
         ),
+        "encoding_valid" => ensure(
+            count_lines_starting(b, ENCODING_VALID) == 1
+                && count_lines_starting(b, "# lut-rs") == 1,
+            || "needs exactly one encoding comment, the valid one".into(),
+        ),
+        "encoding_unknown_side" => ensure(
+            has_line_starting(b, "# lut-rs v1: input=unknown output=scene-linear/aces-ap1")
+                && count_lines_starting(b, "# lut-rs") == 1,
+            || "needs the one comment `input=unknown output=scene-linear/aces-ap1`".into(),
+        ),
+        "encoding_malformed" => ensure(
+            has_line_starting(b, "# made by hand")
+                && has_line_starting(b, "# lut-rs v1: input=display/srgb output=unknown")
+                && count_lines_starting(b, "# lut-rs") == 1,
+            || "needs a plain comment and a v1 comment with no transfer".into(),
+        ),
+        "encoding_version" => ensure(
+            has_line_starting(b, "# lut-rs v2: input=unknown output=unknown")
+                && count_lines_starting(b, "# lut-rs") == 1,
+            || "needs the one comment `lut-rs v2`".into(),
+        ),
+        "encoding_duplicate" => {
+            let lines = lines_of(b);
+            ensure(
+                lines
+                    .first()
+                    .is_some_and(|l| *l == ENCODING_VALID.as_bytes())
+                    && lines
+                        .get(1)
+                        .is_some_and(|l| *l == b"# lut-rs v1: input=unknown output=unknown"),
+                || "needs the valid comment on line 1 and a second v1 comment on line 2".into(),
+            )
+        }
+        "encoding_after_data" => {
+            let lines = lines_of(b);
+            let at = lines.iter().position(|l| *l == ENCODING_VALID.as_bytes());
+            let first_row = lines.iter().position(|l| is_data_line(l));
+            ensure(
+                count_lines_starting(b, "# lut-rs") == 1
+                    && matches!((first_row, at), (Some(row), Some(at)) if at > row),
+                || "needs the valid comment after the first data row and nowhere else".into(),
+            )
+        }
+        "comment_mentions_lut_rs" => ensure(
+            has_line_starting(b, "# lut-rs is the writer of this file")
+                && !has_line_starting(b, "# lut-rs v"),
+            || "needs a comment that names lut-rs without the `lut-rs v` marker".into(),
+        ),
         other => Err(format!("no property is defined for file `{other}`")),
     };
     result.map_err(|why| format!("property `{stem}`: {why}"))
@@ -1375,6 +1490,7 @@ fn parse_manifest(text: &str) -> Result<Vec<Row>, Vec<String>> {
 fn row_name_allowed(row: &str) -> bool {
     READER_ROWS.contains(&row)
         || row.starts_with("DEC-005 / ")
+        || row.starts_with("DEC-015 / ")
         || row.starts_with("Synthetic / ")
         || READER_ROWS.iter().any(|name| {
             row.strip_prefix(name)
@@ -1751,6 +1867,26 @@ fn pinned_outcomes() -> Vec<(&'static str, Pin, Pin)> {
         "comment_invalid_utf8.cube",
         pin_err(1, 3, ParseErrorKind::InvalidUtf8),
     ));
+    // SPEC-012 / DEC-015: the encoding comment. A warning here is the same in both modes and
+    // is never an error.
+    for file in [
+        "encoding_valid.cube",
+        "encoding_unknown_side.cube",
+        "encoding_after_data.cube",
+        "comment_mentions_lut_rs.cube",
+    ] {
+        table.push(same(file, pin_ok()));
+    }
+    for (file, line, column) in [
+        ("encoding_malformed.cube", 2, 32),
+        ("encoding_version.cube", 1, 11),
+        ("encoding_duplicate.cube", 2, 3),
+    ] {
+        table.push(same(
+            file,
+            pin_warn(line, column, WarningKind::EncodingComment),
+        ));
+    }
     table
 }
 

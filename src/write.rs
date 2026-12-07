@@ -8,6 +8,7 @@
 //! The writer refuses what the reader would not read back as the same cube, with a named
 //! reason, and it never returns partial text.
 
+use crate::encoding::{Candidate, Encoding, comment_text, read_comment};
 use crate::model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d};
 use crate::parse::diag::Sink;
 use crate::parse::keyword::classify_keyword;
@@ -101,6 +102,8 @@ pub enum TextError {
     Padding,
     /// An extra key or rest holds non-ASCII text.
     NonAscii,
+    /// The comment would be read as the `lut-rs` encoding comment.
+    EncodingMarker,
 }
 
 /// Why [`write`] refused a cube.
@@ -174,6 +177,7 @@ impl fmt::Display for TextError {
             Self::Hash => f.write_str("contains #"),
             Self::Padding => f.write_str("starts or ends with a space or tab"),
             Self::NonAscii => f.write_str("contains non-ASCII text"),
+            Self::EncodingMarker => f.write_str("would be read as the lut-rs encoding comment"),
         }
     }
 }
@@ -348,6 +352,10 @@ fn refusal(cube: &Cube, opts: &WriteOptions) -> Option<WriteError> {
         if len > MAX_LINE_BYTES {
             return Some(text_error(field, TextError::TooLong { len }));
         }
+        // The reader would take it for the encoding comment, well-formed or not.
+        if read_comment(comment.as_bytes()) != Candidate::NotOurs {
+            return Some(text_error(field, TextError::EncodingMarker));
+        }
     }
     if let Some(title) = &cube.title {
         if title.contains('"') {
@@ -461,6 +469,13 @@ fn differs_from_unit(domain: Domain) -> bool {
 /// The text of a cube that has passed `refusal`.
 fn render(cube: &Cube, opts: &WriteOptions) -> String {
     let mut out = String::new();
+    // Line 0: the encoding comment, when either side is known (DEC-015).
+    if cube.encoding != Encoding::UNKNOWN {
+        put(
+            &mut out,
+            format_args!("#{}\n", comment_text(&cube.encoding)),
+        );
+    }
     for comment in &cube.comments {
         put(&mut out, format_args!("#{comment}\n"));
     }
