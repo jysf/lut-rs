@@ -8,22 +8,20 @@
 real cost — the implementer for build, the reviewer for verify):
 
 ```
-Append your cycle's entry to the spec front-matter `cost.sessions` with:
-  - cycle: <build|verify>
-    agent: <the model/tool you ran as>
-    interface: <claude-code | api | ollama | other>
+Fill the handoff's `handback:` block with your cycle's cost:
+    agent: <the model you actually ran as>
     basis: <transcript | agent-result | slash-cost | api-usage | estimate>
-    tokens_total: <REAL number from your interface>   # /cost, the API usage
-    estimated_usd: <REAL estimate>                     # object, or your tool's
-    duration_minutes: <REAL minutes>                   # cost report
-    recorded_at: <YYYY-MM-DD>
-    notes: "<one line>"
-Do NOT invent or null these. Measure from your own transcript where you have
-one (docs/cost-tracking.md "Measuring a cycle": dedupe by message.id, max output
-per message; `/cost` in the desktop Code tab reports context size, not spend),
-otherwise the `usage` object on an API call or whatever your agent reports, and
-say which in `basis`. If you cannot write the spec directly, carry the number across
-in the handoff's `## Completion` block so the ship step can record it.
+    tokens_total: <REAL number from your interface>   # transcript, the API
+    estimated_usd: <REAL estimate, or null if unpriced> # usage object, or your
+    duration_minutes: <REAL minutes>                   # tool's cost report
+Do NOT write the spec's `cost.sessions` yourself: `just handback-sync` is its
+only writer, and copies these fields across. Do NOT invent or null tokens_total.
+Measure from your own transcript where you have one (docs/cost-tracking.md
+"Measuring a cycle": dedupe by message.id, max output per message; `/cost` in
+the desktop Code tab reports context size, not spend), otherwise the `usage`
+object on an API call or whatever your agent reports, and say which in `basis`.
+A figure you take before your last commit is a floor: say "floor" in the notes,
+and the orchestrator re-sums it from the transcript after the session ends.
 ```
 
 **For the ship step's bookkeeping** (whoever ships confirms the numbers landed):
@@ -38,6 +36,7 @@ docs/cost-tracking.md "Pricing". Not tokens_total × one rate: that overstated
 Leave design/ship (main-loop) numerics null with a
 "main-loop, not separately metered" note.
 Compute cost.totals: tokens_total = sum of non-null sessions (use 0, not null,
-for the placeholder), estimated_usd = sum, session_count = number of cycles.
+for the placeholder), estimated_usd = sum, or null when no session is priced
+(0.00 would read as free), session_count = number of cycles.
 Then `just cost-audit` must pass before the spec is considered shipped.
 ```

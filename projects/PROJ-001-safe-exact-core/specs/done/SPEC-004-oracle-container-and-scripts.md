@@ -129,7 +129,7 @@ cost:
       notes: "main-loop, not separately metered"
   totals:
     tokens_total: 26539620
-    estimated_usd: 0.00
+    estimated_usd: null
     session_count: 6
 shipped_at: 2026-12-03
 ---

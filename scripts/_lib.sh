@@ -1434,11 +1434,28 @@ count_cost_sessions() {
 # half of ship bookkeeping — crustyimg/zany harvest). Rewrites the three
 # 4-space totals fields; leaves sessions untouched. The 4-space indent
 # disambiguates totals.estimated_usd from a session's 6-space estimated_usd.
+# True if at least one cost session carries a numeric estimated_usd.
+has_cost_usd() {
+    awk '
+        /^---$/ { fm = !fm; next }
+        !fm { next }
+        /^cost:/ { in_cost = 1; next }
+        in_cost && /^[a-zA-Z_]/ { in_cost = 0 }
+        in_cost && /^  sessions:/ { in_sessions = 1; next }
+        in_cost && in_sessions && /^  [a-zA-Z_]/ { in_sessions = 0 }
+        in_sessions && /^      estimated_usd:/ && $2 ~ /^[0-9]+(\.[0-9]+)?$/ { found = 1 }
+        END { exit !found }
+    ' "$1"
+}
+
 write_cost_totals() {
     local file="$1"
     local tok usd cnt
     tok=$(sum_cost_tokens_for_spec "$file")
     usd=$(sum_cost_usd_for_spec "$file")
+    # A total of 0.00 over sessions that all have a null estimated_usd reads as
+    # free, not unknown: write null unless at least one session has a price.
+    if ! has_cost_usd "$file"; then usd=null; fi
     cnt=$(count_cost_sessions "$file")
     awk -v tok="$tok" -v usd="$usd" -v cnt="$cnt" '
         /^---$/ { fm = !fm; print; next }

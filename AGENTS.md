@@ -665,6 +665,40 @@ expected size *actually* landed in — at which point the size you assign double
 as a token estimate, measured from this repo rather than guessed. None of this
 gates anything; the feedback loop is the whole value.
 
+**Design checklist** (codified from STAGE-001 and STAGE-002; the signal id
+that raised each line is in brackets, see `/guidance/signals.yaml`). Before
+writing the handoff:
+
+1. **Nearest wrong behaviour.** For every rule, ask whether a check can tell the
+   right call from the nearest wrong one that gives the same output, and name the
+   margin at which a just-over case must still fail.
+   [`value-independent-checks-limits`]
+2. **Token rules.** A paragraph that defines a token rule names where the token
+   starts, where it ends (its end delimiter) and which layer owns the rule.
+   [`spec-token-end-delimiter`]
+3. **Probe the corpus.** Before pinning expected outcomes, run the existing layer
+   and the oracle tools over every corpus file the spec touches and record what
+   they do; a coarse expected column can pass for the wrong reason.
+   [`design-probe-corpus`]
+4. **Checkers get their own red cases.** A spec that adds a checker, oracle
+   script or gate lists that checker's own end-to-end red cases, each next to a
+   passing control and each failing for its own named cause, not just its exit
+   code. Make the decision a pure function over results where you can.
+   [`harness-red-end-to-end`]
+5. **Pinned lists.** Pin a list against an independent source (the brief's
+   table, a sidecar), or loop its red case over every member; a literal in the
+   same file does not catch a consistent edit of list and pin.
+   [`pinned-list-same-file`]
+6. **Where a case can run.** Say which red cases only the container or CI can
+   show, and which need the network; probe each network claim with a seeded
+   cache. [`selftest-host-cannot-show-strict-red`, `probe-network-claims`]
+7. **Test-only hooks.** Name every test-only hook and its exit code, which must
+   be one no real run produces, and show it red when a caller sets it.
+   [`test-hook-exit-code`]
+8. **Re-read before handoff.** Re-read each Failing Test against each Output and
+   acceptance line for wording conflicts: a delegated builder cannot ask.
+   [`corpus-spec-wording-conflicts`]
+
 ### During **build** (implementer reads this)
 
 Before writing code:
@@ -684,7 +718,10 @@ When done:
 3. Fill the handoff's `handback:` block, including a real `tokens_total`.
    **Do not write the spec's `cost.sessions` yourself** — the orchestrator's
    `just handback-sync` transcribes it. One owner per field: when both the
-   agent and the script wrote it, cycles landed twice.
+   agent and the script wrote it, cycles landed twice. A figure you take
+   before your last commit is a floor: say so; the orchestrator re-sums it
+   from the transcript after the session ends.
+   [`build-prompt-cost-writer`, `cost-sum-after-final-commit`]
 4. Create `DEC-*` files for non-trivial implementer decisions. When a
    decision is tied to specific code, fill in its `affected_scope`
    with the path globs it governs (e.g. `src/lib/log.ts`,
@@ -712,6 +749,21 @@ Check:
    config takes effect), was the *behavioral* surface actually exercised — not
    just the shape validated (§12 behavioral pre-flight)? This is the class that
    escapes.
+
+How to run the mutation pass (codified from STAGE-002; signal ids in brackets):
+
+- **Whole families in round 1.** For each rule, write every edge as one mutant
+  family in the first round (start, end delimiter, spelling, position), rather
+  than finding one to three neighbours per round. [`mutant-family-first-round`]
+- **Stop rule.** A surviving mutant goes on the punch list only if it changes
+  output on input a real file could contain. Record equivalent and exotic
+  survivors as accepted residue, with the inputs you tried. [`verify-stop-rule`]
+- **Harness mutants come in pairs.** A mutant of the test harness alone shows
+  nothing; pair it with a real-code fault that only that harness reaches.
+  [`harness-mutant-needs-pair`]
+- **CI claims.** Before claiming a CI step ran or was not skipped, read the job
+  log through `gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`;
+  `gh run view --log` can drop whole steps. [`gh-run-log-drops-steps`]
 
 For check 3, run `just decisions-audit --changed main` (your default
 branch) — it flags which `DEC-*` records govern the files the implementer
