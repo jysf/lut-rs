@@ -30,7 +30,7 @@ questions:
   - id: ocio-default-interp
     question: "What do OCIO's INTERP_DEFAULT and INTERP_BEST resolve to for 3D LUTs in the pinned version?"
     priority: medium
-    status: open
+    status: answered
     raised_by: claude
     raised_at: 2026-12-02
     assigned_to: null
@@ -44,6 +44,9 @@ questions:
       probe; ffmpeg 9.0.2 lut3d with no interp equals tetrahedral. Self-test cases
       ocio_default_is_linear, ocio_best_is_tetrahedral, ffmpeg_default_is_tetrahedral;
       details in oracle/FINDINGS.md. The architect closes this.
+      Answered 2026-12-07 (user, STAGE-003 frame): on the pinned OCIO 2.6.0, INTERP_DEFAULT is trilinear
+      and INTERP_BEST is tetrahedral (SPEC-004, oracle/FINDINGS.md). The harness keeps selecting the
+      interpolation explicitly, so neither default is relied on.
 
   - id: identity-baseline
     question: "DEC-009's 99.9% exact for ffmpeg u16 and its implied identity-at-zero-error do not hold for an identity LUT in either tool; what tolerances replace them, and for lut1d beyond linear?"
@@ -102,12 +105,14 @@ questions:
   - id: extrapolation-setting
     question: "Should an opt-in linear extrapolation beyond the domain be offered instead of clamping?"
     priority: low
-    status: open
+    status: answered
     raised_by: claude
     raised_at: 2026-12-02
     assigned_to: null
     notes: |
       Clamp only in v0.1; reconsider in v0.2 if a real use appears.
+      Answered 2026-12-07 (user, STAGE-003 frame): clamp only in v0.1 (DEC-006). An opt-in
+      extrapolation setting is a v0.2 idea, reconsidered only if a real use appears.
 
   - id: dev-dependency-licence-coverage
     question: "How does the cargo-deny gate cover dev-dependencies (a GPL path crate as a dev-dependency was not flagged), and does lut-cube need a licenses.clarify entry?"
