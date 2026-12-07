@@ -108,7 +108,7 @@ features (resample, compose, compare) in the way.
 
 - [x] STAGE-001 (shipped on 2026-12-03) Foundations: crate skeleton and CI gates, table types and construction, oracle harness and corpus
 - [x] STAGE-002 (shipped on 2026-12-07) Cube I/O: Adobe parser with size limits, Resolve dialect and shaper, error taxonomy with security fixtures and fuzzing, writer, encoding metadata
-- [ ] STAGE-003 (not yet framed) Evaluation: trilinear, tetrahedral, apply paths and strength
+- [ ] STAGE-003 (proposed) Evaluation: trilinear, tetrahedral, apply paths and strength
 - [ ] STAGE-004 (not yet framed) GPU, performance and release: GPU export, benchmarks, v0.1 release
 
 **Count:** 2 shipped / 0 active / 2 pending
