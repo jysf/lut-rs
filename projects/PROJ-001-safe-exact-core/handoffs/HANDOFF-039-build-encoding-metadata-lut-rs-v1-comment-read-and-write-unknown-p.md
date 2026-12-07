@@ -58,7 +58,7 @@ handback:
   pr: 60
   completed_at: 2026-12-06         # YYYY-MM-DD
   notes: "tokens_total is the deduplicated transcript of this build session (floor): input, cache creation, cache read and output, each message.id once, output at its maximum. It is cache-read dominated, a spend indicator and not a measure of effort. estimated_usd is null because no list rates for claude-sonnet-5-5 are recorded in the repository."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-06
 ---
 
 # HANDOFF-039: Encoding metadata: `# lut-rs v1:` comment read and write
