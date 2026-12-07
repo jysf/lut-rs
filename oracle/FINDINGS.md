@@ -154,10 +154,10 @@ in the manifest.
 `tests/corpus/regen_tier2.sh --check` re-bakes the tier-2 files with the native `ociobakelut`. On
 `ubuntu-24.04` all five files equal the committed (container) bytes. On macOS the same three files as
 before differ (`iridas_acescg_to_srgb_17`, `resolve_3d_acescg_to_srgb_17`, `resolve_shaper_3d_17`;
-`tests/corpus/README.md`), so the native job sets `CORPUS_ASSUME_HOST=1` and reports them as
-informational; the `container` job stays strict. Run locally on macOS in native mode, the script
-needs `CORPUS_ASSUME_HOST=1` for the same reason (it decides that leniency from `ORACLE_HOST`, which
-native mode does not set).
+`tests/corpus/README.md`). The script follows the run's mode (`oracle/run.sh --mode`): native and
+host are lenient for the files whose sidecar says `host_differs: yes` and report them as
+informational; the `container` job is strict. So the native job, and a local run on macOS in the
+default mode, need no variable (SPEC-013). `CORPUS_ASSUME_HOST=1` or `0` still overrides the mode.
 
 ### What only the container shows
 

@@ -17,6 +17,9 @@
 # all. A tool that is missing or broken is never a "reject": a reject is the tool's own refusal
 # of the file (OCIO: "OCIO failed on", ffmpeg: "ffmpeg failed (exit").
 #
+# WRITE_ORACLE_SELFTEST_ONLY=<case> is a test-only hook: --selftest runs just that case (the
+# self-test's own proof that `ffmpeg-missing` does not lean on an earlier case).
+#
 # WRITE_ORACLE_FAULT=truncate drops the last data row of every written file before the tools
 # run, so every `load` row must mismatch. This is not run in CI, because the oracle is not.
 
@@ -28,14 +31,25 @@ root=$(cd "$here/.." && pwd)
 tsv=${WRITE_ORACLE_TSV:-$here/write_oracle.tsv}
 
 if [ "${1:-}" = --selftest ]; then
+    only=${WRITE_ORACLE_SELFTEST_ONLY:-}
     run_case() {
         label=$1
         expected=$2
         shift 2
+        if [ -n "$only" ] && [ "$only" != "$label" ]; then return 0; fi
         rc=0
-        "$@" >/dev/null 2>&1 || rc=$?
+        out=$(mktemp)
+        "$@" >"$out" 2>&1 || rc=$?
         printf 'selftest\t%s\texit %s\texpected %s\n' "$label" "$rc" "$expected"
-        [ "$rc" -eq "$expected" ]
+        # WANT_TEXT (set by the caller for one case) must be in the output: the exit code alone
+        # cannot tell the reason, since a missing python also exits 2.
+        ok=1
+        if [ -n "${WANT_TEXT:-}" ] && ! grep -q "$WANT_TEXT" "$out"; then
+            printf 'selftest\t%s\tno "%s" in the output\n' "$label" "$WANT_TEXT"
+            ok=0
+        fi
+        rm -f "$out"
+        [ "$rc" -eq "$expected" ] && [ "$ok" -eq 1 ]
     }
     status=0
     run_case control 0 sh "$0" || status=1
@@ -45,8 +59,20 @@ if [ "${1:-}" = --selftest ]; then
     # oracle.py runs here but ffmpeg is missing: it exits 2 with a message that is not a refusal
     # of the file, so the script must exit 2 too (not count every exit 2 as a reject). The
     # python is the native venv's, which has PyOpenColorIO; FFMPEG is honoured in host mode.
-    venv_python=$(sh "$root/oracle/native.sh" paths | sed -n 's/^ORACLE_PYTHON=//p')
-    run_case ffmpeg-missing 2 env ORACLE_HOST=1 ORACLE_PYTHON="$venv_python" FFMPEG=/nonexistent/ffmpeg sh "$0" || status=1
+    # The venv is provisioned here (built if missing, checked if there), so this case does not
+    # depend on the control case having done it. If that fails, the case fails for that reason, not
+    # with an exit 2 that the case under test would also give.
+    if [ -z "$only" ] || [ "$only" = ffmpeg-missing ]; then
+        if sh "$root/oracle/native.sh" provision venv >/dev/null 2>&1; then
+            venv_python=$(sh "$root/oracle/native.sh" paths | sed -n 's/^ORACLE_PYTHON=//p')
+            WANT_TEXT='ffmpeg could not be run'
+            run_case ffmpeg-missing 2 env ORACLE_HOST=1 ORACLE_PYTHON="$venv_python" FFMPEG=/nonexistent/ffmpeg sh "$0" || status=1
+            WANT_TEXT=
+        else
+            printf 'selftest\tffmpeg-missing: native venv not available\n'
+            status=1
+        fi
+    fi
     # One quoted reason in a copy of the TSV is wrong: the message does not contain it, exit 1.
     doctored=$(mktemp)
     sed "s/Unsupported tag: 'TITLE'/Unsupported tag: 'FOO'/" "$tsv" >"$doctored"

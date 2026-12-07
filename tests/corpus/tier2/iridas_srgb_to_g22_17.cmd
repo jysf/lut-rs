@@ -4,3 +4,4 @@ config: cg-config-v5.0.0_aces-v2.1_ocio-v2.6, built into OpenColorIO 2.6.0
 ocio_version: 2.6.0
 sha256: 873615c13ed7e28032610abb381b5ad58f3e6016b3613d3a68fcc2f652905269
 produced_by: the pinned container (CI run, linux x86_64)
+host_differs: no

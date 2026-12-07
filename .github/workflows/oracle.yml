@@ -72,17 +72,20 @@ jobs:
         run: cat ~/.cache/lut-rs-oracle/ffmpeg-*/MANIFEST
 
       # Tier-2 bytes are the container's. Natively the three files known to differ on another
-      # build (tests/corpus/README.md) are informational (CORPUS_ASSUME_HOST); the container job
-      # is the strict one.
+      # build (tests/corpus/README.md) are informational, because the script follows the run's
+      # mode (native); the container job is the strict one. No override variable is set here.
       - name: Re-bake the tier-2 corpus and compare bytes
         env:
-          CORPUS_ASSUME_HOST: "1"
           CORPUS_FRESH_DIR: ${{ runner.temp }}/tier2-fresh
         run: ./tests/corpus/regen_tier2.sh --check
 
       - name: Show the tier-2 check red against damaged copies
         if: always()
         run: ./tests/corpus/regen_tier2.sh --selftest
+
+      - name: Show the OCIO observer's version check red (a stub tool)
+        if: always()
+        run: ./tests/corpus/observe_ocio.sh --selftest
 
       - name: Show the tier-4 fetcher's rules red (no network needed)
         if: always()

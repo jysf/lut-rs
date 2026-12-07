@@ -61,7 +61,7 @@ pub enum WarningKind {
     KeywordCase,
     /// A number with a trailing dot, such as `5.`.
     NumberTrailingDot,
-    /// Valid non-ASCII text in a comment.
+    /// Valid non-ASCII text in a comment or `TITLE` text.
     NonAsciiText,
     /// A keyword the reader does not know; kept in `Cube::extra`.
     UnknownKeyword,
@@ -91,7 +91,7 @@ impl fmt::Display for WarningKind {
             Self::BlankLine => "blank line",
             Self::KeywordCase => "keyword is not in upper case",
             Self::NumberTrailingDot => "number has a trailing dot",
-            Self::NonAsciiText => "non-ASCII text in a comment",
+            Self::NonAsciiText => "non-ASCII text in a comment or title",
             Self::UnknownKeyword => "unknown keyword",
             Self::UnquotedTitle => "title is not a quoted string",
             Self::TitleTrailingText => "text after the closing quote of the title",
@@ -711,5 +711,60 @@ mod tests {
         assert_eq!(column_at(0), 1);
         assert_eq!(column_at(249), 250);
         assert_eq!(column_at(usize::MAX), u32::MAX);
+    }
+
+    /// The tables in `docs/api-contract.md` have one row per kind and no row for a kind that
+    /// does not exist (SPEC-010, SPEC-013). The lists come from `variant_names!`, whose `match`
+    /// has no wildcard, so a new variant does not compile until it is listed here, and then
+    /// the doc must have its row.
+    #[test]
+    fn api_contract_lists_every_kind() {
+        use crate::doc_kinds::check_table;
+        let errors = variant_names!(
+            ParseErrorKind;
+            BadNumber,
+            SizeOutOfRange,
+            TooLarge,
+            NonAscii,
+            InvalidUtf8,
+            LineTooLong,
+            Strict,
+            RepeatedKeyword,
+            RowCount,
+            BadDomain,
+            MissingSize,
+            ValueCount
+        );
+        let warnings = variant_names!(
+            WarningKind;
+            Bom,
+            Crlf,
+            LoneCr,
+            LineTooLong,
+            IndentedComment,
+            TrailingComment,
+            BlankLine,
+            KeywordCase,
+            NumberTrailingDot,
+            NonAsciiText,
+            UnknownKeyword,
+            UnquotedTitle,
+            TitleTrailingText,
+            KeywordAfterData,
+            DialectMix,
+            UnusedRange,
+            EncodingComment
+        );
+        let reasons = variant_names!(
+            NumberError;
+            Empty,
+            BadCharacter,
+            NoDigits,
+            BadExponent,
+            TooLarge
+        );
+        check_table("Error kinds", &errors);
+        check_table("Warning kinds", &warnings);
+        check_table("Number error reasons", &reasons);
     }
 }

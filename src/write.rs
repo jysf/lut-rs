@@ -556,3 +556,41 @@ pub fn write(cube: &Cube, opts: &WriteOptions) -> Result<String, WriteError> {
         None => Ok(render(cube, opts)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{TextError, WriteError};
+    use crate::doc_kinds::check_named_in_section;
+
+    /// Every `WriteError` and `TextError` kind is named in the "Writing" section of
+    /// `docs/api-contract.md` (SPEC-013). That section holds prose and a field table, not a
+    /// table with one row per kind, so the check is one way: each kind is named. The lists come
+    /// from `variant_names!`, whose `match` has no wildcard, so a new variant does not compile
+    /// until it is listed here.
+    #[test]
+    fn api_contract_names_every_write_kind() {
+        let write_errors = variant_names!(
+            WriteError;
+            Precision,
+            ShaperNeedsResolve,
+            VideoRangeNeedsResolve,
+            Text,
+            PerChannelDomain,
+            DomainTooLarge,
+            ValueTooLarge
+        );
+        let text_errors = variant_names!(
+            TextError;
+            LineBreak,
+            TooLong,
+            Quote,
+            NotUnknownKeyword,
+            Hash,
+            Padding,
+            NonAscii,
+            EncodingMarker
+        );
+        check_named_in_section("Writing", &write_errors);
+        check_named_in_section("Writing", &text_errors);
+    }
+}

@@ -11,6 +11,8 @@
 #                    still insists the compiler reports exactly rustc 1.90.0.
 #   FUZZ_TOOLCHAIN   toolchain the `fuzz` gate runs on (default nightly-2026-07-11, DEC-014).
 #   FUZZ_SECONDS     seconds each fuzz target runs (default 600, DEC-010).
+#   LUT_RS_SINGLE_ALLOC_LIMIT  bytes for memory_bound's single-allocation ceiling; unset, the
+#                    gate derives it from FUZZ_MALLOC_LIMIT_MB (the gate self-test sets it lower).
 #
 # The other gates use the `cargo` found on PATH (rust-toolchain.toml selects stable
 # when that is the rustup proxy). Each gate prints what it runs and exits non-zero
@@ -21,6 +23,10 @@ set -eu
 cd "$(dirname "$0")/.."
 
 GATES="fmt clippy test msrv nostd wasm-build wasm-test deny zero-deps"
+
+# libFuzzer's -malloc_limit_mb for every fuzz target (DEC-014), and, in bytes, memory_bound's
+# single-allocation ceiling: one number, so the two cannot drift apart (SPEC-013).
+FUZZ_MALLOC_LIMIT_MB=2
 
 run() {
     printf '+ %s\n' "$*"
@@ -106,10 +112,12 @@ gate_fuzz() {
         # corpus after it is read-only seed material.
         mkdir -p "fuzz/corpus/$target"
         run cargo "+$toolchain" fuzz run "$target" "fuzz/corpus/$target" tests/corpus/tier1 -- \
-            "-max_total_time=$seconds" -max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048 \
+            "-max_total_time=$seconds" -max_len=65536 "-malloc_limit_mb=$FUZZ_MALLOC_LIMIT_MB" -rss_limit_mb=2048 \
             -print_final_stats=1
     done
-    run cargo "+$toolchain" run --manifest-path fuzz/Cargo.toml --release --bin memory_bound
+    # The ceiling in bytes, unless the caller set one (the gate self-test's `fuzz-single-alloc`).
+    single_alloc_limit=${LUT_RS_SINGLE_ALLOC_LIMIT:-$((FUZZ_MALLOC_LIMIT_MB * 1048576))}
+    run env "LUT_RS_SINGLE_ALLOC_LIMIT=$single_alloc_limit" cargo "+$toolchain" run --manifest-path fuzz/Cargo.toml --release --bin memory_bound
     lock_after=$(cksum <fuzz/Cargo.lock)
     if [ "$lock_before" != "$lock_after" ]; then
         printf 'fuzz: fuzz/Cargo.lock changed during the gate\n' >&2

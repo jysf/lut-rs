@@ -271,6 +271,9 @@ nested() {
     [ "$n_rc" -eq "$n_want" ] || fail "pins_match call site, $n_name: exit $n_rc, wanted $n_want: $(tail -n 2 "$T/nested.out")"
     if [ "$n_ok" -eq 0 ]; then
         grep -q "pins_match: python $n_ver" "$T/nested.out" || fail "pins_match call site, $n_name: no python message: $(tail -n 2 "$T/nested.out")"
+    else
+        # Exit 77 alone is not proof the pins block passed: only the hook's own line is.
+        grep -q '^selftest: stopped after pins_match: ' "$T/nested.out" || fail "pins_match call site, $n_name: exit 77 without the hook's line: $(tail -n 2 "$T/nested.out")"
     fi
 }
 nested default_exact_ok 0 "" 3.12.12

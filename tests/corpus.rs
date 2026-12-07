@@ -2598,6 +2598,45 @@ fn tier1_property_checks() {
     assert!(check_property("not_a_row", b"").is_err());
 }
 
+/// The tier-2 files whose bytes the macOS host prints differently from the pinned container
+/// (`tests/corpus/README.md`), and the two that it prints identically. The same facts are in each
+/// sidecar's `host_differs:` line, which `regen_tier2.sh` reads; the list is held here as literals,
+/// in a different file from the sidecars it checks, so a change to one side alone fails and a
+/// consistent edit of both is a deliberate act.
+const TIER2_HOST_DIFFERS: [(&str, &str); 5] = [
+    ("iridas_acescg_to_srgb_17", "yes"),
+    ("iridas_srgb_to_g22_17", "no"),
+    ("resolve_1d_srgb_to_g22_17", "no"),
+    ("resolve_3d_acescg_to_srgb_17", "yes"),
+    ("resolve_shaper_3d_17", "yes"),
+];
+
+#[test]
+fn tier2_host_differs_pinned() {
+    let root = corpus_root();
+    let mut found: Vec<(String, String)> = Vec::new();
+    for rel in list_files(&root)
+        .iter()
+        .filter(|f| f.starts_with("tier2/") && f.ends_with(".cmd"))
+    {
+        let text = read_text(&root, rel).expect("the sidecar is readable");
+        let name = rel
+            .trim_start_matches("tier2/")
+            .trim_end_matches(".cmd")
+            .to_string();
+        let value = sidecar_value(&text, "host_differs")
+            .unwrap_or("<missing>")
+            .to_string();
+        found.push((name, value));
+    }
+    found.sort();
+    let expected: Vec<(String, String)> = TIER2_HOST_DIFFERS
+        .iter()
+        .map(|(n, v)| (n.to_string(), v.to_string()))
+        .collect();
+    assert_eq!(found, expected);
+}
+
 #[test]
 fn notice_matches_files() {
     let root = corpus_root();
