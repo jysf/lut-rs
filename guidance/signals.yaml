@@ -314,14 +314,14 @@ signals:
   - id: red-case-both-sides
     type: lesson
     summary: "A red case for a two-sided comparison (lenient and strict columns, expected and observed) should doctor each side, or a check that compares only one side passes."
-    evidence: "SPEC-008 round 2: X3c (pinned-vs-manifest check comparing only the lenient column) survived because the one red case doctors a lenient cell"
+    evidence: "SPEC-008 round 2: X3c (pinned-vs-manifest check comparing only the lenient column) survived because the one red case doctors a lenient cell; SPEC-014 round 1: brief_cells_match_outcomes had one in-test mutant per check, so the DEC-015 filter prefix, the DEC strict side and the primary lenient side were unpinned, each letting a real outcome change in generator and manifest together pass"
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
     last_touched: 2026-12-07
     raised_by: claude
-    notes: "Related to harness-mutant-needs-pair. Fix for this case carried to SPEC-013 (X3c, X4). Stage-close STAGE-002 2026-12-07: watch at N=1; the SPEC-008 case was fixed in SPEC-013."
+    notes: "Related to harness-mutant-needs-pair. Fix for this case carried to SPEC-013 (X3c, X4). Stage-close STAGE-002 2026-12-07: watch at N=1; the SPEC-008 case was fixed in SPEC-013. N=2 (SPEC-014, also each prefix of a filter)."
   - id: design-probe-corpus
     type: lesson
     summary: "Before pinning expected outcomes, run the existing layer over every corpus file at design time; a coarse manifest column can pass for the wrong reason."
@@ -391,7 +391,7 @@ signals:
   - id: estimate-low-by-half
     type: process-debt
     summary: "tokens_estimate at design has come in about half the actual for two specs running; the design estimate should count the oracle scripts, fuzz targets and gate cases as separate work."
-    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012)"
+    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012); SPEC-014: 55M estimated, 57.66M actual (about 5% over)"
     bar: null
     status: open
     disposition_at: project-close
@@ -410,3 +410,14 @@ signals:
     last_touched: 2026-12-07
     raised_by: claude
     notes: "Related to spec-token-end-delimiter. Candidate addition to the spec template's Nearest wrong behaviour guidance and to the generators' text menus. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1."
+  - id: grep-tab-bsd-vs-gnu
+    type: lesson
+    summary: "BSD grep and ugrep (macOS) expand \\t in a pattern and GNU grep does not; a tab-pattern mutant in a shell self-test cannot be shown red on a Mac, only on the Linux CI legs. Write tabs through a variable."
+    evidence: "SPEC-014 round 1: the observe_ocio.sh grep pattern written as '^\\t<' survived on macOS; the PR's $tab form is portable"
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-07
+    last_touched: 2026-12-07
+    raised_by: claude
+    notes: "Related to selftest-host-cannot-show-strict-red. N=1."
