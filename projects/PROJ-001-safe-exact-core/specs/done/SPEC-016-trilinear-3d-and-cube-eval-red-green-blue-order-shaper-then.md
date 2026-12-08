@@ -7,19 +7,19 @@
 task:
   id: SPEC-016
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 75
       recorded_at: 2026-12-08
       notes: "Re-summed by the orchestrator from the verify subagent's full transcript (72 messages, each message.id once at its largest output_tokens). Verdict APPROVED at b474346."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-08
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 43293209
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-08
 ---
 
 # SPEC-016: Trilinear 3D and `Cube::eval`: red, green, blue order, shaper then main, affine exactness and the identity bound, `Interp`, and the `eval` fuzz target
@@ -351,34 +361,26 @@ Written before the build and watched failing first. They cannot compile until `I
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-049) and the verify round (HANDOFF-050); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Put a whole-channel `-0.0`/`+0.0` table in the 3D digest at design. The design named the digest as the zero-sign guard again without giving it such a table; the builder's zero-sign mutant survived until it added one and `negative_zero_tables`. Also state the expected figure per class as one value, not "2.38e-7 or 4 ULP": the builder measured 1.79e-7 (still 4 ULP), and the verifier needed 5 million independent inputs per size to show the probe's 2.38e-7 does not occur. The brief's claim that affine transforms are "reproduced exactly" was wrong: the design probe found it, the build measured it, and the verifier proved the exact subset (dyadic tables on the 2^-10 grid) over all 1025^3 grid inputs. The spec came in at 43.29M against a 45M estimate.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision or template changed. **Signals** in `guidance/signals.yaml`:
+   - New process-debt `sandbox-rejects-eval-word`: the agents' sandbox rejects a shell line containing the word "eval", so the fuzz runs needed a script file. Builder and verifier both hit it; candidate line for `guidance/toolchain-brief.md`.
+   - `commutative-mutant-not-a-kill` gains SPEC-016 evidence: the spec made no such claim, and the verifier recorded the reordered lerp terms as equivalent by construction.
+   - `equivalence-needs-two-faults` gains SPEC-016 evidence: the unreachable fallback arm, made reachable by a second fault, is killed by 11 tests whichever value it returns.
+   - `estimate-low-by-half` gains SPEC-016 evidence (45M estimated, 43.29M actual).
+   **For the user:**
+   - The brief (`docs/brief/lut-rs-technical-brief.md`) says affine transforms baked into a 3D LUT are "reproduced exactly". That is false; `docs/api-contract.md` records what holds. The edit is yours.
+   - The required check `gate fuzz (parse targets, 10 minutes each, then the memory bound)` now also runs the `eval` target. Renaming it means changing branch protection, so it is yours.
+   - Optional: the general-affine paragraph in `docs/api-contract.md` could say, as the identity paragraph does, that its figures are maxima on the stated 50,000-input sample, not bounds for all inputs (500,000 inputs reach 3.07e-7 at N = 2, against a pinned 2.65e-7).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. SPEC-018 adds `Interp::Tetrahedral`; the crate's match on `Interp` has no wildcard, so the new variant is a compile error there until it is handled. SPEC-015's `-0.0` follow-up is closed: the 1D digest now has a `lo = 0` table with `table[0] = -0.0`, and a `t <= 0.0` mutant in `map` fails it.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — build
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, a parsed 3D or shaped `.cube` could not be applied; now `Cube::eval` and `Lut3d::eval` map an RGB triple through it with trilinear interpolation, with output bit-identical on x86_64, aarch64 and wasm32 (3D digest `0x27BB_2836_2328_0340`) and an identity table reproduced within 1 ULP where N - 1 is a power of two and within 4 ULP otherwise.
