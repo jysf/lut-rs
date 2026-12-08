@@ -51,13 +51,13 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 19162794            # REAL combined count — what cost-audit reads
+  tokens_total: 29337260            # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 150
   branch: feat/spec-014-carry-over
   pr: 71
   completed_at: 2026-12-07          # YYYY-MM-DD
-  notes: "Measured from the build subagent's own transcript (each message.id once, largest output_tokens), taken after the last build commit and push but before the final CI wait and PR edits, so it is a floor; re-sum with just handback-sync."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "Covers build plus the verify round 1 rework. Measured from the build subagent's own transcript (each message.id once, largest output_tokens), taken before the rework's CI wait, so it is a floor; re-sum with just handback-sync."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -220,6 +220,16 @@ Survived, with the reason:
 ### Local verification
 
 `REQUIRE_ALL=1 ./ci/gates-selftest.sh`: 32 passed, 0 failed, 0 skipped. `just gates` (fmt, clippy, test, msrv on 1.90.0, nostd, wasm-build, wasm-test under wasmtime, deny, zero-deps): all green. `just validate` and `just decisions-index --check`: green. `regen_tier2.sh --selftest` and `--check` (native: 2 ok, 3 INFO), `observe_ocio.sh --selftest`, `oracle/run.sh selftest` and `oracle/native-selftest.sh`: green.
+
+### Rework (verify round 1 punch list)
+
+Three gaps in `brief_cells_match_outcomes` (`tests/corpus.rs`): each plain mutant of `check_brief_cells` passed the test. Three in-test red cases were added, each failing for its own reason. `cargo test --locked --test corpus brief_cells` (control) prints `test brief_cells_match_outcomes ... ok`. Each mutant was applied to `check_brief_cells`, run, and restored:
+
+1. The DEC filter without `DEC-015 / ` (mutant 1). New case: `encoding_malformed.cube` lenient `accept+warn` to `accept`. Mutant output: `test brief_cells_match_outcomes ... FAILED`, with `encoding_malformed.cube: row `DEC-015 / encoding comment: malformed` says lenient accept / strict accept+warn, DEC_ROWS says lenient accept+warn / strict accept+warn`. KILLED.
+2. The DEC comparison without the strict side (mutant 2). New case: `number_trailing_dot.cube` strict `error` to `accept+warn`. Mutant output: `number_trailing_dot.cube: row `DEC-005 / number grammar: trailing dot` says lenient accept+warn / strict accept+warn, DEC_ROWS says lenient accept+warn / strict error`. KILLED.
+3. The primary comparison without the lenient side (mutant 3). New case: `keyword_case.cube` lenient `accept+warn` to `accept`. Mutant output: `keyword_case.cube: row `Keyword case` says lenient accept / strict error, the brief's cells mean lenient accept+warn / strict error`. KILLED.
+
+No other change. `tokens_total` now covers build plus rework (a floor).
 
 ### Drift and new artifacts
 

@@ -2806,6 +2806,43 @@ fn brief_cells_match_outcomes() {
         ]
     );
 
+    // Each side of each comparison has its own red case (verify round 1): a DEC-015 row (the
+    // DEC-005 mutants above never reach the second prefix of the filter), the strict side of a
+    // DEC row (R4c is lenient-only), and the lenient side of a primary row (R4b is strict-only).
+    let mutant = edited(
+        "encoding_malformed.cube\tDEC-015 / encoding comment: malformed\taccept+warn\taccept+warn\t",
+        "encoding_malformed.cube\tDEC-015 / encoding comment: malformed\taccept\taccept+warn\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "encoding_malformed.cube: row `DEC-015 / encoding comment: malformed` says lenient accept / strict accept+warn, DEC_ROWS says lenient accept+warn / strict accept+warn"
+                .to_string()
+        ]
+    );
+    let mutant = edited(
+        "number_trailing_dot.cube\tDEC-005 / number grammar: trailing dot\taccept+warn\terror\t",
+        "number_trailing_dot.cube\tDEC-005 / number grammar: trailing dot\taccept+warn\taccept+warn\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "number_trailing_dot.cube: row `DEC-005 / number grammar: trailing dot` says lenient accept+warn / strict accept+warn, DEC_ROWS says lenient accept+warn / strict error"
+                .to_string()
+        ]
+    );
+    let mutant = edited(
+        "keyword_case.cube\tKeyword case\taccept+warn\terror\t",
+        "keyword_case.cube\tKeyword case\taccept\terror\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "keyword_case.cube: row `Keyword case` says lenient accept / strict error, the brief's cells mean lenient accept+warn / strict error"
+                .to_string()
+        ]
+    );
+
     // A DEC row present in the manifest but missing from DEC_ROWS.
     assert_eq!(
         check_brief_cells(&brief, &manifest, &BRIEF_CELLS, &DEC_ROWS[1..]),
