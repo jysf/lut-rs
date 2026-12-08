@@ -1,0 +1,284 @@
+#!/bin/sh
+# The per-sample OpenColorIO check (SPEC-017, DEC-009).
+#
+#   oracle/per_sample.sh [--interp trilinear]   check every accepted corpus file, 512 points each
+#   oracle/per_sample.sh --selftest             show each comparison rule red against its fault
+#
+# The accepted set is every tier-1 file that lut-rs accepts (lenient column accept or
+# accept+warn) and OpenColorIO accepts (ocio column accept), plus every file in tier 2 and tier 3.
+# For each file, examples/oracle_samples.rs writes 512 points and lut-rs's output (and a slack for
+# shaped files), `oracle.py ocio-eval --interp linear` evaluates the same points, and
+# `oracle.py compare --max-rel 1e-6` prints one ORACLE line. The last line is
+#
+#   PERSAMPLE files=<n> pass=<n> worst=<max e> worst_file=<name> slack_used=<total>
+#
+# Exit 0 only if every file passed; 1 for a failed comparison, a class or file-count mismatch;
+# 2 for a usage or tool error. The tools come from oracle/run.sh, so ORACLE_MODE (native, the
+# default, or container) picks where OpenColorIO runs; the example always runs on the host with
+# cargo. In container mode the working files are under a directory mounted with ORACLE_MOUNT.
+#
+# Environment, for the self-test only (only `--selftest` and the cases it runs set them):
+#   PERSAMPLE_MANIFEST      another manifest in place of tests/corpus/tier1/MANIFEST.tsv
+#   PERSAMPLE_ONLY          check only these tier-relative names (space separated), after the
+#                           file-count check on the whole list
+#   PERSAMPLE_OCIO_INTERP   the interpolation OCIO is asked for (default linear)
+#   PERSAMPLE_NO_SLACK      1 = compare shaped files without their slack
+# LUT_RS_ORACLE_FAULT selects a fault inside the example (see examples/oracle_samples.rs).
+
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+self=$here/per_sample.sh
+
+# The size of the accepted set. A different count means the corpus or a manifest column moved, and
+# the measurements would silently cover another set.
+EXPECTED_FILES=50
+# The bound of DEC-009's OCIO clause (SPEC-017): e = |a - o| / max(1, |o|), with the slack for
+# shaped files.
+MAX_REL=1e-6
+# The classes `points` writes, in order. examples/oracle_samples.rs holds the same table.
+EXPECTED_CLASSES='corner 8
+node 96
+centre 96
+edge 96
+ood 24
+special 8
+random 184'
+
+usage_error() {
+    echo "per_sample.sh: reason=$1 $2" >&2
+    exit 2
+}
+
+# ---------------------------------------------------------------- the driver
+
+run_driver() {
+    command -v cargo >/dev/null 2>&1 || usage_error harness "cargo is not on PATH"
+    mode=$("$here/run.sh" --mode) || exit 2
+    manifest=${PERSAMPLE_MANIFEST:-$root/tests/corpus/tier1/MANIFEST.tsv}
+    ocio_interp=${PERSAMPLE_OCIO_INTERP:-linear}
+
+    W=$(mktemp -d)
+    trap 'rm -rf "$W"' EXIT INT TERM
+    list=$W/list
+
+    # Tier 1: lenient accepts and OCIO accepts. Comment rows and the header are skipped.
+    awk -F'\t' '!/^#/ && $1 != "file" && $1 != "" && ($3 == "accept" || $3 == "accept+warn") && $5 == "accept" { print "tier1/" $1 }' \
+        "$manifest" >"$list"
+    for tier in tier2 tier3; do
+        for f in "$root/tests/corpus/$tier/"*.cube; do
+            [ -e "$f" ] || continue
+            echo "$tier/$(basename "$f")" >>"$list"
+        done
+    done
+    count=$(wc -l <"$list" | tr -d ' ')
+    if [ "$count" -ne "$EXPECTED_FILES" ]; then
+        echo "per_sample.sh: reason=file_count got $count accepted files, wanted $EXPECTED_FILES" >&2
+        exit 1
+    fi
+    if [ -n "${PERSAMPLE_ONLY:-}" ]; then
+        : >"$W/only"
+        for name in $PERSAMPLE_ONLY; do
+            grep -qx "$name" "$list" || usage_error usage "PERSAMPLE_ONLY names $name, which is not in the accepted set"
+            echo "$name" >>"$W/only"
+        done
+        cp "$W/only" "$list"
+    fi
+
+    cargo build --quiet --release --locked --example oracle_samples --manifest-path "$root/Cargo.toml" ||
+        usage_error harness "cargo build of the oracle_samples example failed"
+    sampler=${CARGO_TARGET_DIR:-$root/target}/release/examples/oracle_samples
+    [ -x "$sampler" ] || usage_error harness "no example binary at $sampler"
+
+    # tool_path NAME: where the oracle's tools see the file NAME of the working directory.
+    if [ "$mode" = container ]; then
+        ORACLE_MOUNT=$W
+        export ORACLE_MOUNT
+        tool_path() { printf '/data/%s' "$1"; }
+    else
+        tool_path() { printf '%s/%s' "$W" "$1"; }
+    fi
+
+    : >"$W/results"
+    files=0
+    passed=0
+    while IFS= read -r name; do
+        files=$((files + 1))
+        rm -f "$W/points.f32" "$W/classes.txt" "$W/lutrs.f32" "$W/slack.f32" "$W/ocio.f32"
+        # The tools read a copy under the working directory, so the path is the same in every mode.
+        cp "$root/tests/corpus/$name" "$W/lut.cube"
+
+        "$sampler" points "$root/tests/corpus/$name" "$W/points.f32" "$W/classes.txt" ||
+            usage_error harness "$name: the points step failed"
+        if [ "$(cat "$W/classes.txt")" != "$EXPECTED_CLASSES" ]; then
+            echo "per_sample.sh: reason=sample_classes $name: the sample classes are not the expected set: $(tr '\n' ',' <"$W/classes.txt")" >&2
+            exit 1
+        fi
+        body=$("$sampler" run "$root/tests/corpus/$name" "$W/points.f32" "$W/lutrs.f32" "$W/slack.f32") ||
+            usage_error harness "$name: the run step failed"
+
+        "$here/run.sh" ocio-eval --lut "$(tool_path lut.cube)" --interp "$ocio_interp" \
+            --points "$(tool_path points.f32)" --out "$(tool_path ocio.f32)" >/dev/null ||
+            usage_error harness "$name: ocio-eval failed"
+
+        # Only a shaped file gets its slack: it is the one body whose output depends on a value
+        # that is itself rounded (the shaper's), so a slack on any other body would hide a fault.
+        slack_arg=
+        case $body in
+            body=shaped*)
+                if [ "${PERSAMPLE_NO_SLACK:-}" != 1 ]; then slack_arg="--slack $(tool_path slack.f32)"; fi
+                ;;
+        esac
+        rc=0
+        # slack_arg is empty or two words, so it is split on purpose.
+        # shellcheck disable=SC2086
+        line=$("$here/run.sh" compare "$(tool_path lutrs.f32)" "$(tool_path ocio.f32)" --kind f32 \
+            --max-rel "$MAX_REL" $slack_arg) || rc=$?
+        printf '%s %s\n' "$name" "$line"
+        if [ "$rc" -eq 2 ]; then
+            usage_error harness "$name: compare failed"
+        fi
+        max=$(printf '%s\n' "$line" | tr ' ' '\n' | sed -n 's/^max=//p')
+        used=$(printf '%s\n' "$line" | tr ' ' '\n' | sed -n 's/^slack_used=//p')
+        printf '%s %s %s\n' "$name" "$max" "${used:-0}" >>"$W/results"
+        if [ "$rc" -eq 0 ]; then passed=$((passed + 1)); fi
+    done <"$list"
+
+    # The worst finite max e over the files (a file with no finite pair has max nan), and the slack
+    # used in total.
+    summary=$(awk '
+        $2 != "nan" && (worst_file == "" || $2 + 0 > worst) { worst = $2 + 0; worst_text = $2; worst_file = $1 }
+        { used += $3 }
+        END { printf "worst=%s worst_file=%s slack_used=%d", (worst_file == "" ? "nan" : worst_text), (worst_file == "" ? "none" : worst_file), used }
+    ' "$W/results")
+    echo "PERSAMPLE files=$files pass=$passed $summary"
+    [ "$passed" -eq "$files" ] || exit 1
+    exit 0
+}
+
+# ---------------------------------------------------------------- --selftest
+
+run_selftest() {
+    T=$(mktemp -d)
+    trap 'rm -rf "$T"' EXIT INT TERM
+
+    fail() {
+        printf 'FAIL %s\n' "$*" >&2
+        exit 1
+    }
+
+    # case_run NAME WANT_RC WANT_REASON [VAR=value ...] -- [ARGS...]
+    #   Run the driver with the given environment and arguments, then assert the exit code and that
+    #   the output carries `reason=WANT_REASON` (on the ORACLE line or the driver's own message).
+    #   The output is left in $T/out for further checks.
+    case_run() {
+        name=$1 want_rc=$2 want_reason=$3
+        shift 3
+        envs=
+        while [ "$1" != -- ]; do
+            envs="$envs $1"
+            shift
+        done
+        shift
+        rc=0
+        # envs is a list of NAME=value words without spaces, so it is split on purpose.
+        # shellcheck disable=SC2086
+        env $envs sh "$self" "$@" >"$T/out" 2>&1 || rc=$?
+        [ "$rc" -eq "$want_rc" ] || fail "$name: exit $rc, wanted $want_rc: $(tail -n 3 "$T/out")"
+        grep -q "reason=$want_reason" "$T/out" || fail "$name: no reason=$want_reason: $(tail -n 3 "$T/out")"
+        printf 'ok   %s\n' "$name"
+    }
+
+    # field FILE KEY: the value of KEY=... on the first ORACLE line of FILE.
+    field() {
+        grep '^[^ ]* ORACLE ' "$1" | head -n 1 | tr ' ' '\n' | sed -n "s/^$2=//p"
+    }
+
+    in_range() {
+        awk -v v="$2" -v lo="$3" -v hi="$4" 'BEGIN { exit !(v + 0 >= lo + 0 && v + 0 <= hi + 0) }' ||
+            fail "$1: $2 is outside [$3, $4]"
+    }
+
+    SHAPER=tier2/resolve_shaper_3d_17.cube
+
+    case_run persample_control 0 ok --
+    grep -q '^PERSAMPLE files=50 pass=50 ' "$T/out" || fail "persample_control: no PERSAMPLE summary of 50 passing files"
+
+    # bump:2e-6 raises the first finite output component by 2e-6 * max(1, |v|), over the bound of 1e-6.
+    case_run persample_bump_over 1 max_rel PERSAMPLE_ONLY=tier1/saturation_half_17.cube LUT_RS_ORACLE_FAULT=bump:2e-6 --
+    in_range "persample_bump_over max" "$(field "$T/out" max)" 1.9e-6 2.3e-6
+    case_run persample_bump_under 0 ok PERSAMPLE_ONLY=tier1/saturation_half_17.cube LUT_RS_ORACLE_FAULT=bump:5e-7 --
+    in_range "persample_bump_under max" "$(field "$T/out" max)" 4.5e-7 6.0e-7
+
+    # The slack is for shaped files only: the same fault on a plain 3D file or a 1D file must still fail.
+    case_run persample_slack_not_global 1 max_rel PERSAMPLE_ONLY=tier1/identity_17.cube LUT_RS_ORACLE_FAULT=bump:2e-6 --
+    case_run persample_slack_not_global_control 0 ok PERSAMPLE_ONLY=tier1/identity_17.cube --
+    case_run persample_slack_not_1d 1 max_rel PERSAMPLE_ONLY=tier1/identity_1d_17.cube LUT_RS_ORACLE_FAULT=bump:2e-6 --
+
+    # The shaper file: passes with the slack, fails without it, and fails for a 16 ULP fault.
+    case_run persample_shaper_control 0 ok PERSAMPLE_ONLY=$SHAPER --
+    case_run persample_shaper_fault 1 max_rel PERSAMPLE_ONLY=$SHAPER LUT_RS_ORACLE_FAULT=shaper-ulp:16 --
+    case_run persample_shaper_needs_slack 1 max_rel PERSAMPLE_ONLY=$SHAPER PERSAMPLE_NO_SLACK=1 --
+
+    # A wrong interpolation on OCIO's side: tetrahedral against lut-rs trilinear, on a file that is
+    # neither separable nor affine.
+    case_run persample_wrong_interp_control 0 ok PERSAMPLE_ONLY=tier2/iridas_acescg_to_srgb_17.cube --
+    case_run persample_wrong_interp 1 max_rel PERSAMPLE_ONLY=tier2/iridas_acescg_to_srgb_17.cube PERSAMPLE_OCIO_INTERP=tetrahedral --
+
+    # A class missing from the sample set.
+    case_run persample_missing_class 1 sample_classes PERSAMPLE_ONLY=tier1/identity_2.cube LUT_RS_ORACLE_FAULT=drop-class:node --
+
+    # The file count: a manifest copy with one accepted row marked as rejected by OCIO.
+    cp "$root/tests/corpus/tier1/MANIFEST.tsv" "$T/manifest-good.tsv"
+    awk -F'\t' -v OFS='\t' '$1 == "identity_2.cube" { $5 = "reject damaged" } { print }' \
+        "$root/tests/corpus/tier1/MANIFEST.tsv" >"$T/manifest-bad.tsv"
+    if cmp -s "$T/manifest-good.tsv" "$T/manifest-bad.tsv"; then fail "persample_file_count: the damaged manifest equals the good one"; fi
+    case_run persample_file_count_control 0 ok PERSAMPLE_MANIFEST="$T/manifest-good.tsv" PERSAMPLE_ONLY=tier1/identity_2.cube --
+    case_run persample_file_count 1 file_count PERSAMPLE_MANIFEST="$T/manifest-bad.tsv" PERSAMPLE_ONLY=tier1/identity_2.cube --
+    grep -q 'got 49' "$T/out" || fail "persample_file_count: the message does not give the count: $(tail -n 2 "$T/out")"
+    grep -q 'wanted 50' "$T/out" || fail "persample_file_count: the message does not give the wanted count: $(tail -n 2 "$T/out")"
+
+    # A non-finite output where OCIO gives a finite one. The control (NaN against NaN in the specials
+    # class) is every passing case above.
+    case_run persample_nonfinite 1 nonfinite PERSAMPLE_ONLY=tier1/identity_17.cube LUT_RS_ORACLE_FAULT=nan-out --
+
+    # Usage errors are exit 2.
+    case_run persample_interp_control 0 ok PERSAMPLE_ONLY=tier1/identity_2.cube -- --interp trilinear
+    case_run persample_unknown_interp 2 unknown_interp PERSAMPLE_ONLY=tier1/identity_2.cube -- --interp cubic
+    case_run persample_unknown_fault_control 0 ok PERSAMPLE_ONLY=tier1/identity_2.cube LUT_RS_ORACLE_FAULT= --
+    case_run persample_unknown_fault 2 harness PERSAMPLE_ONLY=tier1/identity_2.cube LUT_RS_ORACLE_FAULT=bogus --
+
+    # The header reader: a lower-case keyword file and a UTF-8 comment file both reach OCIO.
+    case_run persample_header_reader_case 0 ok PERSAMPLE_ONLY=tier1/keyword_case.cube --
+    case_run persample_header_reader_utf8 0 ok PERSAMPLE_ONLY=tier1/comment_non_ascii.cube --
+
+    echo "per_sample selftest: all cases passed"
+}
+
+# ---------------------------------------------------------------- main
+
+interp=trilinear
+selftest=0
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --selftest) selftest=1 ;;
+        --interp)
+            [ "$#" -ge 2 ] || usage_error usage "--interp needs a value"
+            interp=$2
+            shift
+            ;;
+        *) usage_error usage "unknown argument $1; usage: oracle/per_sample.sh [--interp trilinear] | --selftest" ;;
+    esac
+    shift
+done
+case $interp in
+    trilinear) ;;
+    *) usage_error unknown_interp "--interp $interp: only trilinear is checked here (SPEC-018 adds tetrahedral)" ;;
+esac
+
+if [ "$selftest" -eq 1 ]; then
+    run_selftest
+else
+    run_driver
+fi

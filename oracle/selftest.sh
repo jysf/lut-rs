@@ -373,6 +373,131 @@ mutant_survives mutant_min_exact_slack_1e-5 's/exact < args.min_exact:/exact < a
 expect_exit compare_wrong_bound_for_kind 2 compare "$T/p99-a.f32" "$T/p99-a.f32" --kind f32 --max-codes 1
 pass compare_wrong_bound_for_kind
 
+# ---------------------------------------------------------------- compare --max-rel (SPEC-017)
+
+# write_vals OUT V...: a little-endian f32 file of the given values (Python float syntax, so
+# nan, inf and -inf work).
+write_vals() {
+    out=$1
+    shift
+    "$PY" -c '
+import struct, sys
+vals = [float(v) for v in sys.argv[2:]]
+open(sys.argv[1], "wb").write(struct.pack("<%df" % len(vals), *vals))
+' "$out" "$@"
+}
+
+# The metric is e = |a - o| / max(1, |o|): relative above magnitude 1, absolute below. a is
+# lut-rs, o is OCIO. 1000.0005 and 0.0010005 are 5e-7 from 1000 and 0.001 (after the f32 rounding).
+write_vals "$T/rf-a.f32" 1000.0005 0.0010005
+write_vals "$T/rf-o.f32" 1000 0.001
+cmp_case compare_rel_floor 0 ok "$T/rf-a.f32" "$T/rf-o.f32" --kind f32 --max-rel 1e-6
+in_range "compare_rel_floor max" "$(field max)" 4.8e-7 5.1e-7
+[ "$(field exact)" = 0.0 ] || fail "compare_rel_floor: exact=$(field exact), wanted 0.0"
+[ "$(field slack_used)" = 0 ] || fail "compare_rel_floor: slack_used=$(field slack_used), wanted 0"
+# Red: an absolute reading of the same pair is 4.9e-4 and fails.
+cmp_case compare_rel_floor_abs_red 1 max_abs "$T/rf-a.f32" "$T/rf-o.f32" --kind f32 --max-abs 1e-6
+# Red: a bound below the error fails with max_rel.
+cmp_case compare_rel_red 1 max_rel "$T/rf-a.f32" "$T/rf-o.f32" --kind f32 --max-rel 4e-7
+# Small o: 0.0010005 against 0.001 is 5e-7 under the floor (relative to |o| alone it would be 5e-4).
+write_vals "$T/nf-a.f32" 0.0010005
+write_vals "$T/nf-o.f32" 0.001
+cmp_case compare_rel_floor_small_o 0 ok "$T/nf-a.f32" "$T/nf-o.f32" --kind f32 --max-rel 1e-6
+# At the bound: o = 1, a = 1 + 2^-20 gives e = 2^-20 = 9.5367431640625e-07 exactly.
+write_vals "$T/at-a.f32" 1.00000095367431640625
+write_vals "$T/at-o.f32" 1
+cmp_case compare_rel_at_bound 0 ok "$T/at-a.f32" "$T/at-o.f32" --kind f32 --max-rel 9.5367431640625e-07
+cmp_case compare_rel_just_over 1 max_rel "$T/at-a.f32" "$T/at-o.f32" --kind f32 --max-rel 9.536743164062e-07
+
+# The floor is on o, not a: a = 1000 against o = 0.5 is 999.5 (max(1, |o|) = 1) and fails at 1;
+# with max(1, |a|) it would be 0.9995 and pass. The converse: a = 0.5 against o = 1000 is
+# 0.9995 and passes at 1, and with max(1, |a|) it would be 999.5 and fail.
+write_vals "$T/fs-a.f32" 1000
+write_vals "$T/fs-o.f32" 0.5
+cmp_case compare_rel_floor_side 1 max_rel "$T/fs-a.f32" "$T/fs-o.f32" --kind f32 --max-rel 1
+in_range "compare_rel_floor_side max" "$(field max)" 999.4 999.6
+write_vals "$T/fs2-a.f32" 0.5
+write_vals "$T/fs2-o.f32" 1000
+cmp_case compare_rel_floor_side_converse 0 ok "$T/fs2-a.f32" "$T/fs2-o.f32" --kind f32 --max-rel 1
+in_range "compare_rel_floor_side_converse max" "$(field max)" 0.9994 0.9996
+
+# p99 and max are of e, with the same nearest-rank definition (a = 0, o = i/1000, so e = i/1000).
+cmp_case compare_rel_p99 0 ok "$T/p99-a.f32" "$T/p99-b.f32" --kind f32 --max-rel 0.2
+[ "$(field p99)" = 0.197 ] || fail "compare_rel_p99: p99=$(field p99), wanted 0.197"
+[ "$(field max)" = 0.199 ] || fail "compare_rel_p99: max=$(field max), wanted 0.199"
+[ "$(field exact)" = 0.005 ] || fail "compare_rel_p99: exact=$(field exact), wanted 0.005"
+cmp_case compare_rel_p99_red 1 max_rel "$T/p99-a.f32" "$T/p99-b.f32" --kind f32 --max-rel 0.19
+
+# Exactness is bit for bit: -0.0 against 0.0 passes with e = 0 but is not exact.
+write_vals "$T/nz-a.f32" -0.0
+write_vals "$T/nz-o.f32" 0.0
+cmp_case compare_rel_negative_zero 0 ok "$T/nz-a.f32" "$T/nz-o.f32" --kind f32 --max-rel 1e-6
+[ "$(field exact)" = 0.0 ] || fail "compare_rel_negative_zero: exact=$(field exact), wanted 0.0"
+
+# Non-finite values: the same NaN, or the same infinity, on both sides passes; one side alone or
+# opposite infinities fail with nonfinite (the specials class depends on both halves).
+write_vals "$T/nn-a.f32" nan 1
+write_vals "$T/nn-o.f32" nan 1
+cmp_case compare_nan_both 0 ok "$T/nn-a.f32" "$T/nn-o.f32" --kind f32 --max-rel 1e-6
+[ "$(field exact)" = 1.0 ] || fail "compare_nan_both: exact=$(field exact), wanted 1.0"
+write_vals "$T/nz0-o.f32" 0 1
+cmp_case compare_nan_in_a_only 1 nonfinite "$T/nn-a.f32" "$T/nz0-o.f32" --kind f32 --max-rel 1e-6
+cmp_case compare_nan_in_o_only 1 nonfinite "$T/nz0-o.f32" "$T/nn-a.f32" --kind f32 --max-rel 1e-6
+write_vals "$T/pi.f32" inf 1
+write_vals "$T/ni.f32" -inf 1
+cmp_case compare_inf_same 0 ok "$T/pi.f32" "$T/pi.f32" --kind f32 --max-rel 1e-6
+cmp_case compare_inf_opposite 1 nonfinite "$T/pi.f32" "$T/ni.f32" --kind f32 --max-rel 1e-6
+cmp_case compare_inf_against_finite 1 nonfinite "$T/pi.f32" "$T/nz0-o.f32" --kind f32 --max-rel 1e-6
+cmp_case compare_nan_against_inf 1 nonfinite "$T/nn-a.f32" "$T/pi.f32" --kind f32 --max-rel 1e-6
+
+# The slack: |a - o| <= slack + 2 ulp(o). o = 0.5 (ulp 2^-24), a = o + 2^-18, so the difference is
+# d = 2^-18 and e = d (about 3.8e-6, outside 1e-6). The slack covers it when slack >= d - 2 ulp.
+# The second component is inside max_rel already, with a large slack: it must not be counted.
+write_vals "$T/sl-a.f32" 0.5000038146972656 2
+write_vals "$T/sl-o.f32" 0.5 2
+write_vals "$T/sl-in.f32" 0.000003814697265625 0.001
+write_vals "$T/sl-at.f32" 3.6954879760742188e-06 0.001
+write_vals "$T/sl-out.f32" 3.635883331298828e-06 0.001
+cmp_case compare_slack_red_without 1 max_rel "$T/sl-a.f32" "$T/sl-o.f32" --kind f32 --max-rel 1e-6
+cmp_case compare_slack 0 ok "$T/sl-a.f32" "$T/sl-o.f32" --kind f32 --max-rel 1e-6 --slack "$T/sl-in.f32"
+[ "$(field slack_used)" = 1 ] || fail "compare_slack: slack_used=$(field slack_used), wanted 1"
+# The metric still reports e, not the slack-reduced figure.
+in_range "compare_slack max" "$(field max)" 3.8e-6 3.9e-6
+# At the bound: slack = d - 2 ulp(o) passes exactly, and one ulp less fails.
+cmp_case compare_slack_at_bound 0 ok "$T/sl-a.f32" "$T/sl-o.f32" --kind f32 --max-rel 1e-6 --slack "$T/sl-at.f32"
+[ "$(field slack_used)" = 1 ] || fail "compare_slack_at_bound: slack_used=$(field slack_used), wanted 1"
+cmp_case compare_slack_just_outside 1 max_rel "$T/sl-a.f32" "$T/sl-o.f32" --kind f32 --max-rel 1e-6 --slack "$T/sl-out.f32"
+# A zero slack still allows 2 ulp of o and nothing more: 0.5 + 2 ulp passes, 0.5 + 3 ulp fails
+# (e is 1.2e-7 and 1.8e-7 here, so a bound of 1e-8 makes both depend on the slack rule).
+write_vals "$T/u2-a.f32" 0.5000001192092896
+write_vals "$T/u3-a.f32" 0.5000001788139343
+write_vals "$T/u-o.f32" 0.5
+write_vals "$T/u-zero.f32" 0
+cmp_case compare_slack_two_ulp 0 ok "$T/u2-a.f32" "$T/u-o.f32" --kind f32 --max-rel 1e-8 --slack "$T/u-zero.f32"
+[ "$(field slack_used)" = 1 ] || fail "compare_slack_two_ulp: slack_used=$(field slack_used), wanted 1"
+cmp_case compare_slack_three_ulp 1 max_rel "$T/u3-a.f32" "$T/u-o.f32" --kind f32 --max-rel 1e-8 --slack "$T/u-zero.f32"
+# A slack file never rescues a non-finite mismatch.
+write_vals "$T/sl-big.f32" 1e30 1e30
+write_vals "$T/nf2-a.f32" nan 2
+write_vals "$T/nf2-o.f32" 0.5 2
+cmp_case compare_slack_not_for_nonfinite 1 nonfinite "$T/nf2-a.f32" "$T/nf2-o.f32" --kind f32 --max-rel 1e-6 --slack "$T/sl-big.f32"
+
+# Option rules: --max-rel and --max-abs are exclusive, the slack file must match the outputs, and
+# --slack and --max-rel need the f32 kind and each other.
+expect_exit compare_rel_and_abs 2 compare "$T/rf-a.f32" "$T/rf-o.f32" --kind f32 --max-rel 1e-6 --max-abs 1e-6
+pass compare_rel_and_abs
+write_vals "$T/sl-short.f32" 0.000003814697265625
+cmp_case compare_slack_length 2 length "$T/sl-a.f32" "$T/sl-o.f32" --kind f32 --max-rel 1e-6 --slack "$T/sl-short.f32"
+expect_exit compare_slack_without_max_rel 2 compare "$T/sl-a.f32" "$T/sl-o.f32" --kind f32 --slack "$T/sl-in.f32"
+pass compare_slack_without_max_rel
+expect_exit compare_max_rel_for_u16 2 compare "$T/rf-a.f32" "$T/rf-o.f32" --kind u16 --max-rel 1e-6
+pass compare_max_rel_for_u16
+# The existing path prints no slack_used field: callers that read the line are unchanged.
+cmp_case compare_old_line_unchanged 0 ok "$T/p99-a.f32" "$T/p99-b.f32" --kind f32
+case $LINE in
+    *slack_used*) fail "compare_old_line_unchanged: the old path prints slack_used: $LINE" ;;
+esac
+
 # ---------------------------------------------------------------- OCIO
 
 oracle gen-identity --dims 3 --size 17 --out "$T/id17.cube"
