@@ -10,9 +10,12 @@ name: CI
 #
 # Triggers are scoped on purpose. A bare `push:` also fires on PR branches, so
 # every PR commit ran twice; in a private repo that spends Actions minutes.
-# To skip CI for docs-only changes, add `paths-ignore:` to pull_request — but
-# first check which prose files the gates above read (cost-audit and validate
-# read markdown front matter), or the skip will hide real failures.
+# Docs-only pull requests skip the two slow jobs (fuzz and the gates self-test),
+# through the `changes` job and ci/slow-gates-needed.sh (DEC-010, as amended
+# 2026-12-08). Every other job runs on every change: cost-audit and validate read
+# markdown front matter, and the tests read docs/api-contract.md, docs/provenance.md
+# and the brief. Do not use workflow-level `paths-ignore:`; it would leave a
+# required check pending instead of skipped.
 on:
   push:
     branches: [main]   # PR branches are covered by pull_request
@@ -216,10 +219,40 @@ jobs:
       - name: zero-deps
         run: ./ci/gates.sh zero-deps
 
+  # Whether this change needs the slow jobs below. On a pull request the answer comes from
+  # ci/slow-gates-needed.sh; on a push to main or a manual run it is always yes. The slow
+  # jobs also run if this job fails or gives no answer.
+  changes:
+    name: changes (docs-only pull requests skip fuzz and the self-test)
+    runs-on: ubuntu-latest
+    outputs:
+      slow: ${{ steps.decide.outputs.slow }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            ./ci/slow-gates-needed.sh "$BASE_SHA" "$HEAD_SHA"
+          else
+            echo "slow=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # The `parse` and `eval` fuzz targets, 10 minutes each (DEC-010), then the memory bound. The pinned
   # nightly and cargo-fuzz are DEC-014's; the gate is not part of `all`.
   fuzz:
     name: gate fuzz (parse targets, 10 minutes each, then the memory bound)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.slow != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -250,6 +283,8 @@ jobs:
 
   gates-selftest:
     name: gates self-test (every gate shown red, nothing skipped)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.slow != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
