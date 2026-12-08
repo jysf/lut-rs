@@ -7,19 +7,19 @@
 task:
   id: SPEC-015
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 45
       recorded_at: 2026-12-07
       notes: "Re-summed by the orchestrator from the verify subagent's full transcript (73 messages, each message.id once at its largest output_tokens)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-07
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 26701245
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-07
 ---
 
 # SPEC-015: Domain mapping, cell selection and 1D evaluation: `Lut1d::eval` under DEC-006, NaN and out-of-domain input, the node-exactness bound measured and stated, and the cross-platform output digest (x86_64, aarch64, wasm32)
@@ -268,34 +278,24 @@ Written before build and watched failing first (they cannot compile until `eval`
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-047) and the verify round (HANDOFF-048); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Check each "Nearest wrong behaviour" claim against IEEE before writing it. Item 3 said the lerp with its two terms added in the other order "fails the digest where it matters". It cannot: addition of non-NaN operands commutes bit for bit, so that mutant is equivalent by construction. The builder said so and the verifier confirmed it. The design also named the digest as the sign-of-zero guard without putting adjacent `-0.0` entries in its table; the builder found that gap and re-pinned. The spec came in at 26.70M against a 50M estimate, the first spec well under.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision or template changed. **Signals** in `guidance/signals.yaml`:
+   - A new lesson, `commutative-mutant-not-a-kill` (N=1): a "Nearest wrong behaviour" list should not claim that reordering a commutative IEEE operation (addition, multiplication) changes a result.
+   - `equivalence-needs-two-faults` gains SPEC-015 evidence: applied by the builder and the verifier to the four survivors, and the claims held.
+   - SPEC-015 evidence is added to `estimate-low-by-half` (50M estimated, 26.70M actual, the first over-estimate).
+   **For the user:** the aarch64 test leg is a new check, `gate test (default, no default features, std) on aarch64`; adding it to branch protection is your call.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Two non-blocking items for SPEC-016, which re-pins the digest:
+   - the `x = -0.0` path on a `lo = 0` domain with `table[0] = -0.0` is seen by `matches_reference` but not by the digest; add such a table when the digest is next re-pinned;
+   - CI runs the digest in debug builds only; a release-profile digest run would also cover optimised codegen (the verifier ran release locally on stable and nightly, and the literal held).
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — build
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, a parsed 1D LUT could not be applied; now `Lut1d::eval` maps an RGB triple through it, with nodes landing within 2^-8 of exact at N = 65,536 (1.5 × 2^-12 for N up to 4,097) and output bit-identical on x86_64, aarch64 and wasm32 (digest `0x6B50_9395_6B5F_A3DD`).
