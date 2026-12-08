@@ -69,11 +69,41 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 55000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-044
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 38114811
+      estimated_usd: null
+      duration_minutes: 150
+      recorded_at: 2026-12-07
+      notes: "Re-summed by the orchestrator after the PR merged from the build subagent's full transcript (173 messages, each message.id once at its largest output_tokens): build plus the verify round 1 rework, including the CI waits."
+    - cycle: verify
+      handoff: HANDOFF-045
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 14301440
+      estimated_usd: null
+      duration_minutes: 75
+      recorded_at: 2026-12-07
+      notes: "Re-summed by the orchestrator from the verify subagent's transcript, messages before the round 2 instruction (84 messages, each message.id once at its largest output_tokens)."
+    - cycle: verify
+      handoff: HANDOFF-046
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 5240597
+      estimated_usd: null
+      duration_minutes: 30
+      recorded_at: 2026-12-07
+      notes: "Re-summed by the orchestrator from the same verify subagent transcript, messages from the round 2 instruction on (21 messages, each message.id once at its largest output_tokens). Rounds 1 and 2 sum to the whole transcript, 19542037."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 57656848
+    estimated_usd: null
+    session_count: 3
 ---
 
 # SPEC-014: STAGE-002 carry-over patch: run the Linux aarch64 native oracle once, pin the corpus expected outcomes to the brief's cells and DEC-005, verify provenance rows P-01, P-02, P-08 and P-09, and the three SPEC-013 tidy-ups

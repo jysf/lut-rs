@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 29337260            # REAL combined count — what cost-audit reads
+  tokens_total: 38114811            # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 150
   branch: feat/spec-014-carry-over
   pr: 71
   completed_at: 2026-12-07          # YYYY-MM-DD
-  notes: "Covers build plus the verify round 1 rework. Measured from the build subagent's own transcript (each message.id once, largest output_tokens), taken before the rework's CI wait, so it is a floor; re-sum with just handback-sync."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator after the PR merged from the build subagent's full transcript (173 messages, each message.id once at its largest output_tokens): build plus the verify round 1 rework, including the CI waits."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-044: STAGE-002 carry-over patch
