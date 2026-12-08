@@ -617,6 +617,31 @@ fn cube_d1_is_lut1d() {
 }
 
 #[test]
+fn negative_zero_tables() {
+    // A table whose every entry is `-0.0` in a channel evaluates to `-0.0` there (two
+    // negative zero products sum to a negative zero); a `+0.0` table gives `+0.0`. The
+    // sign of a zero is part of the contract.
+    let l = lut3(2, Domain::UNIT, |r, g, b| {
+        [-0.0, 0.0, if (r + g + b) % 2 == 0 { -0.0 } else { 0.5 }]
+    });
+    for x in [
+        [0.0f32; 3],
+        [1.0; 3],
+        [0.5; 3],
+        [0.25, 0.5, 0.75],
+        [f32::NAN; 3],
+    ] {
+        let out = l.eval(x, TRI);
+        assert_eq!(out[0].to_bits(), 0x8000_0000, "x = {x:?}");
+        assert_eq!(out[1].to_bits(), 0, "x = {x:?}");
+        assert_eq!(bits(out), bits(reference_lut(&l, x)), "x = {x:?}");
+    }
+    // At a node of the mixed channel whose entry is `-0.0` and whose neighbours are not,
+    // the zero products are positive: `-0.0 + +0.0` is `+0.0`.
+    assert_eq!(l.eval([0.0; 3], TRI)[2].to_bits(), 0);
+}
+
+#[test]
 fn matches_reference() {
     let mut rng = XorShift(0xDEAD_BEEF_CAFE_F00D);
     let mut count = 0usize;
@@ -900,7 +925,7 @@ fn digest_inputs(dom: &Domain, n: u32, grid: bool, rng: &mut XorShift) -> Vec<[f
 
 /// The pinned hash of every output bit pattern. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const EVAL_3D_DIGEST: u64 = 0x87FB_23C8_241D_5C38;
+const EVAL_3D_DIGEST: u64 = 0x27BB_2836_2328_0340;
 
 #[test]
 fn eval_3d_digest_is_pinned() {
@@ -933,6 +958,13 @@ fn eval_3d_digest_is_pinned() {
             .into_boxed_slice(),
         )
         .unwrap(),
+        false,
+    ));
+    // Zeros of both signs in whole channels, so output zeros of both signs occur.
+    tables.push((
+        lut3(3, Domain::UNIT, |r, g, b| {
+            [-0.0, 0.0, if (r + g + b) % 2 == 0 { -0.0 } else { 0.5 }]
+        }),
         false,
     ));
     // One per-channel domain.

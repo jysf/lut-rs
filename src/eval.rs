@@ -5,7 +5,31 @@
 ///
 /// Only trilinear exists today; tetrahedral arrives in a later change. The enum is
 /// `#[non_exhaustive]`, so adding it is not a breaking change, and it has no `Default`:
-/// callers choose.
+/// callers choose. Outside the crate a `match` needs a wildcard arm:
+///
+/// ```
+/// use lut_rs::Interp;
+///
+/// fn name(interp: Interp) -> &'static str {
+///     match interp {
+///         Interp::Trilinear => "trilinear",
+///         _ => "another",
+///     }
+/// }
+/// assert_eq!(name(Interp::Trilinear), "trilinear");
+/// ```
+///
+/// Without one, it does not compile:
+///
+/// ```compile_fail,E0004
+/// use lut_rs::Interp;
+///
+/// fn name(interp: Interp) -> &'static str {
+///     match interp {
+///         Interp::Trilinear => "trilinear",
+///     }
+/// }
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Interp {
