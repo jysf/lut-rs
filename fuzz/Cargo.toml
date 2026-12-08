@@ -36,6 +36,14 @@ test = false
 doc = false
 bench = false
 
+# Evaluation (SPEC-016): `Cube::eval` on parsed and on built tables.
+[[bin]]
+name = "eval"
+path = "fuzz_targets/eval.rs"
+test = false
+doc = false
+bench = false
+
 # The counting allocator (the only `unsafe` in the repository, DEC-014) and the memory bound.
 [[bin]]
 name = "memory_bound"

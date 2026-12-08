@@ -11,8 +11,10 @@
 //! A cube also records the colour encoding it expects and produces ([`Encoding`], [`Space`]) in
 //! one versioned header comment, `# lut-rs v1: input=<space> output=<space>`; the crate never
 //! converts between encodings.
-//! A 1D table evaluates ([`Lut1d::eval`]) under the numeric contract (DEC-006); 3D evaluation and
-//! applying LUTs to pixels arrive in later changes.
+//! A 1D table evaluates ([`Lut1d::eval`]), a 3D table evaluates trilinearly ([`Lut3d::eval`] with
+//! [`Interp::Trilinear`]), and a whole [`Cube`] evaluates its shaper and then its 3D table
+//! ([`Cube::eval`]), all under the numeric contract (DEC-006); tetrahedral evaluation and applying
+//! LUTs to pixels arrive in later changes.
 //!
 //! Design constraints that already hold:
 //!

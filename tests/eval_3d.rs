@@ -276,7 +276,11 @@ fn top_of_domain() {
     for c in 0..3 {
         let mut x = [0.3f32, 0.55, 0.8];
         x[c] = 1.0;
-        assert_eq!(bits(l.eval(x, TRI)), bits(reference_lut(&l, x)), "channel {c}");
+        assert_eq!(
+            bits(l.eval(x, TRI)),
+            bits(reference_lut(&l, x)),
+            "channel {c}"
+        );
     }
 }
 
@@ -794,7 +798,8 @@ const GENERAL: [[f64; 3]; 3] = [[0.7, 0.2, 0.1], [-0.15, 1.1, 0.05], [0.3, -0.4,
 const OFFSET: [f64; 3] = [0.05, -0.1, 0.2];
 
 fn general_affine(x: [f64; 3]) -> [f64; 3] {
-    [0, 1, 2].map(|r| GENERAL[r][0] * x[0] + GENERAL[r][1] * x[1] + GENERAL[r][2] * x[2] + OFFSET[r])
+    [0, 1, 2]
+        .map(|r| GENERAL[r][0] * x[0] + GENERAL[r][1] * x[1] + GENERAL[r][2] * x[2] + OFFSET[r])
 }
 
 /// The largest `|eval - affine_f64|` over the fixed random set, as f32 bits, at N = 2, 17,
@@ -931,7 +936,10 @@ fn eval_3d_digest_is_pinned() {
         false,
     ));
     // One per-channel domain.
-    tables.push((nonsep_lut(4, domain([0.0, -1.0, 10.0], [1.0, 1.0, 20.0])), false));
+    tables.push((
+        nonsep_lut(4, domain([0.0, -1.0, 10.0], [1.0, 1.0, 20.0])),
+        false,
+    ));
     for (l, grid) in &tables {
         let n = u32::from(l.size());
         for x in digest_inputs(&l.domain(), n, *grid, &mut rng) {

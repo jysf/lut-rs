@@ -19,7 +19,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Model | `Cube`, `Body` (SPEC-008); `Dialect`, `VideoRange`, `Body::Shaped` (SPEC-009); `Encoding { input, output }`, `Space`, `Primaries`, `Transfer`, `LogCurve`, `Cube::encoding` (SPEC-012) | DEC-004, DEC-007, DEC-015 |
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `WriteOptions { dialect, precision }`; `Precision::{Fixed(0..=9), RoundTrip}` (default `Fixed(6)`) (SPEC-011) | DEC-007 |
-| Evaluation | `Lut1d::eval(rgb) -> [f32; 3]` (SPEC-015); `Lut3d::eval`, `Cube::eval(rgb, Interp)`; `Interp::{Trilinear, Tetrahedral}` | DEC-006 |
+| Evaluation | `Lut1d::eval(rgb) -> [f32; 3]` (SPEC-015); `Lut3d::eval(rgb, Interp)` and `Cube::eval(rgb, Interp)` (SPEC-016); `#[non_exhaustive] Interp`, today `Trilinear` only (`Tetrahedral` arrives in SPEC-018) | DEC-006 |
 | Apply | `Cube::apply_f32/u16/u8`, `Layout::{Rgb, Rgba, Bgra}`, `Apply`, `Strength::{Uniform, PerPixel}` | DEC-006 |
 | GPU | `to_rgba_f32`, `to_rgba_f16_bits` (errors on overflow), `to_rgba_f16_bits_saturating` | DEC-008 |
 
@@ -226,7 +226,7 @@ unknown keyword line; OCIO rejects a Resolve 1D file with a `TITLE` (ffmpeg load
 rejects every Resolve 3D file and a shaper plus 3D file (OCIO loads them); both reject the
 video-range flags. The writer writes what DEC-007 and the brief say, whatever a tool accepts.
 
-## Evaluation (1D shipped by SPEC-015)
+## Evaluation (1D by SPEC-015, trilinear 3D by SPEC-016)
 
 `Lut1d::eval(&self, rgb: [f32; 3]) -> [f32; 3]` cannot fail and cannot panic. It follows DEC-006
 per channel, with that channel's own domain bounds `lo`, `hi` and `N = size`:
@@ -266,6 +266,69 @@ Pairs `(N, k)` with `d != 0` (the node did not land exactly): 633,998 on `[0, 1]
 node coordinate is a large share of a cell there; it is a property of `f32` coordinates, not of
 the evaluation. The test `node_bound_holds` recomputes every figure and asserts it equal (not `<=`),
 so a change in either direction fails and is a contract change to look at.
+
+### 3D, trilinear (SPEC-016)
+
+`Lut3d::eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3]` and
+`Cube::eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3]` cannot fail and cannot panic.
+`Interp` is `#[non_exhaustive]` with one variant today, `Trilinear`; it has no `Default`. For each
+axis the same `map` and `cell` as the 1D evaluator give `(i, f)` with that channel's own domain
+bounds and `N = size`. The eight corners are `table[(i_r + dr) + N * (i_g + dg) + N * N * (i_b + db)]`
+(red fastest). Each output channel is then seven linear steps `lerp(a, b, f) = (a * (1 - f)) + (b * f)`,
+the low corner always first, in this order and no other:
+
+1. red, four steps with `f_r`: `c00 = lerp(v000, v100)`, `c10 = lerp(v010, v110)`,
+   `c01 = lerp(v001, v101)`, `c11 = lerp(v011, v111)`;
+2. green, two steps with `f_g`: `c0 = lerp(c00, c10)`, `c1 = lerp(c01, c11)`;
+3. blue, one step with `f_b`: `lerp(c0, c1)`.
+
+The order is part of the contract because it changes the last bit. The result is never clamped.
+`Cube::eval` applies a `Body::Shaped` shaper first and feeds its output straight into the 3D table,
+whose domain clamps it; a `Body::D1` cube is `Lut1d::eval` and ignores `interp`.
+
+**What is exact.** At a node where all three `s` compute to an integer, the result is that entry bit
+for bit (tested at N = 2, 3, 5, 17, 33 and 65). Exactness is otherwise not the rule, and the
+brief's wording "affine transforms baked into a 3D LUT are reproduced exactly" holds only on the
+subset below:
+
+- **Dyadic affine tables, on a dyadic grid.** A table baked from an affine map whose coefficients
+  are in {0, 1/8, 1/4, 1/2, 7/8, 1} with every row summing to at most 1 and offset 0, at N = 2, 3,
+  5, 17, 33 and 65 over the unit domain, gives exactly the affine result computed in `f32` for
+  every input whose channels are multiples of `2^-10` in [0, 1] (test `affine_dyadic_exact`: 24,018
+  inputs, bit for bit). On arbitrary inputs it is not exact (a probe saw about 71% exact and
+  `1.6e-7` worst).
+- **General affine tables.** For the matrix rows `[0.7, 0.2, 0.1]`, `[-0.15, 1.1, 0.05]`,
+  `[0.3, -0.4, 1.25]` and offset `[0.05, -0.1, 0.2]` (table entries the `f64` affine of each node,
+  rounded once to `f32`), the largest `|eval - affine_f64|` over 50,000 xorshift triples per size
+  in the unit cube is `2.65e-7` at N = 2 (`0x348E_6666`), `2.83e-7` at N = 17 (`0x3498_0000`),
+  `2.50e-7` at N = 33 (`0x3486_6666`) and `2.80e-7` at N = 65 (`0x3496_6666`). The test
+  `affine_bound_holds` asserts each by equality, as `f32` bits of the `f64` maximum.
+
+**The identity bound (measured, SPEC-016).** An identity table does not return its input exactly,
+because `lerp(a, a, f)` is not always `a`: the green and blue steps change the last bit. Measured
+over the unit domain for every N from 2 to 65 and for N = 129 and 256, on a fixed set per size
+(every node coordinate and every cell midpoint on each axis with the other channels from a
+xorshift, plus 20,000 xorshift triples; the generator is seeded with a literal XORed with N), the
+largest `|out - in|` over all three channels, and the largest difference in ULPs of the bit
+patterns, are:
+
+| Sizes | max `\|out - in\|` | bits | max ULPs |
+|---|---|---|---|
+| N - 1 a power of two (2, 3, 5, 9, 17, 33, 65, 129) | `2^-24 = 5.96e-8` | `0x3380_0000` | 1 |
+| every other size measured | `3 * 2^-24 = 1.79e-7` | `0x3440_0000` | 4 (at N = 8; 3 at most elsewhere) |
+
+This agrees with the brief's expectation: 1 ULP where N - 1 is a power of two and not assumed
+elsewhere. The 4 ULP maximum is on small outputs (an absolute error of at most `1.79e-7`), and the
+256-point table sets neither maximum. The figures are maxima on that input set, not a proof for
+all inputs. The test `identity_bound_holds` recomputes both classes and asserts each equal to its
+constant (not `<=`); on wasm32 it skips N = 256 (a 200 MB table), which does not change either
+maximum.
+
+The 3D digest `eval_3d_digest_is_pinned` (identity tables at 2, 17 and 33; non-separable tables at
+5 and 14; a table of negative, above-1, subnormal and adjacent `-0.0` entries; a per-channel domain
+table; one shaped cube; every node and cell centre of the 2, 5 and 14 tables, the specials per
+channel crossed, and 10,000 xorshift triples each) holds one literal and runs on x86_64, aarch64
+and wasm32 in CI, and in release on the two native legs.
 
 ## Errors
 

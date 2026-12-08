@@ -134,7 +134,7 @@ gate_fuzz() {
             return 1
             ;;
     esac
-    for target in parse parse_structured parse_write_parse; do
+    for target in parse parse_structured parse_write_parse eval; do
         # The first corpus directory is where libFuzzer writes new inputs; the tier-1
         # corpus after it is read-only seed material.
         mkdir -p "fuzz/corpus/$target"
@@ -166,6 +166,8 @@ run_gate() {
             run cargo test --locked
             run cargo test --locked --no-default-features
             run cargo test --locked --features std
+            # The evaluation digests also cover optimised code (SPEC-016).
+            run cargo test --locked --release --test eval_1d --test eval_3d
             ;;
         msrv) gate_msrv ;;
         nostd) run cargo check --locked --no-default-features --target thumbv7m-none-eabi ;;
