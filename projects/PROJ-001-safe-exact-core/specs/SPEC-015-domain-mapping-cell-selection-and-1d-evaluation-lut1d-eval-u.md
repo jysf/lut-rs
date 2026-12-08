@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 50000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-047
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 15706097
+      estimated_usd: null
+      duration_minutes: 21
+      recorded_at: 2026-12-07
+      notes: "Re-summed by the orchestrator after the PR merged from the build subagent's full transcript (96 messages, each message.id once at its largest output_tokens), including the CI wait. estimated_usd left null: list rates not available."
+    - cycle: verify
+      handoff: HANDOFF-048
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 10995148
+      estimated_usd: null
+      duration_minutes: 45
+      recorded_at: 2026-12-07
+      notes: "Re-summed by the orchestrator from the verify subagent's full transcript (73 messages, each message.id once at its largest output_tokens)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 26701245
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-015: Domain mapping, cell selection and 1D evaluation: `Lut1d::eval` under DEC-006, NaN and out-of-domain input, the node-exactness bound measured and stated, and the cross-platform output digest (x86_64, aarch64, wasm32)
