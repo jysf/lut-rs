@@ -557,6 +557,13 @@ fn eval_digest_is_pinned() {
         per_channel,
     ));
 
+    // A `lo = 0` table with `table[0] = -0.0` and `table[1] > 0` (SPEC-016): at `x = -0.0`
+    // the cell fraction is `-0.0` and the result is `-0.0`, where `x = +0.0` gives `+0.0`.
+    tables.push(lut(
+        Domain::UNIT,
+        vec![[-0.0, -0.0, -0.0], [0.5, 1.0, 0.25], [2.0, -0.0, 4.0]],
+    ));
+
     let mut hash = Fnv::new();
     let mut count = 0usize;
     for l in &tables {
