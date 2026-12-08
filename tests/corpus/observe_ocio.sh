@@ -67,16 +67,19 @@ v=2.6.0
 if [ -f "$STUB_DIR/ver.$last" ]; then v=$(cat "$STUB_DIR/ver.$last"); fi
 if [ "$v" != none ]; then echo "OCIO Version: $v"; fi
 echo "Transform operators :"
-printf '	<MatrixOffsetOp>
-'
+printf '\t<MatrixOffsetOp>\n'
 STUB
     chmod +x "$stub_dir/run.sh"
     first=identity_2.cube
     second=identity_17.cube
     cp "$tier1/$first" "$tier1/$second" "$T/tier1/"
     # A stale `ocio` column for the two files, so a write is visible.
-    awk -F '	' -v OFS='	' -v a="$first" -v b="$second" '($1 == a || $1 == b) { $5 = "stale" } { print }'         "$tier1/MANIFEST.tsv" >"$T/tier1/MANIFEST.tsv"
+    awk -F '\t' -v OFS='\t' -v a="$first" -v b="$second" '($1 == a || $1 == b) { $5 = "stale" } { print }'         "$tier1/MANIFEST.tsv" >"$T/tier1/MANIFEST.tsv"
     cp "$T/tier1/MANIFEST.tsv" "$T/manifest.stale"
+    # The stale marker must really be in the copy: a field separator that did not expand would leave
+    # the manifest untouched, and a no-op --update would then look like a correct one.
+    stale_tab=$(printf '\t')
+    [ "$(grep -c "${stale_tab}stale${stale_tab}" "$T/manifest.stale")" -eq 2 ] || { echo "observe_ocio: the self-test could not mark two ocio cells stale (the awk field separator did not expand?)" >&2; exit 2; }
     [ "$pinned" = 2.6.0 ] || { echo "observe_ocio: the self-test stub prints 2.6.0 as the pinned version, PINS says $pinned" >&2; exit 2; }
     status=0
     # selfrun ARGS...: run observe_ocio.sh against the stub; leaves RC and $T/out.
@@ -84,11 +87,9 @@ STUB
         RC=0
         STUB_DIR=$stub_dir OBSERVE_OCIO_RUN_SH=$stub_dir/run.sh OBSERVE_OCIO_TIER1=$T/tier1             sh "$here/observe_ocio.sh" "$@" >"$T/out" 2>&1 || RC=$?
     }
-    ok() { printf 'ok   %s
-' "$1"; }
+    ok() { printf 'ok   %s\n' "$1"; }
     bad() {
-        printf 'FAIL %s
-' "$1"
+        printf 'FAIL %s\n' "$1"
         cat "$T/out"
         status=1
     }
@@ -113,8 +114,8 @@ STUB
     cp "$T/manifest.stale" "$T/tier1/MANIFEST.tsv"
     selfrun --update "$first" "$second"
     if [ "$RC" -eq 0 ] && ! grep -q 'refused' "$T/out" &&
-        [ "$(awk -F '	' -v a="$first" '$1 == a { print $5 }' "$T/tier1/MANIFEST.tsv")" = accept ] &&
-        [ "$(awk -F '	' -v a="$second" '$1 == a { print $5 }' "$T/tier1/MANIFEST.tsv")" = accept ]; then
+        [ "$(awk -F '\t' -v a="$first" '$1 == a { print $5 }' "$T/tier1/MANIFEST.tsv")" = accept ] &&
+        [ "$(awk -F '\t' -v a="$second" '$1 == a { print $5 }' "$T/tier1/MANIFEST.tsv")" = accept ]; then
         ok "control: the pinned version, --update exits 0 and writes the column"
     else
         bad "control: the pinned version, --update exits 0 and writes the column (exit $RC)"
@@ -183,7 +184,8 @@ for name in "$@"; do
     if [ "$seen" != "$pinned" ] && [ -z "$off_version" ]; then
         off_version=${seen:-unknown}
     fi
-    message=$(grep -v -e '^$' -e '^OCIO Version' -e '^Transform operators' -e '^	<' "$out" |
+    tab=$(printf '\t')
+    message=$(grep -v -e '^$' -e '^OCIO Version' -e '^Transform operators' -e "^$tab<" "$out" |
         tr '\r\n\t' '   ' | sed "s/  */ /g; s/^ //; s/ \$//; s/^ERROR: The specified transform file '[^']*' could not be loaded\. All formats have been tried\. (Enable debug log for errors from all formats\.) The formats for the file's extension gave the errors: //")
     printf '%s\t%s\t%s\n' "$name" "$verdict" "$message" >>"$T/observed.tsv"
 done

@@ -708,6 +708,8 @@ ci_check() {
     # runner's architecture so two architectures never share a cached venv or ffmpeg build.
     grep -q 'os: \[ubuntu-24.04, ubuntu-24.04-arm, macos-15\]' "$T/native-job" || { echo "reason=matrix_legs"; return 1; }
     grep -q 'key: oracle-native-.*runner\.arch' "$wf" || { echo "reason=cache_key_no_arch"; return 1; }
+    # No step may be conditioned on the leg (matrix.os, runner.os or runner.arch): every leg runs every step.
+    if grep -E '^[[:space:]]*(- )?if:.*(matrix\.os|runner\.os|runner\.arch)' "$T/native-job" >/dev/null; then echo "reason=leg_skips_step"; return 1; fi
     echo ok
 }
 
@@ -754,6 +756,11 @@ case_ci_never_sets_host() {
     cmp -s "$wf" "$T/oracle.noarch.yml" && fail "ci_never_sets_host: the cache key edit did not apply"
     out=$(ci_check "$T/oracle.noarch.yml" || true)
     [ "$out" = reason=cache_key_no_arch ] || fail "ci_never_sets_host: wanted cache_key_no_arch, got: $out"
+    # Red: a step that skips on the arm leg (the condition is added to the first step of the native job).
+    awk '/^  native:/ { on = 1 } on && /^      - name: Restore the oracle cache/ { print; print "        if: runner.arch != '"'"'ARM64'"'"'"; on = 0; next } { print }' "$wf" >"$T/oracle.skiparm.yml"
+    cmp -s "$wf" "$T/oracle.skiparm.yml" && fail "ci_never_sets_host: the skip edit did not apply"
+    out=$(ci_check "$T/oracle.skiparm.yml" || true)
+    [ "$out" = reason=leg_skips_step ] || fail "ci_never_sets_host: wanted leg_skips_step, got: $out"
     # Red: a missing job.
     sed 's/^  container:/  containers:/' "$wf" >"$T/oracle.nojob.yml"
     out=$(ci_check "$T/oracle.nojob.yml" || true)

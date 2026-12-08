@@ -102,6 +102,7 @@ in the container (Debian 12, gcc 12); the numbers below come from native builds 
 | macOS 26 arm64, 14 cores, local | Apple clang 21 | 3.14.4 (cp314) | ffmpeg 47.8 s, wheel 6.8 s, self-test 5 s | `check` 0.07 s, self-test 5.0 s, no network |
 | `ubuntu-24.04` runner (x86_64, 4 cores) | gcc 13.3.0 | 3.12.3 (cp312) | job 4 min 49 s and 3 min 24 s (provision step 4 min 12 s and 2 min 53 s) | job 40 s (provision step 4 s) |
 | `macos-15` runner (arm64) | Apple clang 17.0.0 | 3.14 (cp314), see below | job 5 min 47 s (provision step 4 min 17 s) | job 1 min 35 s (provision step 10 s) |
+| native, Linux aarch64 (`ubuntu-24.04-arm` runner; run 47950916301, job 147088464773, 2026-12-08 UTC) | gcc 13.3.0 | 3.12 (cp312 wheel) | job 3 min 27 s (provision step 2 min 29 s: ffmpeg build about 2 min 20 s, wheel 4 s; native-selftest step 38 s) | not measured (first run, cold cache) |
 | `container` job, for comparison | gcc 12 | 3.12.12 | job 3 min 0 s to 3 min 17 s (no layer cache between runs) | not applicable |
 
 Acceptance bounds were 10 minutes cold and 3 minutes warm per runner: met by a wide margin. The design
@@ -124,7 +125,15 @@ The self-test bound is 0.97 exact.
 |---|---|---|---|---|
 | macOS arm64, clang 21 (local), clang 17 (`macos-15`) | 0.967514 | 0.981181 | 0.981603 | 0.011 at 17 |
 | Linux x86_64, gcc 13.3 (`ubuntu-24.04`) | 0.967514 | 0.978399 | 0.978872 | 0.008 at 17 |
+| native, Linux aarch64, gcc 13.3 (`ubuntu-24.04-arm`, run 47950916301) | 0.967514 | 0.978399 | 0.978872 | 0.008 at 17 |
 | container, gcc 12, aarch64 (above) | 0.9675 | 0.9784 | 0.9789 | 0.008 at 17 |
+
+The native Linux aarch64 run printed the same fractions as native x86_64 (both gcc 13.3), and the trilinear
+identity was 0.992157 at every size. Its tier-2 check (`regen_tier2.sh --check`, default native mode) matched
+two of the five files byte for byte (`iridas_srgb_to_g22_17`, `resolve_1d_srgb_to_g22_17`) and reported the other
+three as informational host differences, the files `tests/corpus/README.md` lists as host-differs
+(`iridas_acescg_to_srgb_17`, `resolve_3d_acescg_to_srgb_17`, `resolve_shaper_3d_17`). No pin was changed; the
+aarch64 wheel and tarball hashes in `oracle/PINS` held.
 
 The size 2 value is the same in every build; the differences are in the larger tables, as before. The
 trilinear identity is 0.992157 on every build and size. No bound was loosened and none needed to be.

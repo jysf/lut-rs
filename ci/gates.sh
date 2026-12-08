@@ -92,7 +92,34 @@ tier1_checksum() {
     (cd tests/corpus/tier1 && ls && cat ./*) | cksum
 }
 
+# Fails when this script gives libFuzzer's malloc limit any value but $FUZZ_MALLOC_LIMIT_MB, so a
+# second hard-coded limit cannot bypass the one number (SPEC-014). Every occurrence of the flag
+# on a non-comment line must be followed by that variable, whatever digits a bypass would use.
+# The flag name is spelled in two pieces here so this function does not match itself.
+check_one_malloc_limit() {
+    flag='-malloc_limit''_mb='
+    bad=$(awk -v flag="$flag" '
+        /^[ \t]*#/ { next }
+        {
+            rest = $0
+            while ((at = index(rest, flag)) > 0) {
+                rest = substr(rest, at + length(flag))
+                if (index(rest, "$FUZZ_MALLOC_LIMIT_MB") != 1 && index(rest, "${FUZZ_MALLOC_LIMIT_MB}") != 1) {
+                    print NR
+                    break
+                }
+            }
+        }' ci/gates.sh)
+    if [ -n "$bad" ]; then
+        for n in $bad; do
+            printf 'fuzz: ci/gates.sh hard-codes %s on line %s instead of $FUZZ_MALLOC_LIMIT_MB\n' "$flag" "$n" >&2
+        done
+        return 1
+    fi
+}
+
 gate_fuzz() {
+    check_one_malloc_limit
     toolchain=${FUZZ_TOOLCHAIN:-nightly-2026-07-11}
     seconds=${FUZZ_SECONDS:-600}
     # Taken first: a checksum taken after the run could only ever equal itself.
