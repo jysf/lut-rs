@@ -442,11 +442,8 @@ are understood. It is not a release gate.
 in the trilinear spec and then stated (1 ULP is expected at sizes where N − 1 is a power
 of two, and is not assumed elsewhere); `parse(write(c)) == c` with `RoundTrip`; tetrahedral is exact on the neutral axis
 for neutral-preserving LUTs; strength 0 is the identity and strength 1 equals the LUT;
-an affine transform baked into a 3D LUT is reproduced within a bound measured in each
-interpolation's spec and then stated (in `f32` the interpolation weights round, so exactness
-is not assumed); for trilinear it is exact, bit for bit, only for the dyadic tables tested
-(coefficients from {0, 1/8, 1/4, 1/2, 7/8, 1}, offset 0) on inputs that are multiples of
-2⁻¹⁰, and within about 3×10⁻⁷ for general affine tables (see `docs/api-contract.md`).
+affine transforms baked into a 3D LUT are reproduced within a stated bound, exactly on a
+dyadic subset.
 
 **Corpus:**
 
