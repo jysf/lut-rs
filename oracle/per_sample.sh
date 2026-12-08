@@ -51,13 +51,26 @@ usage_error() {
     exit 2
 }
 
+# build_sampler: build the example once and set `sampler` to the binary.
+build_sampler() {
+    command -v cargo >/dev/null 2>&1 || usage_error harness "cargo is not on PATH"
+    cargo build --quiet --release --locked --example oracle_samples --manifest-path "$root/Cargo.toml" ||
+        usage_error harness "cargo build of the oracle_samples example failed"
+    sampler=${CARGO_TARGET_DIR:-$root/target}/release/examples/oracle_samples
+    [ -x "$sampler" ] || usage_error harness "no example binary at $sampler"
+}
+
 # ---------------------------------------------------------------- the driver
 
 run_driver() {
-    command -v cargo >/dev/null 2>&1 || usage_error harness "cargo is not on PATH"
     mode=$("$here/run.sh" --mode) || exit 2
     manifest=${PERSAMPLE_MANIFEST:-$root/tests/corpus/tier1/MANIFEST.tsv}
     ocio_interp=${PERSAMPLE_OCIO_INTERP:-linear}
+    case $ocio_interp in
+        linear) ocio_want=INTERP_LINEAR ;;
+        tetrahedral) ocio_want=INTERP_TETRAHEDRAL ;;
+        *) usage_error usage "PERSAMPLE_OCIO_INTERP=$ocio_interp is not linear or tetrahedral" ;;
+    esac
 
     W=$(mktemp -d)
     trap 'rm -rf "$W"' EXIT INT TERM
@@ -86,10 +99,7 @@ run_driver() {
         cp "$W/only" "$list"
     fi
 
-    cargo build --quiet --release --locked --example oracle_samples --manifest-path "$root/Cargo.toml" ||
-        usage_error harness "cargo build of the oracle_samples example failed"
-    sampler=${CARGO_TARGET_DIR:-$root/target}/release/examples/oracle_samples
-    [ -x "$sampler" ] || usage_error harness "no example binary at $sampler"
+    build_sampler
 
     # tool_path NAME: where the oracle's tools see the file NAME of the working directory.
     if [ "$mode" = container ]; then
@@ -118,9 +128,13 @@ run_driver() {
         body=$("$sampler" run "$root/tests/corpus/$name" "$W/points.f32" "$W/lutrs.f32" "$W/slack.f32") ||
             usage_error harness "$name: the run step failed"
 
-        "$here/run.sh" ocio-eval --lut "$(tool_path lut.cube)" --interp "$ocio_interp" \
-            --points "$(tool_path points.f32)" --out "$(tool_path ocio.f32)" >/dev/null ||
+        ocio_said=$("$here/run.sh" ocio-eval --lut "$(tool_path lut.cube)" --interp "$ocio_interp" \
+            --points "$(tool_path points.f32)" --out "$(tool_path ocio.f32)") ||
             usage_error harness "$name: ocio-eval failed"
+        # ocio-eval reads the selection back from the transform; the default and linear give the
+        # same numbers in OCIO 2.6.0, so only this line shows that linear was asked for.
+        [ "$ocio_said" = "ocio-interp=$ocio_want" ] ||
+            usage_error harness "$name: OCIO reports $ocio_said, wanted ocio-interp=$ocio_want"
 
         # Only a shaped file gets its slack: it is the one body whose output depends on a value
         # that is itself rounded (the shaper's), so a slack on any other body would hide a fault.
@@ -202,6 +216,45 @@ run_selftest() {
 
     SHAPER=tier2/resolve_shaper_3d_17.cube
 
+    # The sample set itself, run directly: fixed per file name (a checksum of the points file), and
+    # independent of the directory the file is in. A different seed, class order or class count
+    # changes the checksum, which agreement with OCIO alone would not show. The checksums are
+    # platform independent (plain f64 arithmetic rounded once to f32).
+    build_sampler
+    points_sum() {
+        # points_sum CUBE: the POSIX checksum of the points written for CUBE.
+        "$sampler" points "$1" "$T/pts.f32" "$T/classes.txt" || fail "points_sum: the points step failed for $1"
+        cksum <"$T/pts.f32" | awk '{ print $1 }'
+    }
+    check_sum() {
+        got=$(points_sum "$root/tests/corpus/$1")
+        [ "$got" = "$2" ] || fail "persample_points_golden: $1 has points checksum $got, wanted $2"
+    }
+    check_sum tier1/identity_2.cube 3347760164
+    check_sum tier1/identity_1d_17.cube 3262450722
+    check_sum tier2/resolve_shaper_3d_17.cube 3395754655
+    check_sum tier1/domain_only.cube 4001193022
+    check_sum tier1/input_range_1d.cube 1482917553
+    mkdir -p "$T/elsewhere"
+    cp "$root/tests/corpus/tier1/identity_2.cube" "$T/elsewhere/identity_2.cube"
+    cp "$root/tests/corpus/tier1/identity_2.cube" "$T/elsewhere/renamed.cube"
+    [ "$(points_sum "$T/elsewhere/identity_2.cube")" = 3347760164 ] || fail "persample_points_path: the points depend on the directory"
+    [ "$(points_sum "$T/elsewhere/renamed.cube")" != 3347760164 ] || fail "persample_points_name: the points do not depend on the file name"
+    printf 'ok   persample_points_golden\n'
+
+    # The slack: zero for a plain 3D table and a 1D table, nonzero somewhere for a shaped file.
+    slack_nonzero() {
+        # slack_nonzero CUBE: the number of nonzero slack bytes the run step writes for CUBE.
+        "$sampler" points "$1" "$T/pts.f32" "$T/classes.txt" || fail "slack_nonzero: the points step failed for $1"
+        "$sampler" run "$1" "$T/pts.f32" "$T/out.f32" "$T/slack.f32" >/dev/null || fail "slack_nonzero: the run step failed for $1"
+        tr -d '\000' <"$T/slack.f32" | wc -c | tr -d ' '
+    }
+    [ "$(slack_nonzero "$root/tests/corpus/tier1/identity_17.cube")" = 0 ] || fail "persample_slack_zero: a plain 3D file has a slack"
+    [ "$(slack_nonzero "$root/tests/corpus/tier1/identity_1d_17.cube")" = 0 ] || fail "persample_slack_zero: a 1D file has a slack"
+    [ "$(slack_nonzero "$root/tests/corpus/tier1/gamma2_17.cube")" = 0 ] || fail "persample_slack_zero: a gamma 3D file has a slack"
+    [ "$(slack_nonzero "$root/tests/corpus/$SHAPER")" -gt 0 ] || fail "persample_slack_zero: the shaped file has no slack"
+    printf 'ok   persample_slack_zero\n'
+
     case_run persample_control 0 ok --
     grep -q '^PERSAMPLE files=50 pass=50 ' "$T/out" || fail "persample_control: no PERSAMPLE summary of 50 passing files"
 
@@ -210,6 +263,10 @@ run_selftest() {
     in_range "persample_bump_over max" "$(field "$T/out" max)" 1.9e-6 2.3e-6
     case_run persample_bump_under 0 ok PERSAMPLE_ONLY=tier1/saturation_half_17.cube LUT_RS_ORACLE_FAULT=bump:5e-7 --
     in_range "persample_bump_under max" "$(field "$T/out" max)" 4.5e-7 6.0e-7
+    # Close to the bound on both sides (a rounding of the output adds at most about 1.2e-7), so the
+    # bound is 1e-6 and not anything between 5e-7 and 2e-6.
+    case_run persample_bump_just_under 0 ok PERSAMPLE_ONLY=tier1/saturation_half_17.cube LUT_RS_ORACLE_FAULT=bump:8e-7 --
+    case_run persample_bump_just_over 1 max_rel PERSAMPLE_ONLY=tier1/saturation_half_17.cube LUT_RS_ORACLE_FAULT=bump:1.3e-6 --
 
     # The slack is for shaped files only: the same fault on a plain 3D file or a 1D file must still fail.
     case_run persample_slack_not_global 1 max_rel PERSAMPLE_ONLY=tier1/identity_17.cube LUT_RS_ORACLE_FAULT=bump:2e-6 --

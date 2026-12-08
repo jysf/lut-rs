@@ -478,9 +478,17 @@ cmp_case compare_slack_two_ulp 0 ok "$T/u2-a.f32" "$T/u-o.f32" --kind f32 --max-
 cmp_case compare_slack_three_ulp 1 max_rel "$T/u3-a.f32" "$T/u-o.f32" --kind f32 --max-rel 1e-8 --slack "$T/u-zero.f32"
 # A slack file never rescues a non-finite mismatch.
 write_vals "$T/sl-big.f32" 1e30 1e30
+write_vals "$T/sl-zero2.f32" 0 0
 write_vals "$T/nf2-a.f32" nan 2
 write_vals "$T/nf2-o.f32" 0.5 2
 cmp_case compare_slack_not_for_nonfinite 1 nonfinite "$T/nf2-a.f32" "$T/nf2-o.f32" --kind f32 --max-rel 1e-6 --slack "$T/sl-big.f32"
+# A file with both a non-finite mismatch and a component over the bound reports nonfinite.
+write_vals "$T/both-a.f32" nan 1.0001
+write_vals "$T/both-o.f32" 0.5 1
+cmp_case compare_nonfinite_wins 1 nonfinite "$T/both-a.f32" "$T/both-o.f32" --kind f32 --max-rel 1e-6
+write_vals "$T/over-a.f32" 0.5 1.0001
+write_vals "$T/over-o.f32" 0.5 1
+cmp_case compare_over_alone 1 max_rel "$T/over-a.f32" "$T/over-o.f32" --kind f32 --max-rel 1e-6 --slack "$T/sl-zero2.f32"
 
 # Option rules: --max-rel and --max-abs are exclusive, the slack file must match the outputs, and
 # --slack and --max-rel need the f32 kind and each other.
