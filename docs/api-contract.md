@@ -287,9 +287,9 @@ The order is part of the contract because it changes the last bit. The result is
 whose domain clamps it; a `Body::D1` cube is `Lut1d::eval` and ignores `interp`.
 
 **What is exact.** At a node where all three `s` compute to an integer, the result is that entry bit
-for bit (tested at N = 2, 3, 5, 17, 33 and 65). Exactness is otherwise not the rule, and the
-brief's wording "affine transforms baked into a 3D LUT are reproduced exactly" holds only on the
-subset below:
+for bit (tested at N = 2, 3, 5, 17, 33 and 65). Exactness is otherwise not the rule. An affine
+table is reproduced exactly only on the subset below (the brief's property-test line says the
+same since SPEC-016):
 
 - **Dyadic affine tables, on a dyadic grid.** A table baked from an affine map whose coefficients
   are in {0, 1/8, 1/4, 1/2, 7/8, 1} with every row summing to at most 1 and offset 0, at N = 2, 3,
@@ -302,7 +302,9 @@ subset below:
   rounded once to `f32`), the largest `|eval - affine_f64|` over 50,000 xorshift triples per size
   in the unit cube is `2.65e-7` at N = 2 (`0x348E_6666`), `2.83e-7` at N = 17 (`0x3498_0000`),
   `2.50e-7` at N = 33 (`0x3486_6666`) and `2.80e-7` at N = 65 (`0x3496_6666`). The test
-  `affine_bound_holds` asserts each by equality, as `f32` bits of the `f64` maximum.
+  `affine_bound_holds` asserts each by equality, as `f32` bits of the `f64` maximum. These are
+  maxima on that sample, not bounds for all inputs: the SPEC-016 verifier's 500,000 independent
+  inputs per size reached `3.07e-7` at N = 2 and `3.31e-7` at N = 8.
 
 **The identity bound (measured, SPEC-016).** An identity table does not return its input exactly,
 because `lerp(a, a, f)` is not always `a`: the green and blue steps change the last bit. Measured

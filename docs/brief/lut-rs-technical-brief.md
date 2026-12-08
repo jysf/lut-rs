@@ -442,7 +442,8 @@ are understood. It is not a release gate.
 in the trilinear spec and then stated (1 ULP is expected at sizes where N − 1 is a power
 of two, and is not assumed elsewhere); `parse(write(c)) == c` with `RoundTrip`; tetrahedral is exact on the neutral axis
 for neutral-preserving LUTs; strength 0 is the identity and strength 1 equals the LUT;
-affine transforms baked into a 3D LUT are reproduced exactly by both interpolations.
+affine transforms baked into a 3D LUT are reproduced within a stated bound, exactly on a
+dyadic subset.
 
 **Corpus:**
 
@@ -488,8 +489,8 @@ then table types and construction, then the oracle harness (the corpus needs
 | LUT-003 | Error taxonomy, security fixtures and fuzzing | Full error and warning taxonomy with line/column on every error, security fixtures, panic lints | Fuzz 10 min clean in CI, 24 h before release |
 | LUT-004 | Writer | Both dialects, `Fixed(6)` and `RoundTrip`, LF only, byte-identical across platforms | `parse(write(c)) == c`; OCIO and ffmpeg load every written file |
 | LUT-008b | Encoding metadata | `# lut-rs v1:` comment, read and write | Round-trip keeps encoding |
-| LUT-005 | Trilinear | 1D and 3D, numeric contract | OCIO ≤ 1×10⁻⁵ on ~500 samples per file; exact at nodes where `s` is an integer; affine exactness |
-| LUT-006 | Tetrahedral | 3D, numeric contract, case table from CLF | ffmpeg ≤ 1 code value at `u16`; affine and neutral-axis exactness |
+| LUT-005 | Trilinear | 1D and 3D, numeric contract | OCIO ≤ 1×10⁻⁵ on ~500 samples per file; exact at nodes where `s` is an integer; affine bound measured and stated, exact on the dyadic subset |
+| LUT-006 | Tetrahedral | 3D, numeric contract, case table from CLF | ffmpeg ≤ 1 code value at `u16`; affine bound measured and stated; neutral-axis exactness |
 | LUT-007 | Apply paths and strength | `f32`/`u16`/`u8`; RGB/RGBA/BGRA; uniform and per-pixel strength; `ApplyError` on length mismatch | `u16` bit-equal to `f32` then quantise; strength 0 and 1 properties |
 | LUT-009 | GPU export and parity documentation | RGBA `f32` and `f16` export (error on f16 overflow, plus an explicit saturating variant); addressing and tolerance documented | `f16` conversion exact against IEEE test vectors |
 | LUT-010 | Benchmarks | Throughput suite in CI; targets recorded | Regression gate |
