@@ -173,3 +173,91 @@ default mode, need no variable (SPEC-013). `CORPUS_ASSUME_HOST=1` or `0` still o
 The Debian 12 and gcc 12 reference build; tier-2 bytes on every file; and that the self-test needs
 no network once built (`--network none`). Native mode cannot show the last one. See
 `guidance/questions.yaml`, `native-oracle-dec`.
+
+## Per-sample agreement (SPEC-017)
+
+lut-rs `Cube::eval` (trilinear) against OpenColorIO 2.6.0 (`INTERP_LINEAR`), at 512 points per accepted
+corpus file: 8 corners, 96 nodes, 96 cell centres, 96 edge points, 24 out-of-domain points, 8 special
+inputs (NaN, infinities, -0.0, 1e30, -1e30) and 184 random ones, fixed per file name (the seed is the
+FNV-1a hash of the file name). The accepted set is the 43 tier-1 files that lut-rs and OpenColorIO both
+accept, plus the 5 tier-2 and 2 tier-3 files: 50 files, 1,536 components each. The metric is
+`e = |a - o| / max(1, |o|)` (`a` lut-rs, `o` OpenColorIO), relative above magnitude 1 and absolute
+below it; the bound is `e <= 1e-6`. A shaped file also passes a component with
+`|a - o| <= slack + 2 ulp(o)`, where `slack` is how far the 3D table's output moves when the shaper's
+output moves by up to 2 ULP on any axis (`slack_used` counts the components that pass only by that rule).
+`max` and `p99` are of `e` over the finite pairs, and `exact` is the fraction of components equal bit for
+bit. Reproduce with `oracle/per_sample.sh` (`ORACLE_MODE=container` for the reference environment).
+
+Every file passes. Without the slack, the shaped file `resolve_shaper_3d_17.cube` fails (its 3D table has
+entries as low as -1,347 and jumps of about 1,000 between neighbours, so a 1 ULP difference in the shaper's
+output moves the result by far more than 1e-6); the slack is used on 71 of its 1,536 components (4.6%). Every
+non-shaped file is at most 2.4e-7 (`tier2/iridas_acescg_to_srgb_17.cube`), about 4 times inside the bound.
+Out-of-domain points and the special inputs are inside these figures: lut-rs and OpenColorIO give the same
+NaN, the same infinities and the same `-0.0` handling.
+
+Table: the container job of CI run 48178412483 (the reference environment, linux/x86_64).
+
+| File | max e | p99 e | exact | slack_used |
+|---|---|---|---|---|
+| `tier1/blank_lines.cube` | 1.19209e-07 | 5.96046e-08 | 0.892578 | 0 |
+| `tier1/comment_indented.cube` | 1.19209e-07 | 5.96046e-08 | 0.898438 | 0 |
+| `tier1/comment_indented_tab.cube` | 5.96046e-08 | 5.96046e-08 | 0.891276 | 0 |
+| `tier1/comment_mentions_lut_rs.cube` | 1.19209e-07 | 5.96046e-08 | 0.905599 | 0 |
+| `tier1/comment_non_ascii.cube` | 1.19209e-07 | 5.96046e-08 | 0.88737 | 0 |
+| `tier1/comments.cube` | 1.19209e-07 | 5.96046e-08 | 0.895833 | 0 |
+| `tier1/crlf.cube` | 1.19209e-07 | 5.96046e-08 | 0.89974 | 0 |
+| `tier1/domain_only.cube` | 1.19209e-07 | 5.96046e-08 | 0.92513 | 0 |
+| `tier1/encoding_after_data.cube` | 1.19209e-07 | 5.96046e-08 | 0.897135 | 0 |
+| `tier1/encoding_duplicate.cube` | 1.19209e-07 | 5.96046e-08 | 0.894531 | 0 |
+| `tier1/encoding_malformed.cube` | 1.19209e-07 | 5.96046e-08 | 0.891276 | 0 |
+| `tier1/encoding_unknown_side.cube` | 1.19209e-07 | 5.96046e-08 | 0.893229 | 0 |
+| `tier1/encoding_valid.cube` | 1.19209e-07 | 5.96046e-08 | 0.897786 | 0 |
+| `tier1/encoding_version.cube` | 1.19209e-07 | 5.96046e-08 | 0.896484 | 0 |
+| `tier1/gamma2_17.cube` | 1.19209e-07 | 5.96046e-08 | 0.959635 | 0 |
+| `tier1/identity_17.cube` | 5.96046e-08 | 5.96046e-08 | 0.932292 | 0 |
+| `tier1/identity_1d_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/identity_1d_2.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/identity_2.cube` | 1.19209e-07 | 5.96046e-08 | 0.917318 | 0 |
+| `tier1/identity_33.cube` | 5.96046e-08 | 5.96046e-08 | 0.944661 | 0 |
+| `tier1/input_range_1d.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/input_range_only.cube` | 1.19209e-07 | 5.96046e-08 | 0.925781 | 0 |
+| `tier1/input_range_unused.cube` | 1.19209e-07 | 5.96046e-08 | 0.886068 | 0 |
+| `tier1/invert_17.cube` | 1.19209e-07 | 5.96046e-08 | 0.981771 | 0 |
+| `tier1/keyword_case.cube` | 1.19209e-07 | 5.96046e-08 | 0.889974 | 0 |
+| `tier1/long_line.cube` | 1.19209e-07 | 5.96046e-08 | 0.892578 | 0 |
+| `tier1/long_line_250.cube` | 1.19209e-07 | 5.96046e-08 | 0.905599 | 0 |
+| `tier1/no_trailing_newline.cube` | 1.19209e-07 | 5.96046e-08 | 0.895833 | 0 |
+| `tier1/number_1e37.cube` | 1.68677e-07 | 1.12491e-07 | 0.865234 | 0 |
+| `tier1/number_leading_dot.cube` | 1.19209e-07 | 5.96046e-08 | 0.860677 | 0 |
+| `tier1/number_leading_zeros.cube` | 2.11407e-07 | 1.04602e-07 | 0.856771 | 0 |
+| `tier1/number_negative_zero.cube` | 1.19209e-07 | 5.96046e-08 | 0.875651 | 0 |
+| `tier1/number_plus_sign.cube` | 1.19209e-07 | 5.96046e-08 | 0.908203 | 0 |
+| `tier1/number_trailing_dot.cube` | 1.19209e-07 | 5.96046e-08 | 0.902995 | 0 |
+| `tier1/out_of_range.cube` | 2.10271e-07 | 1.37566e-07 | 0.778646 | 0 |
+| `tier1/saturation_half_17.cube` | 1.19209e-07 | 1.19209e-07 | 0.684896 | 0 |
+| `tier1/shaper_3d.cube` | 1.19209e-07 | 5.96046e-08 | 0.889974 | 0 |
+| `tier1/shaper_3d_reversed.cube` | 1.19209e-07 | 5.96046e-08 | 0.902344 | 0 |
+| `tier1/shaper_ranges.cube` | 1.19209e-07 | 5.96046e-08 | 0.837891 | 0 |
+| `tier1/swap_rb_17.cube` | 5.96046e-08 | 5.96046e-08 | 0.947917 | 0 |
+| `tier1/title_quoted.cube` | 1.19209e-07 | 5.96046e-08 | 0.889323 | 0 |
+| `tier1/title_unquoted.cube` | 1.19209e-07 | 5.96046e-08 | 0.892578 | 0 |
+| `tier1/whitespace_padding.cube` | 1.19209e-07 | 5.96046e-08 | 0.889323 | 0 |
+| `tier2/iridas_acescg_to_srgb_17.cube` | 2.36437e-07 | 1.19209e-07 | 0.671224 | 0 |
+| `tier2/iridas_srgb_to_g22_17.cube` | 1.19209e-07 | 5.96046e-08 | 0.917969 | 0 |
+| `tier2/resolve_1d_srgb_to_g22_17.cube` | 5.96046e-08 | 5.96046e-08 | 0.878255 | 0 |
+| `tier2/resolve_3d_acescg_to_srgb_17.cube` | 2.21313e-07 | 1.19209e-07 | 0.680339 | 0 |
+| `tier2/resolve_shaper_3d_17.cube` | 8.55112e-05 | 4.55943e-06 | 0.401693 | 71 |
+| `tier3/green_to_white.cube` | 1.19209e-07 | 1.19209e-07 | 0.705729 | 0 |
+| `tier3/gyroflow_legal_to_full.cube` | 1.18564e-07 | 5.96046e-08 | 0.878906 | 0 |
+
+Other runners of the same run (same bound, same 50 files, all pass):
+
+- `ubuntu-24.04` (x86_64) is identical to the container, line for line.
+- `macos-15` differs only in the exact fractions of three files (`resolve_1d_srgb_to_g22_17`
+  0.874 against 0.878, `gyroflow_legal_to_full` 0.878 against 0.879, `resolve_shaper_3d_17` 0.400 against
+  0.402) and in `slack_used` for the shaper file (70 against 71); every max and p99 of `e` is the same.
+- `ubuntu-24.04-arm` (aarch64) differs on most files in the last bit: more components are exact (0.93 to
+  0.97 for the 3D identity family against 0.89 to 0.93), some maxima are lower and a few are higher. The
+  worst non-shaped file is `tier1/out_of_range.cube` at 4.17e-7 (2.10e-7 in the container), still within
+  the bound by a factor of 2.4. The shaper file has max e 8.53e-5 and `slack_used` 70.
+- Local run on macOS arm64 (native mode) before CI: worst non-shaped 2.36e-7, shaper `slack_used` 70.

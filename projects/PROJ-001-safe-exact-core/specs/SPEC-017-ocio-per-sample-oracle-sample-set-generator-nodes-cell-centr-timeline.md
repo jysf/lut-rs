@@ -8,4 +8,4 @@ Cycle prompts live in `prompts/SPEC-017-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-08
-- [ ] **build** — prompt `prompts/SPEC-017-build.md`, handoff HANDOFF-051, branch `feat/spec-017-ocio-per-sample`
+- [x] **build** — completed 2026-12-08, PR #85, branch `feat/spec-017-ocio-per-sample`, handoff HANDOFF-051, cost about 30.5M tokens (floor, transcript basis)

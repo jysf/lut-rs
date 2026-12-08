@@ -44,24 +44,35 @@ def die(message):
 
 
 def read_cube_header(path):
-    """Return (dims, size, domain_min, domain_max) from a .cube file."""
+    """Return (dims, size, domain_min, domain_max) from a .cube file.
+
+    The file is read as bytes and decoded as Latin-1, so no byte can fail (a UTF-8 comment is
+    legal), and the keywords match in any case (the reader accepts `lut_3d_size`). Lines split
+    on "\n" only: Latin-1 has bytes (0x85) that `splitlines` would treat as a line break.
+    """
     dims = size = None
     dmin, dmax = [0.0] * 3, [1.0] * 3
     try:
-        with open(path, "r", encoding="ascii") as handle:
-            for line in handle:
-                words = line.split()
-                if not words:
-                    continue
-                if words[0] == "LUT_3D_SIZE":
-                    dims, size = 3, int(words[1])
-                elif words[0] == "LUT_1D_SIZE":
-                    dims, size = 1, int(words[1])
-                elif words[0] == "DOMAIN_MIN":
-                    dmin = [float(w) for w in words[1:4]]
-                elif words[0] == "DOMAIN_MAX":
-                    dmax = [float(w) for w in words[1:4]]
-    except (OSError, ValueError, UnicodeDecodeError) as err:
+        with open(path, "rb") as handle:
+            text = handle.read().decode("latin-1")
+        for line in text.split("\n"):
+            words = line.split(None)
+            if not words:
+                continue
+            key = words[0].upper()
+            if key == "LUT_3D_SIZE":
+                dims, size = 3, int(words[1])
+            elif key == "LUT_1D_SIZE":
+                dims, size = 1, int(words[1])
+            elif key == "DOMAIN_MIN":
+                dmin = [float(w) for w in words[1:4]]
+            elif key == "DOMAIN_MAX":
+                dmax = [float(w) for w in words[1:4]]
+            elif key in ("LUT_1D_INPUT_RANGE", "LUT_3D_INPUT_RANGE"):
+                # Recognised only so that it is never read as a size; the header reader does
+                # not use the range (a Resolve file's domain is its own business here).
+                continue
+    except (OSError, ValueError, IndexError) as err:
         die("cannot read LUT header from %s: %s" % (path, err))
     if dims is None or size is None or size < 2:
         die("no LUT_1D_SIZE or LUT_3D_SIZE (size >= 2) in %s" % path)
@@ -322,7 +333,110 @@ def emit(kind, n, max_err, p99, exact, verdict, reason):
           % (kind, n, max_err, p99, exact, verdict, reason))
 
 
+def f32_ulp(value):
+    """The gap from |value| to the next f32 above it, as a float (value must be finite)."""
+    bits = struct.unpack("<I", struct.pack("<f", abs(value)))[0]
+    if bits >= 0x7F7FFFFF:
+        # The largest finite f32: its gap is 2^104.
+        return 2.0**104
+    return struct.unpack("<f", struct.pack("<I", bits + 1))[0] - abs(value)
+
+
+def emit_rel(n, max_err, p99, exact, slack_used, verdict, reason):
+    print("ORACLE kind=f32 n=%d max=%s p99=%s exact=%s slack_used=%d verdict=%s reason=%s"
+          % (n, max_err, p99, exact, slack_used, verdict, reason))
+
+
+def cmd_compare_rel(args):
+    """The relative-with-floor comparison of SPEC-017: e = |a - o| / max(1, |o|).
+
+    a is the first file (lut-rs), o the second (OCIO). A component passes if e <= max_rel, or
+    if a slack file is given and |a - o| <= slack + 2 ulp(o). NaN against NaN and the same
+    infinity against itself pass; any other non-finite pairing fails with `nonfinite`.
+    """
+    if args.kind != "f32":
+        die("--max-rel applies to --kind f32 only")
+    if args.max_abs is not None:
+        die("--max-rel and --max-abs cannot be given together")
+    if args.max_codes is not None:
+        die("--max-codes applies to --kind u16 only")
+    if args.min_exact is not None:
+        die("--min-exact is not available with --max-rel")
+    if not args.max_rel >= 0:
+        die("--max-rel must be a number of at least 0")
+    try:
+        raw_a = read_bytes(args.a)
+        raw_o = read_bytes(args.b)
+        raw_s = read_bytes(args.slack) if args.slack is not None else None
+    except HarnessError as err:
+        sys.stderr.write("oracle.py: %s\n" % err)
+        print("ORACLE kind=f32 n=0 max=nan p99=nan exact=nan verdict=error reason=%s" % err.reason)
+        return 2
+    if len(raw_a) != len(raw_o) or (raw_s is not None and len(raw_s) != len(raw_a)):
+        sys.stderr.write("oracle.py: lengths differ: %d, %d and %s bytes\n"
+                         % (len(raw_a), len(raw_o), "no slack" if raw_s is None else len(raw_s)))
+        print("ORACLE kind=f32 n=0 max=nan p99=nan exact=nan verdict=error reason=length")
+        return 2
+    if len(raw_a) == 0 or len(raw_a) % 4 != 0:
+        sys.stderr.write("oracle.py: %d bytes is not a positive whole number of f32 values\n"
+                         % len(raw_a))
+        print("ORACLE kind=f32 n=0 max=nan p99=nan exact=nan verdict=error reason=badfile")
+        return 2
+    n = len(raw_a) // 4
+    a = struct.unpack("<%df" % n, raw_a)
+    o = struct.unpack("<%df" % n, raw_o)
+    slack = struct.unpack("<%df" % n, raw_s) if raw_s is not None else None
+    if slack is not None and not all(math.isfinite(v) and v >= 0 for v in slack):
+        sys.stderr.write("oracle.py: the slack file has a negative or non-finite value\n")
+        print("ORACLE kind=f32 n=0 max=nan p99=nan exact=nan verdict=error reason=badfile")
+        return 2
+    bits_a = struct.unpack("<%dI" % n, raw_a)
+    bits_o = struct.unpack("<%dI" % n, raw_o)
+    errors = []
+    exact = slack_used = 0
+    nonfinite = over = 0
+    for i in range(n):
+        x, y = a[i], o[i]
+        if bits_a[i] == bits_o[i]:
+            exact += 1
+        if math.isnan(x) and math.isnan(y):
+            continue
+        if math.isinf(x) and math.isinf(y) and x == y:
+            continue
+        if not (math.isfinite(x) and math.isfinite(y)):
+            nonfinite += 1
+            continue
+        diff = abs(x - y)
+        e = diff / max(1.0, abs(y))
+        errors.append(e)
+        if e <= args.max_rel:
+            continue
+        if slack is not None and diff <= slack[i] + 2.0 * f32_ulp(y):
+            slack_used += 1
+            continue
+        over += 1
+    errors.sort()
+    if errors:
+        max_err = fmt_float(errors[-1])
+        p99 = fmt_float(errors[-((-99 * len(errors)) // 100) - 1])
+    else:
+        max_err = p99 = "nan"
+    if nonfinite:
+        reason = "nonfinite"
+    elif over:
+        reason = "max_rel"
+    else:
+        reason = "ok"
+    emit_rel(n, max_err, p99, fmt_fraction(exact / n), slack_used,
+             "pass" if reason == "ok" else "fail", reason)
+    return 0 if reason == "ok" else 1
+
+
 def cmd_compare(args):
+    if args.slack is not None and args.max_rel is None:
+        die("--slack needs --max-rel")
+    if args.max_rel is not None:
+        return cmd_compare_rel(args)
     kind = args.kind
     if kind == "f32" and args.max_codes is not None:
         die("--max-codes applies to --kind u16 only")
@@ -425,6 +539,8 @@ def build_parser():
     p.add_argument("--max-abs", type=float)
     p.add_argument("--max-codes", type=int)
     p.add_argument("--min-exact", type=float)
+    p.add_argument("--max-rel", type=float)
+    p.add_argument("--slack")
     p.set_defaults(func=cmd_compare)
     return parser
 

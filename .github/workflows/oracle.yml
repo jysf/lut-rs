@@ -10,6 +10,10 @@ name: oracle
 #   container  the pinned Debian 12 image (oracle/Dockerfile), run with no network. It is the byte
 #              reference for tier-2 corpus files and the reference environment for oracle/FINDINGS.md.
 #
+# Both jobs also run the per-sample OpenColorIO check (oracle/per_sample.sh, SPEC-017): 512 points per
+# accepted corpus file, lut-rs from examples/oracle_samples.rs on the runner's Rust toolchain,
+# OpenColorIO from the job's mode. So `src/**`, the example and Cargo.toml are triggers too.
+#
 # Neither job selects the host mode (a machine's own ffmpeg and OpenColorIO, for development
 # only; oracle/native-selftest.sh fails if this file ever names the variable for it). Both run
 # on demand and when oracle/**, tests/corpus/** or this file changes; neither is part of
@@ -21,6 +25,9 @@ on:
     paths:
       - "oracle/**"
       - "tests/corpus/**"
+      - "src/**"
+      - "examples/oracle_samples.rs"
+      - "Cargo.toml"
       - ".github/workflows/oracle.yml"
 
 permissions:
@@ -91,6 +98,18 @@ jobs:
         if: always()
         run: ./tests/corpus/fetch_selftest.sh
 
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      # lut-rs against OpenColorIO, sample by sample (SPEC-017). Prints one ORACLE line per file and
+      # the PERSAMPLE summary; exits 1 if any file is over the bound.
+      - name: Check every accepted corpus file against OpenColorIO, sample by sample
+        run: ./oracle/per_sample.sh
+
+      - name: Show the per-sample check red against its faults
+        if: always()
+        run: ./oracle/per_sample.sh --selftest
+
   container:
     name: oracle container self-test
     runs-on: ubuntu-24.04
@@ -133,3 +152,15 @@ jobs:
       - name: Show the tier-4 fetcher's rules red (no network needed)
         if: always()
         run: ./tests/corpus/fetch_selftest.sh
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      # lut-rs against OpenColorIO, sample by sample (SPEC-017). Prints one ORACLE line per file and
+      # the PERSAMPLE summary; exits 1 if any file is over the bound.
+      - name: Check every accepted corpus file against OpenColorIO, sample by sample
+        run: ./oracle/per_sample.sh
+
+      - name: Show the per-sample check red against its faults
+        if: always()
+        run: ./oracle/per_sample.sh --selftest
