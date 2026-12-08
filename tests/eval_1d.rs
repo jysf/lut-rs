@@ -8,6 +8,7 @@
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     clippy::indexing_slicing,
+    clippy::needless_range_loop,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -15,7 +16,7 @@
 )]
 
 use core::hint::black_box;
-use lut_rs::{Domain, Lut1d, __test_support as support};
+use lut_rs::{__test_support as support, Domain, Lut1d};
 
 // ---- helpers ---------------------------------------------------------------------------
 
@@ -161,7 +162,10 @@ fn exact_nodes() {
                 );
             }
             if pow2 {
-                assert_eq!(exact, n, "n={n}: every node of a power-of-two grid is exact");
+                assert_eq!(
+                    exact, n,
+                    "n={n}: every node of a power-of-two grid is exact"
+                );
             } else {
                 assert!(exact >= 2, "n={n}: at least the end nodes are exact");
             }
@@ -186,7 +190,11 @@ fn top_of_domain() {
             let first = table[0];
             let l = lut(dom, table);
             assert_eq!(bits(l.eval(dom.hi())), bits(last), "n={n} dom={dom:?}: top");
-            assert_eq!(bits(l.eval(dom.lo())), bits(first), "n={n} dom={dom:?}: bottom");
+            assert_eq!(
+                bits(l.eval(dom.lo())),
+                bits(first),
+                "n={n} dom={dom:?}: bottom"
+            );
         }
     }
 }
@@ -231,13 +239,7 @@ fn out_of_domain_and_specials() {
             f32::MIN,
             lo.next_down(),
         ];
-        let above = [
-            f32::INFINITY,
-            hi + 1.0,
-            f32::MAX,
-            hi.next_up(),
-            hi * 2.0,
-        ];
+        let above = [f32::INFINITY, hi + 1.0, f32::MAX, hi.next_up(), hi * 2.0];
         for x in below {
             assert_eq!(bits(l.eval([x, x, x])), first, "dom={dom:?} x={x:e}");
         }
@@ -393,7 +395,11 @@ fn measure(lo: f32, hi: f32, sizes: impl Iterator<Item = u32>) -> (u32, u64, (u3
             } else if i + 1 == k {
                 1.0 - f
             } else {
-                panic!("n={n} k={k}: the node landed in cell {i}, not {} or {}", k, k - 1);
+                panic!(
+                    "n={n} k={k}: the node landed in cell {i}, not {} or {}",
+                    k,
+                    k - 1
+                );
             };
             assert!(d >= 0.0, "n={n} k={k}: negative distance {d}");
             if d != 0.0 {
@@ -409,26 +415,40 @@ fn measure(lo: f32, hi: f32, sizes: impl Iterator<Item = u32>) -> (u32, u64, (u3
 }
 
 /// The largest distance, as f32 bits, between a node coordinate's cell position and the
-/// node, over every N from 2 to 4,097 and 65,536 on the three measured domains
+/// node, over every N from 2 to 4,097 and for N = 65,536, on the three measured domains
 /// (docs/api-contract.md, Evaluation). Equality, not `<=`: a change in either direction is
 /// a contract change to look at.
-const NODE_BOUND_BITS: u32 = 0;
+const NODE_BOUND_BITS: u32 = 0x3B80_0000;
+
+/// The measured domains, with the maximum `d` bits over N in 2..=4097 and for N = 65,536.
+const NODE_BOUND_BY_DOMAIN: [((f32, f32), u32, u32); 3] = [
+    ((0.0, 1.0), 0x3900_0000, 0),
+    ((-0.125, 1.25), 0x3980_0000, 0x3B80_0000),
+    ((0.0, 1000.0), 0x39C0_0000, 0x3B80_0000),
+];
 
 #[test]
 fn node_bound_holds() {
-    let domains = [(0.0f32, 1.0f32), (-0.125, 1.25), (0.0, 1000.0)];
-    let mut overall = 0u32;
-    for (lo, hi) in domains {
-        let (max_bits, non_integer, worst) = measure(lo, hi, (2..=4097u32).chain([65_536]));
+    let mut overall = 0.0f32;
+    for ((lo, hi), want_small, want_large) in NODE_BOUND_BY_DOMAIN {
+        let (small, small_count, small_worst) = measure(lo, hi, 2..=4097u32);
+        let (large, large_count, large_worst) = measure(lo, hi, [65_536u32].into_iter());
         eprintln!(
-            "domain [{lo}, {hi}]: max d = {:e} (bits {max_bits:#010x}), {non_integer} non-integer pairs, worst (n, k) = {worst:?}",
-            f32::from_bits(max_bits)
+            "domain [{lo}, {hi}]: N <= 4097: max d {:e} (bits {small:#010x}), {small_count} non-integer pairs, worst {small_worst:?}; N = 65536: max d {:e} (bits {large:#010x}), {large_count} non-integer pairs, worst {large_worst:?}",
+            f32::from_bits(small),
+            f32::from_bits(large)
         );
-        if f32::from_bits(max_bits) > f32::from_bits(overall) {
-            overall = max_bits;
-        }
+        assert_eq!(small, want_small, "domain [{lo}, {hi}], N <= 4097");
+        assert_eq!(large, want_large, "domain [{lo}, {hi}], N = 65536");
+        overall = overall
+            .max(f32::from_bits(small))
+            .max(f32::from_bits(large));
     }
-    assert_eq!(overall, NODE_BOUND_BITS, "the stated node bound changed");
+    assert_eq!(
+        overall.to_bits(),
+        NODE_BOUND_BITS,
+        "the stated node bound changed"
+    );
 }
 
 // ---- the cross-platform digest ---------------------------------------------------------
@@ -483,7 +503,11 @@ fn digest_inputs(dom: &Domain, n: u32, rng: &mut XorShift) -> Vec<[f32; 3]> {
         ]
     };
     for j in 0..12 {
-        per_channel.push([specials(0)[j], specials(1)[(j + 5) % 12], specials(2)[(j + 7) % 12]]);
+        per_channel.push([
+            specials(0)[j],
+            specials(1)[(j + 5) % 12],
+            specials(2)[(j + 7) % 12],
+        ]);
         per_channel.push([specials(0)[j]; 3]);
     }
     for _ in 0..10_000 {
@@ -498,7 +522,7 @@ fn digest_inputs(dom: &Domain, n: u32, rng: &mut XorShift) -> Vec<[f32; 3]> {
 
 /// The pinned hash of every output bit pattern. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const EVAL_DIGEST: u64 = 0;
+const EVAL_DIGEST: u64 = 0x3AFC_4C66_602B_A7C5;
 
 #[test]
 fn eval_digest_is_pinned() {
@@ -528,7 +552,10 @@ fn eval_digest_is_pinned() {
     let per_channel: Vec<[f32; 3]> = (0..5)
         .map(|k| [4.0 * k as f32, 2.0 * (k * k) as f32, 100.0 - 8.0 * k as f32])
         .collect();
-    tables.push(lut(domain([0.0, -1.0, 10.0], [1.0, 1.0, 20.0]), per_channel));
+    tables.push(lut(
+        domain([0.0, -1.0, 10.0], [1.0, 1.0, 20.0]),
+        per_channel,
+    ));
 
     let mut hash = Fnv::new();
     let mut count = 0usize;

@@ -1,19 +1,52 @@
 //! The evaluation steps every evaluator shares (DEC-006): domain mapping, cell selection and
 //! the interpolation form. SPEC-015 holds them for the 1D table; the 3D evaluators reuse them.
 
-/// Maps one input channel into [0, 1] (stub).
-pub(crate) fn map(x: f32, _lo: f32, _hi: f32) -> f32 {
-    x
+/// Maps one input channel into [0, 1] (DEC-006).
+///
+/// `t = (x - lo) / (hi - lo)`: one subtraction, one subtraction and one division, in that
+/// order. No reciprocal and no scale are precomputed, because either changes the last bit.
+/// NaN goes to 0 (the domain minimum), then below 0 to 0, then above 1 to 1. The comparisons
+/// are written out because `f32::max`, `min` and `clamp` have their own NaN rules, and a NaN
+/// checked after the clamp would pass through it. `-0.0` is not below 0 and stays `-0.0`.
+///
+/// `Domain` guarantees `hi - lo` is finite and positive, so the only NaN is a NaN `x`.
+pub(crate) fn map(x: f32, lo: f32, hi: f32) -> f32 {
+    let t = (x - lo) / (hi - lo);
+    if t.is_nan() || t < 0.0 {
+        0.0
+    } else if t > 1.0 {
+        1.0
+    } else {
+        t
+    }
 }
 
-/// Selects the cell (stub).
-pub(crate) fn cell(t: f32, _n: u32) -> (u32, f32) {
-    (0, t)
+/// Selects the cell of a mapped position `t` in [0, 1] on an axis of `n` nodes (DEC-006):
+/// `s = t * (n - 1)`, `i = min(s as u32, n - 2)`, `f = s - i`.
+///
+/// Because `0 <= s <= n - 1`, the cast is the floor. The cap puts `t = 1` in the last cell
+/// (`i = n - 2`, `f = 1`) instead of past the table. The integer steps saturate, so a size
+/// below 2 (which no table has) gives cell 0 rather than a panic.
+pub(crate) fn cell(t: f32, n: u32) -> (u32, f32) {
+    let s = t * (n.saturating_sub(1) as f32);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "t is in [0, 1], so s is in [0, n - 1], where the cast is the floor"
+    )]
+    let floor = s as u32;
+    let i = floor.min(n.saturating_sub(2));
+    let f = s - (i as f32);
+    (i, f)
 }
 
-/// One linear step (stub).
-pub(crate) fn lerp(a: f32, _b: f32, _f: f32) -> f32 {
-    a
+/// One linear step (DEC-006): `(a * (1 - f)) + (b * f)`.
+///
+/// One subtraction, two multiplications and one addition, in that order, never fused. At
+/// `f = 0` the result is `a`, and at `f = 1` it is `b`, bit for bit, except that a zero
+/// product has a sign: `-0.0 + +0.0` is `+0.0`. The result is never clamped.
+pub(crate) fn lerp(a: f32, b: f32, f: f32) -> f32 {
+    (a * (1.0 - f)) + (b * f)
 }
 
 #[cfg(test)]
@@ -48,12 +81,7 @@ mod tests {
 
     #[test]
     fn map_above_the_domain() {
-        for x in [
-            1.0f32.next_up(),
-            1.5,
-            f32::MAX,
-            f32::INFINITY,
-        ] {
+        for x in [1.0f32.next_up(), 1.5, f32::MAX, f32::INFINITY] {
             assert_eq!(map(x, 0.0, 1.0).to_bits(), 0x3F80_0000, "x = {x:e}");
         }
         // The largest `t` below 1 is not rounded up.

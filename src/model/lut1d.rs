@@ -2,6 +2,7 @@
 
 use super::{Domain, axis, check_size, first_non_finite, non_finite_channel};
 use crate::error::{SizeError, TableError};
+use crate::eval;
 use alloc::{boxed::Box, vec::Vec};
 
 /// `size` nodes over a [`Domain`]; each entry holds the three channel values of one node.
@@ -113,9 +114,40 @@ impl Lut1d {
         &self.table
     }
 
-    /// Evaluates the table at `rgb` (stub).
+    /// Evaluates the table at `rgb`: linear interpolation per channel (DEC-006).
+    ///
+    /// Each channel is mapped through its own domain bounds and clamped to them (NaN goes to
+    /// the domain minimum, infinities to the nearer bound), placed in a cell, and
+    /// interpolated as `(a * (1 - f)) + (b * f)`. The result is never clamped, so table
+    /// entries below 0 or above 1 come through. Input at the top of the domain lands in the
+    /// last cell with `f = 1` and returns the last node. The same input gives the same bits
+    /// on every platform.
     pub fn eval(&self, rgb: [f32; 3]) -> [f32; 3] {
-        rgb
+        let mut out = rgb;
+        for (c, ((slot, &lo), &hi)) in out
+            .iter_mut()
+            .zip(self.domain.lo().iter())
+            .zip(self.domain.hi().iter())
+            .enumerate()
+        {
+            let t = eval::map(*slot, lo, hi);
+            let (i, f) = eval::cell(t, self.size);
+            let next = i.saturating_add(1);
+            // `i <= size - 2`, so both rows exist and the conversions cannot fail; if that
+            // were ever not so, the channel comes back unchanged instead of panicking.
+            let ends = usize::try_from(i)
+                .ok()
+                .zip(usize::try_from(next).ok())
+                .and_then(|(i, next)| {
+                    let a = self.table.get(i)?.get(c)?;
+                    let b = self.table.get(next)?.get(c)?;
+                    Some((*a, *b))
+                });
+            if let Some((a, b)) = ends {
+                *slot = eval::lerp(a, b, f);
+            }
+        }
+        out
     }
 
     /// Gives the table back without copying.
