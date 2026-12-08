@@ -477,7 +477,7 @@ fn per_channel_domains() {
         [(1.5f32 + 5.0 * 3.5 + 87.5).to_bits(); 3]
     );
     assert_eq!(
-        bits(coded.eval([0.375, 0.25, 12.5], TRI)),
+        bits(coded.eval([0.375, 0.25, 13.75], TRI)),
         [(1.5f32 + 12.5 + 25.0 * 1.5).to_bits(); 3]
     );
     // The same, with a table that is not dyadic, against the reference.
@@ -720,7 +720,7 @@ const IDENTITY_POW2: Worst = Worst {
     ulps: 1,
 };
 const IDENTITY_OTHER: Worst = Worst {
-    abs_bits: 0x3480_0000,
+    abs_bits: 0x3440_0000,
     ulps: 4,
 };
 
@@ -800,7 +800,7 @@ fn general_affine(x: [f64; 3]) -> [f64; 3] {
 /// The largest `|eval - affine_f64|` over the fixed random set, as f32 bits, at N = 2, 17,
 /// 33 and 65 (the table entries are the f64 affine of each node, rounded once to f32). The
 /// bound for non-dyadic affine tables; the exact subset is `affine_dyadic_exact`.
-const AFFINE_BOUND_BITS: [u32; 4] = [0, 0, 0, 0];
+const AFFINE_BOUND_BITS: [u32; 4] = [0x348e_6666, 0x3498_0000, 0x3486_6666, 0x3496_6666];
 
 #[test]
 fn affine_bound_holds() {
@@ -895,7 +895,7 @@ fn digest_inputs(dom: &Domain, n: u32, grid: bool, rng: &mut XorShift) -> Vec<[f
 
 /// The pinned hash of every output bit pattern. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const EVAL_3D_DIGEST: u64 = 0;
+const EVAL_3D_DIGEST: u64 = 0x87FB_23C8_241D_5C38;
 
 #[test]
 fn eval_3d_digest_is_pinned() {

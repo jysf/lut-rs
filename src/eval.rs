@@ -61,9 +61,36 @@ pub(crate) fn lerp(a: f32, b: f32, f: f32) -> f32 {
     (a * (1.0 - f)) + (b * f)
 }
 
-/// STUB (SPEC-016 test-first): returns the fractions unchanged.
-pub(crate) fn trilinear(_corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
-    f
+/// The trilinear step (DEC-006): seven linear steps over the eight corners of a cell, red
+/// first, then green, then blue.
+///
+/// `corners[dr + 2*dg + 4*db]` is the entry at offset `(dr, dg, db)` from the cell's low
+/// corner, and `f` holds the cell fractions `[fr, fg, fb]`. Each output channel is reduced
+/// on its own, in exactly this order, the low corner always `lerp`'s first argument:
+///
+/// - red, four steps with `fr`: pairs (000, 100), (010, 110), (001, 101), (011, 111);
+/// - green, two steps with `fg`: the 00 pair with the 10 pair, then the 01 pair with the 11
+///   pair;
+/// - blue, one step with `fb`.
+///
+/// No step is reordered, merged or fused, and the result is never clamped.
+pub(crate) fn trilinear(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
+    let [fr, fg, fb] = f;
+    let channel = |v: [f32; 8]| {
+        let [v000, v100, v010, v110, v001, v101, v011, v111] = v;
+        let c00 = lerp(v000, v100, fr);
+        let c10 = lerp(v010, v110, fr);
+        let c01 = lerp(v001, v101, fr);
+        let c11 = lerp(v011, v111, fr);
+        let c0 = lerp(c00, c10, fg);
+        let c1 = lerp(c01, c11, fg);
+        lerp(c0, c1, fb)
+    };
+    [
+        channel(corners.map(|[r, _, _]| r)),
+        channel(corners.map(|[_, g, _]| g)),
+        channel(corners.map(|[_, _, b]| b)),
+    ]
 }
 
 #[cfg(test)]
