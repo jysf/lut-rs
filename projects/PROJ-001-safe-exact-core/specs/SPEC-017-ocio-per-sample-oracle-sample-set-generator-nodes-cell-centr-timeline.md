@@ -8,4 +8,6 @@ Cycle prompts live in `prompts/SPEC-017-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-08
-- [x] **build** — completed 2026-12-08, PR #85, branch `feat/spec-017-ocio-per-sample`, handoff HANDOFF-051, cost about 30.5M tokens (floor, transcript basis)
+- [x] **build** — completed 2026-12-08, PR #85, branch `feat/spec-017-ocio-per-sample`, handoff HANDOFF-051, merged at `efdc01a`, 33,657,913 tokens (re-summed after merge, transcript basis)
+- [x] **verify** — round 1, HANDOFF-052, prompt `prompts/SPEC-017-verify.md`, branch `verify/spec-017` (local), APPROVED PR #85 at `56f9d1a`, 16,501,700 tokens (re-summed after merge, transcript basis), 2026-12-08
+- [ ] **ship** — prompt `prompts/SPEC-017-ship.md`, PR #85 merged at `efdc01a` (all 18 checks green); DEC-009 and brief edits only with the user's approval

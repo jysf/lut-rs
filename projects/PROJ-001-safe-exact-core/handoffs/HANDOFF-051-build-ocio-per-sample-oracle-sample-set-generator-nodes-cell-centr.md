@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 30500000           # REAL combined count — what cost-audit reads
+  tokens_total: 33657913           # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 80
   branch: feat/spec-017-ocio-per-sample
   pr: 85
   completed_at: 2026-12-08         # YYYY-MM-DD
-  notes: "A floor: the transcript was summed (each message.id once, largest output_tokens) before the final commit, push and the handback edits. The build session's own transcript, subagent file agent-a1748773e54da43dc. estimated_usd is null because the per-model rates were not looked up."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-a1748773e54da43dc, 143 messages, each message.id once with its largest output_tokens): 33,657,913. The builder reported a floor of 30,500,000 before its final commit and push. estimated_usd is null because the per-model rates were not looked up."
+  synced_at: 2026-12-08
 ---
 
 # HANDOFF-051: OCIO per-sample oracle

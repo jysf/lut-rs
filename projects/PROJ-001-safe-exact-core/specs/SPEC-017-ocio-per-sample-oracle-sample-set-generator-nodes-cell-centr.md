@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 50000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-051
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 33657913
+      estimated_usd: null
+      duration_minutes: 80
+      recorded_at: 2026-12-08
+      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-a1748773e54da43dc, 143 messages, each message.id once with its largest output_tokens): 33,657,913. The builder reported a floor of 30,500,000 before its final commit and push. estimated_usd is null because the per-model rates were not looked up."
+    - cycle: verify
+      handoff: HANDOFF-052
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 16501700
+      estimated_usd: null
+      duration_minutes: 100
+      recorded_at: 2026-12-08
+      notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-a11d5c9397e9168ac, 95 messages, each message.id once with its largest output_tokens): 16,501,700. The verifier reported a floor of 14,584,923 before its final commit. estimated_usd is null because the per-model rates were not looked up."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 50159613
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-017: OCIO per-sample oracle: sample-set generator (nodes, cell centres, edges, out-of-domain), comparison script printing max and p99, about 500 samples per accepted corpus file including the Resolve shaper files, shown red; DEC-009's OCIO row amended from measurement (needs trilinear)
