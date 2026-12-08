@@ -113,6 +113,11 @@ impl Lut1d {
         &self.table
     }
 
+    /// Evaluates the table at `rgb` (stub).
+    pub fn eval(&self, rgb: [f32; 3]) -> [f32; 3] {
+        rgb
+    }
+
     /// Gives the table back without copying.
     pub fn into_table(self) -> Box<[[f32; 3]]> {
         self.table
