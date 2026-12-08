@@ -4,7 +4,7 @@
 #
 #   ci/gates.sh <gate>      gates: fmt clippy test msrv nostd wasm-build wasm-test
 #                                  deny zero-deps, or `all`; and `fuzz`, which is not
-#                                  part of `all` because it takes 20 minutes
+#                                  part of `all` because it takes 40 minutes
 #
 # Environment:
 #   MSRV_TOOLCHAIN   toolchain the `msrv` gate runs on (default 1.90.0); the gate
