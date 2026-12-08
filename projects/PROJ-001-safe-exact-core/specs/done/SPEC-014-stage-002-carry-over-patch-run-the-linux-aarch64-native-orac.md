@@ -7,19 +7,19 @@
 task:
   id: SPEC-014
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -100,10 +100,20 @@ cost:
       duration_minutes: 30
       recorded_at: 2026-12-07
       notes: "Re-summed by the orchestrator from the same verify subagent transcript, messages from the round 2 instruction on (21 messages, each message.id once at its largest output_tokens). Rounds 1 and 2 sum to the whole transcript, 19542037."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-07
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 57656848
     estimated_usd: null
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-07
 ---
 
 # SPEC-014: STAGE-002 carry-over patch: run the Linux aarch64 native oracle once, pin the corpus expected outcomes to the brief's cells and DEC-005, verify provenance rows P-01, P-02, P-08 and P-09, and the three SPEC-013 tidy-ups
@@ -264,34 +274,25 @@ Written before build and watched failing first.
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-044 and its rework section) and the two verify rounds (HANDOFF-045, HANDOFF-046); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Ask, in the design, for one red case per side of every comparison and per prefix of every filter. Item 2's test had one in-test mutant per check, so the side or prefix each mutant did not change stayed unpinned. Round 1 found three such gaps (the DEC-015 prefix, the DEC strict side, the primary lenient side), each letting a real outcome change pass. This is `red-case-both-sides` again, now at N=2. The spec came in at 57.66M against a 55M estimate, the closest estimate yet.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision or template changed. **Signals** in `guidance/signals.yaml`:
+   - `red-case-both-sides` moves to N=2 with this spec's evidence.
+   - A new lesson, `grep-tab-bsd-vs-gnu` (N=1): BSD grep and ugrep on macOS expand `\t` in a pattern and GNU grep does not, so a tab mutant in a grep pattern can only be shown red on the Linux CI legs.
+   - SPEC-014 evidence is added to `estimate-low-by-half` (55M estimated, 57.66M actual).
+   **For the user:** the Adobe licence citation (the text says Attribution Non-Commercial 3.0, the link is by-nc-sa 3.0) and the still-unreadable sources: Adobe's own PDF, Resolve's shipped developer documentation for the video-range flags, and the IEEE 754-2019 text. Both provenance questions stay open.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Three optional follow-ups go to the STAGE-003 close list:
+   - nothing in `tests/provenance_ledger.rs` stops a row being marked `verified` from an archived copy; only review does;
+   - the `ci_check` leg rules in `oracle/native-selftest.sh` match literals, so a matrix `exclude:`, `continue-on-error` or a skip inside a step's shell passes them;
+   - the container job has no equivalent of those leg rules.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — `none`: this is test, oracle and ledger work. The oracle now runs natively on Linux aarch64 in CI (tetrahedral exact fractions identical to x86_64), every primary and DEC corpus outcome is pinned to the brief's cell text or its decision, and provenance rows P-01 and P-02 are `secondary` from archived copies, with every brief fact checked against the Adobe text agreeing.
