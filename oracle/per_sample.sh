@@ -255,6 +255,35 @@ run_selftest() {
     [ "$(slack_nonzero "$root/tests/corpus/$SHAPER")" -gt 0 ] || fail "persample_slack_zero: the shaped file has no slack"
     printf 'ok   persample_slack_zero\n'
 
+    # The lut-rs side, run directly: the outputs and the slack of the shaped file, and each fault's
+    # output, are pinned by checksum. Agreement with OCIO shows the outputs are right to 1e-6, the
+    # slack cases show it is not zero; these pin the exact slack and the exact fault arithmetic.
+    run_sum() {
+        # run_sum CUBE FILE FAULT: the checksum of out.f32 or slack.f32 (FILE) written by the run step.
+        "$sampler" points "$1" "$T/pts.f32" "$T/classes.txt" || fail "run_sum: the points step failed for $1"
+        LUT_RS_ORACLE_FAULT=$3 "$sampler" run "$1" "$T/pts.f32" "$T/out.f32" "$T/slack.f32" >/dev/null ||
+            fail "run_sum: the run step failed for $1"
+        cksum <"$T/$2" | awk '{ print $1 }'
+    }
+    check_run() {
+        got=$(run_sum "$root/tests/corpus/$1" "$2" "$3")
+        [ "$got" = "$4" ] || fail "persample_run_golden: $1 $2 under fault '$3' has checksum $got, wanted $4"
+    }
+    check_run $SHAPER out.f32 "" 2253536397
+    check_run $SHAPER slack.f32 "" 3238835723
+    check_run $SHAPER out.f32 shaper-ulp:1 153786187
+    check_run $SHAPER slack.f32 shaper-ulp:1 3238835723
+    check_run tier1/identity_17.cube out.f32 bump:1e-3 1263246600
+    check_run tier1/identity_2.cube out.f32 "" 3468624568
+    check_run tier1/identity_2.cube out.f32 nan-out 325131430
+    printf 'ok   persample_run_golden\n'
+    for bogus in drop-class:bogus bump:x shaper-ulp:x; do
+        rc=0
+        LUT_RS_ORACLE_FAULT=$bogus "$sampler" points "$root/tests/corpus/tier1/identity_2.cube" "$T/pts.f32" "$T/classes.txt" 2>/dev/null || rc=$?
+        [ "$rc" -eq 2 ] || fail "persample_bad_fault: $bogus gave exit $rc, wanted 2"
+    done
+    printf 'ok   persample_bad_fault\n'
+
     case_run persample_control 0 ok --
     grep -q '^PERSAMPLE files=50 pass=50 ' "$T/out" || fail "persample_control: no PERSAMPLE summary of 50 passing files"
     # The summary line agrees with the per-file lines it summarises (worst file and figure, and the

@@ -476,6 +476,15 @@ write_vals "$T/u-zero.f32" 0
 cmp_case compare_slack_two_ulp 0 ok "$T/u2-a.f32" "$T/u-o.f32" --kind f32 --max-rel 1e-8 --slack "$T/u-zero.f32"
 [ "$(field slack_used)" = 1 ] || fail "compare_slack_two_ulp: slack_used=$(field slack_used), wanted 1"
 cmp_case compare_slack_three_ulp 1 max_rel "$T/u3-a.f32" "$T/u-o.f32" --kind f32 --max-rel 1e-8 --slack "$T/u-zero.f32"
+# The ulp is the one of o, not of a: o = 1 - 2^-24 (gap 2^-24 to the next f32), a = 1 + 2^-23 (gap
+# 2^-23). The difference is 1.5 * 2^-23, over 2 ulp(o) = 2^-23 and under 2 ulp(a) = 2^-22.
+write_vals "$T/ul-a.f32" 1.00000011920928955
+write_vals "$T/ul-o.f32" 0.99999994039535522
+cmp_case compare_slack_ulp_of_o 1 max_rel "$T/ul-a.f32" "$T/ul-o.f32" --kind f32 --max-rel 1e-8 --slack "$T/u-zero.f32"
+# A negative slack is a bad file.
+write_vals "$T/sl-neg.f32" -1
+expect_exit compare_slack_negative 2 compare "$T/u2-a.f32" "$T/u-o.f32" --kind f32 --max-rel 1e-8 --slack "$T/sl-neg.f32"
+pass compare_slack_negative
 # A slack file never rescues a non-finite mismatch.
 write_vals "$T/sl-big.f32" 1e30 1e30
 write_vals "$T/sl-zero2.f32" 0 0
@@ -505,6 +514,22 @@ cmp_case compare_old_line_unchanged 0 ok "$T/p99-a.f32" "$T/p99-b.f32" --kind f3
 case $LINE in
     *slack_used*) fail "compare_old_line_unchanged: the old path prints slack_used: $LINE" ;;
 esac
+
+# The header reader (gen-points reads it): the keywords match in any case, a UTF-8 comment is not an
+# error, and a Latin-1 line-break byte (0x85) inside a comment does not start a new line. Each file
+# is a size-2 LUT, so gen-points --count 0 writes 8 nodes, 3 centres and 8 out-of-domain points.
+header_points() {
+    printf '%b' "$1" >"$T/hdr.cube"
+    oracle gen-points --lut "$T/hdr.cube" --seed 1 --count 0 --out "$T/hdr.pts"
+    wc -c <"$T/hdr.pts" | tr -d ' '
+}
+ROWS='0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n'
+[ "$(header_points "LUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: the upper-case control is not 228 bytes"
+[ "$(header_points "lut_3d_size 2\n$ROWS")" = 228 ] || fail "header_reader: a lower-case keyword was not read"
+[ "$(header_points "# caf\0303\0251 \0342\0200\0246\nLUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: a UTF-8 comment was not read"
+[ "$(header_points "# a\0205LUT_3D_SIZE 7\nLUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: a 0x85 byte in a comment started a line"
+[ "$(header_points "LUT_3D_INPUT_RANGE 0 1\nLUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: an input range was read as a size"
+pass header_reader
 
 # ---------------------------------------------------------------- OCIO
 
