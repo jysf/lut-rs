@@ -522,7 +522,7 @@ fn digest_inputs(dom: &Domain, n: u32, rng: &mut XorShift) -> Vec<[f32; 3]> {
 
 /// The pinned hash of every output bit pattern. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const EVAL_DIGEST: u64 = 0x3AFC_4C66_602B_A7C5;
+const EVAL_DIGEST: u64 = 0x6B50_9395_6B5F_A3DD;
 
 #[test]
 fn eval_digest_is_pinned() {
@@ -542,10 +542,10 @@ fn eval_digest_is_pinned() {
             [-0.0, f32::from_bits(1), 3.0],
             [2.5, -2.0, f32::MIN_POSITIVE],
             [f32::from_bits(0x007F_FFFF), -0.0, -1e-30],
-            [0.0, 0.0, 0.0],
+            [-0.0, -0.0, -0.0],
             [7.0, -9.0, 1e20],
             [-1e20, 0.33333334, -0.0],
-            [1.0, 0.1, 0.7],
+            [1.0, 0.1, -0.5],
         ],
     ));
     // One per-channel domain.
