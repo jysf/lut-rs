@@ -1,6 +1,18 @@
 //! The evaluation steps every evaluator shares (DEC-006): domain mapping, cell selection and
 //! the interpolation form. SPEC-015 holds them for the 1D table; the 3D evaluators reuse them.
 
+/// How a 3D table is interpolated.
+///
+/// Only trilinear exists today; tetrahedral arrives in a later change. The enum is
+/// `#[non_exhaustive]`, so adding it is not a breaking change, and it has no `Default`:
+/// callers choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Interp {
+    /// Linear along red, then green, then blue (DEC-006).
+    Trilinear,
+}
+
 /// Maps one input channel into [0, 1] (DEC-006).
 ///
 /// `t = (x - lo) / (hi - lo)`: one subtraction, one subtraction and one division, in that

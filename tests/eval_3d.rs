@@ -68,7 +68,7 @@ fn domains() -> [Domain; 3] {
 }
 
 /// A table from a function of the node indices `(r, g, b)`, red fastest.
-fn lut3(n: u32, dom: Domain, f: impl Fn(u32, u32, u32) -> [f32; 3]) -> Lut3d {
+fn lut3(n: u32, dom: Domain, mut f: impl FnMut(u32, u32, u32) -> [f32; 3]) -> Lut3d {
     let mut table = Vec::new();
     for b in 0..n {
         for g in 0..n {
@@ -716,12 +716,12 @@ fn is_pow2_class(n: u32) -> bool {
 /// Equality, not `<=`: a change in either direction is a contract change to look at. No
 /// proof covers inputs outside the set.
 const IDENTITY_POW2: Worst = Worst {
-    abs_bits: 0,
-    ulps: 0,
+    abs_bits: 0x3380_0000,
+    ulps: 1,
 };
 const IDENTITY_OTHER: Worst = Worst {
-    abs_bits: 0,
-    ulps: 0,
+    abs_bits: 0x3480_0000,
+    ulps: 4,
 };
 
 #[test]

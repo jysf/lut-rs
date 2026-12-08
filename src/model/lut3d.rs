@@ -2,6 +2,7 @@
 
 use super::{Domain, axis, check_size, first_non_finite, non_finite_channel};
 use crate::error::{SizeError, TableError};
+use crate::eval::Interp;
 use alloc::{boxed::Box, vec::Vec};
 use core::convert::Infallible;
 
@@ -97,6 +98,12 @@ impl Lut3d {
     /// The entries, red fastest: `index = r + N*g + N*N*b`.
     pub fn table(&self) -> &[[f32; 3]] {
         &self.table
+    }
+
+    /// STUB (SPEC-016 test-first): returns the input.
+    pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
+        let _ = interp;
+        rgb
     }
 
     /// Gives the table back without copying.

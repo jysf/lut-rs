@@ -45,6 +45,7 @@ mod write;
 
 pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
 pub use error::{DomainError, SizeError, TableError};
+pub use eval::Interp;
 pub use model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 pub use parse::{
     NumberError, ParseError, ParseErrorKind, ParseOptions, Parsed, Warning, WarningKind, parse,

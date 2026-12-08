@@ -2,6 +2,7 @@
 
 use super::{Lut1d, Lut3d};
 use crate::encoding::Encoding;
+use crate::eval::Interp;
 use alloc::{string::String, vec::Vec};
 
 /// The table a `.cube` file holds. A match over it is checked by the compiler, so the enum
@@ -91,6 +92,12 @@ impl Cube {
             video_range: VideoRange::default(),
             encoding: Encoding::UNKNOWN,
         }
+    }
+
+    /// STUB (SPEC-016 test-first): returns the input.
+    pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
+        let _ = interp;
+        rgb
     }
 }
 
