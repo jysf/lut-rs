@@ -247,7 +247,7 @@ run_selftest() {
         # slack_nonzero CUBE: the number of nonzero slack bytes the run step writes for CUBE.
         "$sampler" points "$1" "$T/pts.f32" "$T/classes.txt" || fail "slack_nonzero: the points step failed for $1"
         "$sampler" run "$1" "$T/pts.f32" "$T/out.f32" "$T/slack.f32" >/dev/null || fail "slack_nonzero: the run step failed for $1"
-        tr -d '\000' <"$T/slack.f32" | wc -c | tr -d ' '
+        LC_ALL=C tr -d '\000' <"$T/slack.f32" | wc -c | tr -d ' '
     }
     [ "$(slack_nonzero "$root/tests/corpus/tier1/identity_17.cube")" = 0 ] || fail "persample_slack_zero: a plain 3D file has a slack"
     [ "$(slack_nonzero "$root/tests/corpus/tier1/identity_1d_17.cube")" = 0 ] || fail "persample_slack_zero: a 1D file has a slack"
