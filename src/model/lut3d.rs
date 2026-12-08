@@ -2,6 +2,7 @@
 
 use super::{Domain, axis, check_size, first_non_finite, non_finite_channel};
 use crate::error::{SizeError, TableError};
+use crate::eval::{self, Interp};
 use alloc::{boxed::Box, vec::Vec};
 use core::convert::Infallible;
 
@@ -97,6 +98,65 @@ impl Lut3d {
     /// The entries, red fastest: `index = r + N*g + N*N*b`.
     pub fn table(&self) -> &[[f32; 3]] {
         &self.table
+    }
+
+    /// Evaluates the table at `rgb` (DEC-006); neither fails nor panics.
+    ///
+    /// With [`Interp::Trilinear`], each channel is mapped through its own domain bounds and
+    /// clamped to them (NaN goes to the domain minimum, infinities to the nearer bound),
+    /// placed in a cell, and the eight corners are interpolated with linear steps
+    /// `(a * (1 - f)) + (b * f)`: red first, then green, then blue. The result is never
+    /// clamped, so table entries below 0 or above 1 come through. Input at the top of the
+    /// domain lands in the last cell with `f = 1`. The same input gives the same bits on
+    /// every platform.
+    pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
+        // No wildcard arm: a new variant must be handled here before the crate builds.
+        match interp {
+            Interp::Trilinear => self.eval_trilinear(rgb),
+        }
+    }
+
+    fn eval_trilinear(&self, rgb: [f32; 3]) -> [f32; 3] {
+        let n = u32::from(self.size);
+        let [lo_r, lo_g, lo_b] = self.domain.lo();
+        let [hi_r, hi_g, hi_b] = self.domain.hi();
+        let [r, g, b] = rgb;
+        let (ir, fr) = eval::cell(eval::map(r, lo_r, hi_r), n);
+        let (ig, fg) = eval::cell(eval::map(g, lo_g, hi_g), n);
+        let (ib, fb) = eval::cell(eval::map(b, lo_b, hi_b), n);
+        match self.corners([ir, ig, ib]) {
+            Some(corners) => eval::trilinear(&corners, [fr, fg, fb]),
+            // `i <= size - 2` on every axis, so all eight corners exist and this arm cannot
+            // be reached; if it ever were, the input comes back instead of a panic.
+            None => rgb,
+        }
+    }
+
+    /// The eight corner entries of the cell whose low corner is `at`, in the order
+    /// `corners[dr + 2*dg + 4*db]`; `None` if an index does not exist.
+    fn corners(&self, at: [u32; 3]) -> Option<[[f32; 3]; 8]> {
+        let n = usize::from(self.size);
+        let n2 = n.checked_mul(n)?;
+        let [ir, ig, ib] = at;
+        let fetch = |dr: u32, dg: u32, db: u32| -> Option<[f32; 3]> {
+            let r = usize::try_from(ir.saturating_add(dr)).ok()?;
+            let g = usize::try_from(ig.saturating_add(dg)).ok()?;
+            let b = usize::try_from(ib.saturating_add(db)).ok()?;
+            let index = r
+                .checked_add(n.checked_mul(g)?)?
+                .checked_add(n2.checked_mul(b)?)?;
+            self.table.get(index).copied()
+        };
+        Some([
+            fetch(0, 0, 0)?,
+            fetch(1, 0, 0)?,
+            fetch(0, 1, 0)?,
+            fetch(1, 1, 0)?,
+            fetch(0, 0, 1)?,
+            fetch(1, 0, 1)?,
+            fetch(0, 1, 1)?,
+            fetch(1, 1, 1)?,
+        ])
     }
 
     /// Gives the table back without copying.

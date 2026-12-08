@@ -2,6 +2,7 @@
 
 use super::{Lut1d, Lut3d};
 use crate::encoding::Encoding;
+use crate::eval::Interp;
 use alloc::{string::String, vec::Vec};
 
 /// The table a `.cube` file holds. A match over it is checked by the compiler, so the enum
@@ -90,6 +91,20 @@ impl Cube {
             dialect,
             video_range: VideoRange::default(),
             encoding: Encoding::UNKNOWN,
+        }
+    }
+
+    /// Evaluates the cube at `rgb` (DEC-006); neither fails nor panics.
+    ///
+    /// - [`Body::D3`]: the 3D table.
+    /// - [`Body::Shaped`]: the shaper first, then the 3D table. The shaper's output goes
+    ///   straight into the 3D table, whose domain clamps it.
+    /// - [`Body::D1`]: the 1D table. It has one interpolation, so `interp` is ignored.
+    pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
+        match &self.body {
+            Body::D1(lut) => lut.eval(rgb),
+            Body::D3(lut) => lut.eval(rgb, interp),
+            Body::Shaped { shaper, lut } => lut.eval(shaper.eval(rgb), interp),
         }
     }
 }

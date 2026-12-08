@@ -1,6 +1,42 @@
 //! The evaluation steps every evaluator shares (DEC-006): domain mapping, cell selection and
 //! the interpolation form. SPEC-015 holds them for the 1D table; the 3D evaluators reuse them.
 
+/// How a 3D table is interpolated.
+///
+/// Only trilinear exists today; tetrahedral arrives in a later change. The enum is
+/// `#[non_exhaustive]`, so adding it is not a breaking change, and it has no `Default`:
+/// callers choose. Outside the crate a `match` needs a wildcard arm:
+///
+/// ```
+/// use lut_rs::Interp;
+///
+/// fn name(interp: Interp) -> &'static str {
+///     match interp {
+///         Interp::Trilinear => "trilinear",
+///         _ => "another",
+///     }
+/// }
+/// assert_eq!(name(Interp::Trilinear), "trilinear");
+/// ```
+///
+/// Without one, it does not compile:
+///
+/// ```compile_fail,E0004
+/// use lut_rs::Interp;
+///
+/// fn name(interp: Interp) -> &'static str {
+///     match interp {
+///         Interp::Trilinear => "trilinear",
+///     }
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Interp {
+    /// Linear along red, then green, then blue (DEC-006).
+    Trilinear,
+}
+
 /// Maps one input channel into [0, 1] (DEC-006).
 ///
 /// `t = (x - lo) / (hi - lo)`: one subtraction, one subtraction and one division, in that
@@ -49,9 +85,41 @@ pub(crate) fn lerp(a: f32, b: f32, f: f32) -> f32 {
     (a * (1.0 - f)) + (b * f)
 }
 
+/// The trilinear step (DEC-006): seven linear steps over the eight corners of a cell, red
+/// first, then green, then blue.
+///
+/// `corners[dr + 2*dg + 4*db]` is the entry at offset `(dr, dg, db)` from the cell's low
+/// corner, and `f` holds the cell fractions `[fr, fg, fb]`. Each output channel is reduced
+/// on its own, in exactly this order, the low corner always `lerp`'s first argument:
+///
+/// - red, four steps with `fr`: pairs (000, 100), (010, 110), (001, 101), (011, 111);
+/// - green, two steps with `fg`: the 00 pair with the 10 pair, then the 01 pair with the 11
+///   pair;
+/// - blue, one step with `fb`.
+///
+/// No step is reordered, merged or fused, and the result is never clamped.
+pub(crate) fn trilinear(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
+    let [fr, fg, fb] = f;
+    let channel = |v: [f32; 8]| {
+        let [v000, v100, v010, v110, v001, v101, v011, v111] = v;
+        let c00 = lerp(v000, v100, fr);
+        let c10 = lerp(v010, v110, fr);
+        let c01 = lerp(v001, v101, fr);
+        let c11 = lerp(v011, v111, fr);
+        let c0 = lerp(c00, c10, fg);
+        let c1 = lerp(c01, c11, fg);
+        lerp(c0, c1, fb)
+    };
+    [
+        channel(corners.map(|[r, _, _]| r)),
+        channel(corners.map(|[_, g, _]| g)),
+        channel(corners.map(|[_, _, b]| b)),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{cell, lerp, map};
+    use super::{cell, lerp, map, trilinear};
 
     #[test]
     fn map_in_range() {
@@ -166,5 +234,63 @@ mod tests {
         assert_eq!(lerp(-0.0, 1.0, 0.0).to_bits(), 0);
         assert_eq!(lerp(-0.0, -1.0, 0.0).to_bits(), 0x8000_0000);
         assert_eq!(lerp(-0.0, -0.0, 0.0).to_bits(), 0x8000_0000);
+    }
+
+    /// Eight corners with the same value in every channel; `c[dr + 2*dg + 4*db]`.
+    fn same(c: [f32; 8]) -> [[f32; 3]; 8] {
+        c.map(|v| [v, v, v])
+    }
+
+    fn t(c: [f32; 8], f: [f32; 3]) -> [u32; 3] {
+        trilinear(&same(c), f).map(f32::to_bits)
+    }
+
+    #[test]
+    fn trilinear_hand_computed() {
+        let b = |v: f32| v.to_bits();
+        // Corner k holds 2^k; the weights are (0.5, 0.5) on red, (0.75, 0.25) on green and
+        // (0.25, 0.75) on blue. The sum, term by term: 0.09375 + 0.1875 + 0.125 + 0.25 +
+        // 4.5 + 9 + 6 + 12 = 32.15625, exact in f32.
+        let powers = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0];
+        assert_eq!(t(powers, [0.5, 0.25, 0.75]), [b(32.156_25); 3]);
+        // A linear table `r + 2g + 4b` gives `fr + 2 fg + 4 fb`: 0.5 + 0.5 + 3.
+        let linear = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+        assert_eq!(t(linear, [0.5, 0.25, 0.75]), [b(4.0); 3]);
+        // The corners at the ends of each fraction: f = 0 on every axis is corner 0; f = 1
+        // on every axis is corner 7.
+        assert_eq!(t(powers, [0.0; 3]), [b(1.0); 3]);
+        assert_eq!(t(powers, [1.0; 3]), [b(128.0); 3]);
+        // One axis at a time: red picks the pair (k, k + 1), green (k, k + 2), blue (k, k + 4).
+        assert_eq!(t(powers, [1.0, 0.0, 0.0]), [b(2.0); 3]);
+        assert_eq!(t(powers, [0.0, 1.0, 0.0]), [b(4.0); 3]);
+        assert_eq!(t(powers, [0.0, 0.0, 1.0]), [b(16.0); 3]);
+        // Not clamped.
+        assert_eq!(t([-4.0; 8], [0.25; 3]), [b(-4.0); 3]);
+        // The channels are independent.
+        let mut mixed = same(powers);
+        mixed[7] = [128.0, -128.0, 0.5];
+        assert_eq!(
+            trilinear(&mixed, [1.0; 3]).map(f32::to_bits),
+            [b(128.0), b(-128.0), b(0.5)]
+        );
+    }
+
+    #[test]
+    fn trilinear_order_is_red_then_green_then_blue() {
+        // Found by search: the other five orders in which the seven steps could run all give
+        // other bits here (`0x3f171382` for most of them).
+        let c = [
+            0x3f1e_5d2c,
+            0x3f65_afe0,
+            0x3deb_dea8,
+            0x3f6e_6b6a,
+            0x3e8f_cfce,
+            0x3f52_edb8,
+            0x3eb9_1cea,
+            0x3d67_7290,
+        ]
+        .map(f32::from_bits);
+        let f = [0x3f03_ed43, 0x3e08_6a30, 0x3f26_08d3].map(f32::from_bits);
+        assert_eq!(t(c, f), [0x3f17_1383; 3]);
     }
 }

@@ -216,12 +216,12 @@ jobs:
       - name: zero-deps
         run: ./ci/gates.sh zero-deps
 
-  # The `parse` fuzz targets, 10 minutes each (DEC-010), then the memory bound. The pinned
+  # The `parse` and `eval` fuzz targets, 10 minutes each (DEC-010), then the memory bound. The pinned
   # nightly and cargo-fuzz are DEC-014's; the gate is not part of `all`.
   fuzz:
     name: gate fuzz (parse targets, 10 minutes each, then the memory bound)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

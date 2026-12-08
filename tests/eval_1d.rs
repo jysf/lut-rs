@@ -522,7 +522,7 @@ fn digest_inputs(dom: &Domain, n: u32, rng: &mut XorShift) -> Vec<[f32; 3]> {
 
 /// The pinned hash of every output bit pattern. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const EVAL_DIGEST: u64 = 0x6B50_9395_6B5F_A3DD;
+const EVAL_DIGEST: u64 = 0x8A27_F113_AE33_C65A;
 
 #[test]
 fn eval_digest_is_pinned() {
@@ -555,6 +555,13 @@ fn eval_digest_is_pinned() {
     tables.push(lut(
         domain([0.0, -1.0, 10.0], [1.0, 1.0, 20.0]),
         per_channel,
+    ));
+
+    // A `lo = 0` table with `table[0] = -0.0` and `table[1] > 0` (SPEC-016): at `x = -0.0`
+    // the cell fraction is `-0.0` and the result is `-0.0`, where `x = +0.0` gives `+0.0`.
+    tables.push(lut(
+        Domain::UNIT,
+        vec![[-0.0, -0.0, -0.0], [0.5, 1.0, 0.25], [2.0, -0.0, 4.0]],
     ));
 
     let mut hash = Fnv::new();
