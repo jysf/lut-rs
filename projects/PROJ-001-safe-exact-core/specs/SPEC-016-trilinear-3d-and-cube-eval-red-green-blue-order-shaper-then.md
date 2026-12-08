@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 45000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-049
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 31541844
+      estimated_usd: null
+      duration_minutes: 330
+      recorded_at: 2026-12-08
+      notes: "Re-summed by the orchestrator from the build subagent's full transcript (143 messages, each message.id once at its largest output_tokens)."
+    - cycle: verify
+      handoff: HANDOFF-050
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 11751365
+      estimated_usd: null
+      duration_minutes: 75
+      recorded_at: 2026-12-08
+      notes: "Re-summed by the orchestrator from the verify subagent's full transcript (72 messages, each message.id once at its largest output_tokens). Verdict APPROVED at b474346."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 43293209
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-016: Trilinear 3D and `Cube::eval`: red, green, blue order, shaper then main, affine exactness and the identity bound, `Interp`, and the `eval` fuzz target
