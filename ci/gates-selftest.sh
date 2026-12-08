@@ -274,6 +274,16 @@ v_fuzz_no_ceiling() {
     grep -q 'env -u LUT_RS_SINGLE_ALLOC_LIMIT cargo' ci/gates.sh
 }
 
+# A second, hard-coded -malloc_limit_mb in the fuzz command (SPEC-014): the gate must fail on the
+# line, whatever number the bypass uses. $1 is the number.
+add_second_limit() {
+    sed "s/ -rss_limit_mb=2048 \\\\$/ -malloc_limit_mb=$1 -rss_limit_mb=2048 \\\\/" ci/gates.sh >ci/gates.sh.new
+    mv ci/gates.sh.new ci/gates.sh
+    grep -q -- "-malloc_limit_mb=$1 -rss_limit_mb=2048" ci/gates.sh
+}
+v_fuzz_limit_literal() { add_second_limit 2; }
+v_fuzz_limit_literal_other() { add_second_limit 64; }
+
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
@@ -336,6 +346,11 @@ run_case fuzz-lock fuzz 'fuzz/Cargo.lock changed during the gate' v_fuzz_lock
 run_case fuzz-corpus-order fuzz 'tests/corpus/tier1 changed during the gate' v_fuzz_corpus_order
 # SPEC-013: the ceiling comes from the gate's one number; memory_bound has no default (exit 2).
 run_case fuzz-ceiling-unset fuzz 'LUT_RS_SINGLE_ALLOC_LIMIT is not set' v_fuzz_no_ceiling
+# SPEC-014: a second hard-coded -malloc_limit_mb fails the gate, naming its line; the control is
+# the unmodified script (fuzz-control above). The second number is not `2`, so a check that only
+# looks for `=2` is red too.
+run_case fuzz-limit-literal fuzz 'ci/gates.sh hard-codes -malloc_limit_mb= on line [0-9]+ instead of' v_fuzz_limit_literal
+run_case fuzz-limit-literal-other fuzz 'ci/gates.sh hard-codes -malloc_limit_mb= on line [0-9]+ instead of' v_fuzz_limit_literal_other
 SKIP_CONTROL=
 
 echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"

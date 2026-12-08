@@ -145,6 +145,12 @@ questions:
       (wwwimages2.adobe.com/.../cube-lut-specification-1.0.pdf) returned HTTP 404 and the
       web archive could not be fetched. P-01 is `unverified`, not `verified` as the spec
       expected. Needs a reachable copy of the document, read by the architect.
+      SPEC-014 retry (2026-12-07): the Internet Archive snapshot of 2022-02-20 was read in
+      full and P-01 is now `secondary`. All facts in the brief's "Facts from the specification"
+      agree with it. Its licence wording reads "Creative Commons Attribution Non-Commercial
+      3.0" and links the by-nc-sa 3.0 page, so the brief's CC BY-NC-SA 3.0 matches the link but
+      not the wording; the user may want to decide which to cite. Adobe's own copy is still
+      unreachable (404), so the row cannot be `verified`; the question stays open for that.
 
   - id: provenance-resolve-and-ieee-unread
     question: "Can the Resolve documentation shipped with the application, and the IEEE 754-2019 text, be read to confirm P-02, P-08 and P-09?"
@@ -158,6 +164,13 @@ questions:
       `unverified` (extends resolve-official-docs). P-08 and P-09: IEEE 754-2019 is a paid
       standard; only its catalogue page (title, published 2019-07-22) was read, so both rows
       are `unverified`. Needs a person with the documents.
+      SPEC-014 retry (2026-12-07): the Internet Archive snapshot of the forum reply (the thread
+      is still 403 live) was read; it confirms the input-range keywords, the shaper order and
+      comments before the header, so P-02 is now `secondary`. It does not mention the
+      video-range flags, and Resolve's shipped documentation is unread. P-08 stays
+      `unverified` (paid). P-09 is split: half-up rounding rests on DEC-006, IEEE operation
+      rounding is `unverified`. Open until someone with the IEEE text and Resolve's own
+      documentation reads them.
 
   - id: provenance-clf-terms-note
     question: "Does DEC-009's statement of CLF terms (CC BY 4.0) need a version qualifier, now that SMPTE ST 2136-1:2026 supersedes the CLF specification?"

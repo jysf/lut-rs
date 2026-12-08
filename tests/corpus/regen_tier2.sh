@@ -47,8 +47,8 @@ lenient_cache=
 host_lenient() {
     if [ -z "$lenient_cache" ]; then
         case ${CORPUS_ASSUME_HOST:-} in
-            1) lenient_cache=yes ;;
-            0) lenient_cache=no ;;
+            1) lenient_cache=yes; run_mode=host ;;
+            0) lenient_cache=no; run_mode=container ;;
             *)
                 run_mode=$("$run_sh" --mode) || { printf 'regen_tier2: could not read the run mode from %s\n' "$run_sh" >&2; exit 2; }
                 case $run_mode in
@@ -60,6 +60,14 @@ host_lenient() {
         esac
     fi
     [ "$lenient_cache" = yes ]
+}
+
+# One line on standard error with what the run resolved: the mode, and whether a listed file whose
+# bytes differ is informational (lenient) or a failure (strict). The self-test reads it, so a case
+# checks what the script did, not the variable the case set (SPEC-014).
+report_mode() {
+    if host_lenient; then word=lenient; else word=strict; fi
+    printf 'regen_tier2: mode %s, host-differs %s\n' "$run_mode" "$word" >&2
 }
 
 # differs_on_host NAME: does NAME's sidecar in $tier2 say it may differ on the host? The set of
@@ -228,6 +236,7 @@ case $mode in
     --check)
         # The sidecars are validated before any tool runs.
         check_host_differs || exit 1
+        report_mode
         version=$(tool_version)
         mkdir -p "$T/check"
         status=0
@@ -338,6 +347,13 @@ case $mode in
             [ ! -e "$T/tool_ran" ] || fail "$label: a tool ran before the sidecars were checked"
             printf 'ok   %s\n' "$label"
         }
+        # reported MODE: the last run's own line says it resolved MODE, with the leniency MODE means
+        # (host and native: lenient; container: strict). It reads what the script printed, not the
+        # variable the case set, so a case that ran in the wrong mode fails here.
+        reported() {
+            case $1 in container) want_word=strict ;; *) want_word=lenient ;; esac
+            grep -q "^regen_tier2: mode $1, host-differs $want_word\$" "$T/out" || { cat "$T/out"; fail "the run did not report mode $1 with host-differs $want_word"; }
+        }
         red() {
             label=$1 assume=$2 file=$3 pattern=$4
             check "$assume"
@@ -384,17 +400,21 @@ case $mode in
         done
 
         # The sidecar checksum is checked first, in both modes and for listed files too.
-        for assume in 1 0; do
-            mname=$([ "$assume" = 1 ] && echo host || echo container)
+        # The label is the mode the case intends; each run must report that mode (`reported`).
+        for mname in host container; do
+            case $mname in host) assume=1 ;; container) assume=0 ;; esac
             only "$want_file"
             printf '\n' >>"$T/copy/$want_file.cube"
             red "$mname mode: a changed cube whose sidecar sha256 is stale fails" "$assume" "$want_file" 'sidecar sha256 does not match'
+            reported "$mname"
             only "$diff_file"
             printf '\n' >>"$T/copy/$diff_file.cube"
             red "$mname mode: a changed listed cube with a stale sidecar sha256 fails" "$assume" "$diff_file" 'sidecar sha256 does not match'
+            reported "$mname"
             only "$want_file"
             edit_cmd "$want_file" "s/^sha256: .*/sha256: 0000/"
             red "$mname mode: a wrong sidecar sha256 fails" "$assume" "$want_file" 'sidecar sha256 does not match'
+            reported "$mname"
         done
 
         # The leniency follows the run's mode when CORPUS_ASSUME_HOST is unset: a listed file
@@ -406,22 +426,26 @@ case $mode in
         resum "$diff_file"
         check_mode container
         { [ "$RC" -eq 1 ] && grep -q "tier2/$diff_file.cube: bytes differ" "$T/out"; } || { cat "$T/out"; fail "mode container, CORPUS_ASSUME_HOST unset: a listed file with other bytes did not fail"; }
+        reported container
         printf 'ok   mode container (CORPUS_ASSUME_HOST unset): a listed file with other bytes fails\n'
         for m in native host; do
             check_mode $m
             { [ "$RC" -eq 0 ] && grep -q "INFO tier2/$diff_file.cube" "$T/out"; } || { cat "$T/out"; fail "mode $m, CORPUS_ASSUME_HOST unset: a listed file with other bytes was not informational"; }
+            reported "$m"
             printf 'ok   mode %s (CORPUS_ASSUME_HOST unset): the same damage is informational\n' "$m"
         done
         # CORPUS_ASSUME_HOST=0 beats a native mode.
         RC=0
         CORPUS_ASSUME_HOST=0 CORPUS_RUN_SH="$T/mode_run.sh" CORPUS_TIER2_DIR=$T/copy sh "$here/regen_tier2.sh" --check >"$T/out" 2>&1 || RC=$?
         { [ "$RC" -eq 1 ] && grep -q "tier2/$diff_file.cube: bytes differ" "$T/out"; } || { cat "$T/out"; fail "CORPUS_ASSUME_HOST=0 was ignored under a native mode"; }
+        reported container
         printf 'ok   CORPUS_ASSUME_HOST=0 beats a native mode\n'
         fresh
         printf '\n' >>"$T/copy/$want_file.cube"
         resum "$want_file"
         check_mode native
         { [ "$RC" -eq 1 ] && grep -q "tier2/$want_file.cube: bytes differ" "$T/out"; } || { cat "$T/out"; fail "mode native: a host-stable file with other bytes did not fail"; }
+        reported native
         printf 'ok   mode native (CORPUS_ASSUME_HOST unset): a host-stable file with other bytes fails\n'
 
         # host_differs: every sidecar says exactly yes or no, checked before any tool runs. A

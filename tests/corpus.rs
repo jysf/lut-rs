@@ -58,6 +58,269 @@ const READER_ROWS: [&str; 21] = [
     "Keyword case",
 ];
 
+/// One cell pair of the brief's "Reader behaviour" table, copied by hand (never read from the
+/// brief at run time), with the outcome pair each cell means. `brief_cells_match_outcomes`
+/// compares the text with the brief and the outcomes with the manifest's primary rows, so a
+/// reworded cell, or an outcome edited in the manifest and the generator together, fails until
+/// this list is reviewed (signal `pinned-list-same-file`).
+struct BriefCell {
+    row: &'static str,
+    lenient_text: &'static str,
+    strict_text: &'static str,
+    lenient: &'static str,
+    strict: &'static str,
+}
+
+const BRIEF_CELLS: [BriefCell; 21] = [
+    BriefCell {
+        row: "`DOMAIN_*` and `*_INPUT_RANGE`",
+        lenient_text: "Accept both with a warning; normalise to a per-channel domain",
+        strict_text: "Error (DEC-005)",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "min ≥ max in a domain",
+        lenient_text: "Error",
+        strict_text: "Error",
+        lenient: "error",
+        strict: "error",
+    },
+    BriefCell {
+        row: "1D shaper + 3D",
+        lenient_text: "Accept as `shaper`",
+        strict_text: "Accept as `shaper` (the Resolve dialect)",
+        lenient: "accept",
+        strict: "accept",
+    },
+    BriefCell {
+        row: "Size outside the spec range or above `max_*_size`",
+        lenient_text: "Error, before allocating",
+        strict_text: "Error",
+        lenient: "error",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Whole-line comments, including between data rows",
+        lenient_text: "Accept; keep header comments, drop data comments",
+        strict_text: "Accept (the spec allows comment lines anywhere)",
+        lenient: "accept",
+        strict: "accept",
+    },
+    BriefCell {
+        row: "Indented comment (leading space or tab before `#`)",
+        lenient_text: "Accept, warn",
+        strict_text: "Error (the spec says a comment line has no leading space)",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Trailing comment after data on the same line",
+        lenient_text: "Accept, strip, warn",
+        strict_text: "Error (not a keyword, comment or data line)",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Blank lines",
+        lenient_text: "Accept",
+        strict_text: "Accept, warn (the spec excludes them only by implication)",
+        lenient: "accept",
+        strict: "accept+warn",
+    },
+    BriefCell {
+        row: "Leading or trailing spaces/tabs on keyword and data lines",
+        lenient_text: "Accept",
+        strict_text: "Accept (the spec allows them)",
+        lenient: "accept",
+        strict: "accept",
+    },
+    BriefCell {
+        row: "Repeated keyword",
+        lenient_text: "Error",
+        strict_text: "Error",
+        lenient: "error",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Unknown keywords",
+        lenient_text: "Keep as `(key, rest)`, warn, round-trip",
+        strict_text: "Error",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Unquoted `TITLE`",
+        lenient_text: "Accept, warn",
+        strict_text: "Error",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "CRLF or lone CR",
+        lenient_text: "Accept, warn",
+        strict_text: "Error (the spec is LF-only)",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Leading UTF-8 BOM",
+        lenient_text: "Strip, warn",
+        strict_text: "Error",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Non-ASCII outside comments and `TITLE`",
+        lenient_text: "Error",
+        strict_text: "Error",
+        lenient: "error",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Line longer than 250 bytes",
+        lenient_text: "Accept, warn",
+        strict_text: "Error",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Row count ≠ N or N³",
+        lenient_text: "Error with expected and found; no partial LUT",
+        strict_text: "Error",
+        lenient: "error",
+        strict: "error",
+    },
+    BriefCell {
+        row: "Keyword after data",
+        lenient_text: "Warning",
+        strict_text: "Error",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+    BriefCell {
+        row: "No trailing newline",
+        lenient_text: "Accept",
+        strict_text: "Accept",
+        lenient: "accept",
+        strict: "accept",
+    },
+    BriefCell {
+        row: "Out-of-range table values (HDR, negative)",
+        lenient_text: "Keep; never clamp table entries",
+        strict_text: "Keep",
+        lenient: "accept",
+        strict: "accept",
+    },
+    BriefCell {
+        row: "Keyword case",
+        lenient_text: "Accept any case, warn (DEC-005)",
+        strict_text: "Upper case only; otherwise error (DEC-005)",
+        lenient: "accept+warn",
+        strict: "error",
+    },
+];
+
+/// Every `DEC-005 / ...` and `DEC-015 / ...` manifest row with its two outcomes, each with the
+/// decision line it comes from. `brief_cells_match_outcomes` checks the manifest against this
+/// list in both directions: a manifest row missing here fails, and so does a row here that the
+/// manifest lacks.
+const DEC_ROWS: [(&str, &str, &str); 20] = [
+    // DEC-005 "Dialect detection": a video-range keyword means Resolve; nothing is mixed.
+    ("DEC-005 / dialect: video-range flags", "accept", "accept"),
+    // DEC-005 "Number grammar": "`5.` is a lenient warning and a strict error".
+    (
+        "DEC-005 / number grammar: trailing dot",
+        "accept+warn",
+        "error",
+    ),
+    // DEC-005 "Number grammar": "`+` in lenient mode only".
+    ("DEC-005 / number grammar: leading plus", "accept", "error"),
+    // DEC-005 "Number grammar": "NaN, infinity, hexadecimal and magnitudes above 1e37 are rejected".
+    ("DEC-005 / number grammar: nan", "error", "error"),
+    ("DEC-005 / number grammar: inf", "error", "error"),
+    ("DEC-005 / number grammar: hexadecimal", "error", "error"),
+    (
+        "DEC-005 / number grammar: magnitude above 1e37",
+        "error",
+        "error",
+    ),
+    // The same line: only magnitudes *above* 1e37 are rejected, so 1e37 itself is read.
+    (
+        "DEC-005 / number grammar: magnitude exactly 1e37",
+        "accept",
+        "accept",
+    ),
+    // DEC-005 "Number grammar": "Leading zeros (`007`) are accepted".
+    (
+        "DEC-005 / number grammar: leading zeros",
+        "accept",
+        "accept",
+    ),
+    // DEC-005 "Number grammar": "`-0` keeps its sign".
+    (
+        "DEC-005 / number grammar: negative zero",
+        "accept",
+        "accept",
+    ),
+    // DEC-005 "Number grammar": digits with "a leading `.`".
+    ("DEC-005 / number grammar: leading dot", "accept", "accept"),
+    // DEC-005 "Text fields": valid non-ASCII is "a lenient warning and a strict error".
+    (
+        "DEC-005 / text fields: valid non-ASCII in a comment",
+        "accept+warn",
+        "error",
+    ),
+    // DEC-005 "Text fields": invalid UTF-8 "is an error in both modes".
+    (
+        "DEC-005 / text fields: invalid UTF-8 in a comment",
+        "error",
+        "error",
+    ),
+    // DEC-015 "Reading": a well-formed comment sets the encoding; no warning in either mode.
+    (
+        "DEC-015 / encoding comment: well-formed",
+        "accept",
+        "accept",
+    ),
+    // DEC-015 "The spaces": `unknown` is a valid space, so one unknown side is well-formed.
+    (
+        "DEC-015 / encoding comment: one side unknown",
+        "accept",
+        "accept",
+    ),
+    // DEC-015 "Reading": a malformed comment gives `EncodingComment` "in both modes", never an error.
+    (
+        "DEC-015 / encoding comment: malformed",
+        "accept+warn",
+        "accept+warn",
+    ),
+    // DEC-015 "Reading": malformed covers "another version".
+    (
+        "DEC-015 / encoding comment: another version",
+        "accept+warn",
+        "accept+warn",
+    ),
+    // DEC-015 "Reading": malformed covers "a second well-formed comment".
+    (
+        "DEC-015 / encoding comment: a second one",
+        "accept+warn",
+        "accept+warn",
+    ),
+    // DEC-015 "Reading": "A comment after the first data row is dropped, as every data comment is."
+    (
+        "DEC-015 / encoding comment: after the first data row",
+        "accept",
+        "accept",
+    ),
+    // DEC-015 "Reading": only a comment starting with `lut-rs v` is an encoding comment; others are ordinary.
+    (
+        "DEC-015 / encoding comment: an ordinary comment that names lut-rs",
+        "accept",
+        "accept",
+    ),
+];
+
 const OUTCOMES: [&str; 3] = ["accept", "accept+warn", "error"];
 const MANIFEST_HEADER: &str = "file\trow\tlenient\tstrict\tocio\tnote";
 const BUDGET_BYTES: u64 = 4_194_304;
@@ -2020,6 +2283,126 @@ fn brief_table_rows(brief: &str) -> Vec<String> {
     rows
 }
 
+/// The brief's "Reader behaviour" table as exact cell texts: `(case, lenient, strict)`. A cell
+/// loses only the single space the table format puts after `|` and before the next `|`; nothing is
+/// trimmed further or case-folded, so a changed space or letter is a difference.
+fn brief_table_cells(brief: &str) -> Vec<(String, String, String)> {
+    let mut rows = Vec::new();
+    let mut inside = false;
+    for line in brief.lines() {
+        if line.starts_with("### Reader behaviour") {
+            inside = true;
+            continue;
+        }
+        if inside && line.starts_with('#') {
+            break;
+        }
+        if inside && line.starts_with("| ") {
+            let Some(inner) = line
+                .strip_prefix("| ")
+                .and_then(|rest| rest.strip_suffix(" |"))
+            else {
+                continue;
+            };
+            let cells: Vec<&str> = inner.split(" | ").collect();
+            if cells.len() == 3 && cells[0] != "Case" && !cells[0].starts_with("---") {
+                rows.push((cells[0].into(), cells[1].into(), cells[2].into()));
+            }
+        }
+    }
+    rows
+}
+
+/// The checks of `brief_cells_match_outcomes` as a pure function over the brief's text, the
+/// manifest rows and the two literal lists, so a test can show each one red. Returns every
+/// disagreement; empty means the sources agree.
+///
+/// Only primary rows (a row named exactly as a brief row) and the DEC rows are pinned here.
+/// Variant rows (`<brief row> / <variant>`) and `Synthetic / ...` rows stay tied to the
+/// generator alone (`check_manifest`): the brief says nothing about a variant.
+fn check_brief_cells(
+    brief: &str,
+    manifest: &[Row],
+    cells: &[BriefCell],
+    dec_rows: &[(&str, &str, &str)],
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    // The brief's text against the literal cells.
+    let from_brief = brief_table_cells(brief);
+    for (i, cell) in cells.iter().enumerate() {
+        match from_brief.iter().find(|(case, _, _)| case == cell.row) {
+            None => errors.push(format!(
+                "brief row `{}` is not in the brief's table",
+                cell.row
+            )),
+            Some((_, lenient, strict)) => {
+                if lenient != cell.lenient_text {
+                    errors.push(format!(
+                        "brief cell `{}` lenient: the brief says `{lenient}`, BRIEF_CELLS[{i}] says `{}`",
+                        cell.row, cell.lenient_text
+                    ));
+                }
+                if strict != cell.strict_text {
+                    errors.push(format!(
+                        "brief cell `{}` strict: the brief says `{strict}`, BRIEF_CELLS[{i}] says `{}`",
+                        cell.row, cell.strict_text
+                    ));
+                }
+            }
+        }
+    }
+    for (case, _, _) in &from_brief {
+        if !cells.iter().any(|c| c.row == case) {
+            errors.push(format!("brief row `{case}` has no BRIEF_CELLS entry"));
+        }
+    }
+    // The manifest's primary rows against the outcomes each cell means.
+    for cell in cells {
+        let primary: Vec<&Row> = manifest.iter().filter(|r| r.row == cell.row).collect();
+        if primary.len() != 1 {
+            errors.push(format!(
+                "primary row `{}` appears {} times in the manifest",
+                cell.row,
+                primary.len()
+            ));
+            continue;
+        }
+        let row = primary[0];
+        if row.lenient != cell.lenient || row.strict != cell.strict {
+            errors.push(format!(
+                "{}: row `{}` says lenient {} / strict {}, the brief's cells mean lenient {} / strict {}",
+                row.file, cell.row, row.lenient, row.strict, cell.lenient, cell.strict
+            ));
+        }
+    }
+    // The DEC rows, in both directions.
+    for row in manifest
+        .iter()
+        .filter(|r| r.row.starts_with("DEC-005 / ") || r.row.starts_with("DEC-015 / "))
+    {
+        match dec_rows.iter().find(|(name, _, _)| *name == row.row) {
+            None => errors.push(format!(
+                "{}: manifest row `{}` is not in DEC_ROWS",
+                row.file, row.row
+            )),
+            Some((_, lenient, strict)) => {
+                if row.lenient != *lenient || row.strict != *strict {
+                    errors.push(format!(
+                        "{}: row `{}` says lenient {} / strict {}, DEC_ROWS says lenient {lenient} / strict {strict}",
+                        row.file, row.row, row.lenient, row.strict
+                    ));
+                }
+            }
+        }
+    }
+    for (name, _, _) in dec_rows {
+        if !manifest.iter().any(|r| r.row == *name) {
+            errors.push(format!("DEC_ROWS entry `{name}` is not in the manifest"));
+        }
+    }
+    errors
+}
+
 fn check_properties(root: &Path) -> Vec<String> {
     let mut errors = Vec::new();
     let synthetic: BTreeSet<&str> = synthetic_files().iter().map(|(f, _, _)| *f).collect();
@@ -2327,6 +2710,159 @@ fn brief_table_matches_row_list() {
     // The control above would also pass on an empty table, so the red case is a renamed row.
     let renamed = brief.replace("| Blank lines |", "| Empty lines |");
     assert_ne!(brief_table_rows(&renamed), literal);
+}
+
+#[test]
+fn brief_cells_match_outcomes() {
+    let brief = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/brief/lut-rs-technical-brief.md"),
+    )
+    .expect("the brief is readable");
+    let text = read_text(&corpus_root(), "tier1/MANIFEST.tsv").expect("the manifest is readable");
+    let manifest = parse_manifest(&text).expect("the manifest parses");
+
+    // Control: the real brief, manifest and literal lists agree. The checks would also pass on
+    // empty inputs, so the control first shows that it looked at 21 brief rows and 20 DEC rows.
+    assert_eq!(brief_table_cells(&brief).len(), 21);
+    assert_eq!(
+        manifest
+            .iter()
+            .filter(|r| r.row.starts_with("DEC-"))
+            .count(),
+        DEC_ROWS.len()
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &manifest, &BRIEF_CELLS, &DEC_ROWS),
+        Vec::<String>::new()
+    );
+
+    // Mutants on the manifest text: each edits one cell and nothing else. Edited together with
+    // the generator they would keep `check_manifest` quiet; this check does not read the generator.
+    let edited = |from: &str, to: &str| {
+        assert_eq!(text.matches(from).count(), 1, "mutation anchor `{from}`");
+        parse_manifest(&text.replacen(from, to, 1)).expect("the edited manifest parses")
+    };
+
+    // R4b (HANDOFF-017): `blank_lines` strict changed from accept+warn to accept.
+    let mutant = edited(
+        "blank_lines.cube\tBlank lines\taccept\taccept+warn\t",
+        "blank_lines.cube\tBlank lines\taccept\taccept\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "blank_lines.cube: row `Blank lines` says lenient accept / strict accept, the brief's cells mean lenient accept / strict accept+warn"
+                .to_string()
+        ]
+    );
+
+    // R4c: a DEC row, `number_nan`, changed from lenient error to lenient accept.
+    let mutant = edited(
+        "number_nan.cube\tDEC-005 / number grammar: nan\terror\terror\t",
+        "number_nan.cube\tDEC-005 / number grammar: nan\taccept\terror\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "number_nan.cube: row `DEC-005 / number grammar: nan` says lenient accept / strict error, DEC_ROWS says lenient error / strict error"
+                .to_string()
+        ]
+    );
+
+    // A reworded brief cell: a case change, and an extra space. Neither is trimmed or
+    // case-folded away.
+    let reworded = brief.replace(
+        "| Repeated keyword | Error | Error |",
+        "| Repeated keyword | Error | error |",
+    );
+    assert_ne!(reworded, brief, "the rewording applied");
+    assert_eq!(
+        check_brief_cells(&reworded, &manifest, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "brief cell `Repeated keyword` strict: the brief says `error`, BRIEF_CELLS[9] says `Error`"
+                .to_string()
+        ]
+    );
+    let spaced = brief.replace("| Blank lines | Accept |", "| Blank lines | Accept  |");
+    assert_ne!(spaced, brief, "the spacing edit applied");
+    assert_eq!(
+        check_brief_cells(&spaced, &manifest, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "brief cell `Blank lines` lenient: the brief says `Accept `, BRIEF_CELLS[7] says `Accept`"
+                .to_string()
+        ]
+    );
+
+    // A variant given its primary's name is not quietly taken as the primary: the primary row
+    // then appears twice, and a variant's own outcomes are never compared with the brief.
+    let mutant = edited(
+        "long_line_250.cube\tLine longer than 250 bytes / exactly 250, at the bound\t",
+        "long_line_250.cube\tLine longer than 250 bytes\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "primary row `Line longer than 250 bytes` appears 2 times in the manifest".to_string()
+        ]
+    );
+
+    // Each side of each comparison has its own red case (verify round 1): a DEC-015 row (the
+    // DEC-005 mutants above never reach the second prefix of the filter), the strict side of a
+    // DEC row (R4c is lenient-only), and the lenient side of a primary row (R4b is strict-only).
+    let mutant = edited(
+        "encoding_malformed.cube\tDEC-015 / encoding comment: malformed\taccept+warn\taccept+warn\t",
+        "encoding_malformed.cube\tDEC-015 / encoding comment: malformed\taccept\taccept+warn\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "encoding_malformed.cube: row `DEC-015 / encoding comment: malformed` says lenient accept / strict accept+warn, DEC_ROWS says lenient accept+warn / strict accept+warn"
+                .to_string()
+        ]
+    );
+    let mutant = edited(
+        "number_trailing_dot.cube\tDEC-005 / number grammar: trailing dot\taccept+warn\terror\t",
+        "number_trailing_dot.cube\tDEC-005 / number grammar: trailing dot\taccept+warn\taccept+warn\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "number_trailing_dot.cube: row `DEC-005 / number grammar: trailing dot` says lenient accept+warn / strict accept+warn, DEC_ROWS says lenient accept+warn / strict error"
+                .to_string()
+        ]
+    );
+    let mutant = edited(
+        "keyword_case.cube\tKeyword case\taccept+warn\terror\t",
+        "keyword_case.cube\tKeyword case\taccept\terror\t",
+    );
+    assert_eq!(
+        check_brief_cells(&brief, &mutant, &BRIEF_CELLS, &DEC_ROWS),
+        vec![
+            "keyword_case.cube: row `Keyword case` says lenient accept / strict error, the brief's cells mean lenient accept+warn / strict error"
+                .to_string()
+        ]
+    );
+
+    // A DEC row present in the manifest but missing from DEC_ROWS.
+    assert_eq!(
+        check_brief_cells(&brief, &manifest, &BRIEF_CELLS, &DEC_ROWS[1..]),
+        vec![
+            "video_range.cube: manifest row `DEC-005 / dialect: video-range flags` is not in DEC_ROWS"
+                .to_string()
+        ]
+    );
+    // The other direction: a DEC_ROWS entry the manifest does not have.
+    let extra: Vec<(&str, &str, &str)> = DEC_ROWS
+        .iter()
+        .copied()
+        .chain([("DEC-005 / number grammar: nothing", "error", "error")])
+        .collect();
+    assert_eq!(
+        check_brief_cells(&brief, &manifest, &BRIEF_CELLS, &extra),
+        vec![
+            "DEC_ROWS entry `DEC-005 / number grammar: nothing` is not in the manifest".to_string()
+        ]
+    );
 }
 
 #[test]
