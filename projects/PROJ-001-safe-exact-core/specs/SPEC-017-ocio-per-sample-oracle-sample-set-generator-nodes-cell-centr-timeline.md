@@ -7,4 +7,5 @@ Cycle prompts live in `prompts/SPEC-017-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] **design** — completed 2026-12-08
+- [ ] **build** — prompt `prompts/SPEC-017-build.md`, handoff HANDOFF-051, branch `feat/spec-017-ocio-per-sample`
