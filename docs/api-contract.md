@@ -19,7 +19,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Model | `Cube`, `Body` (SPEC-008); `Dialect`, `VideoRange`, `Body::Shaped` (SPEC-009); `Encoding { input, output }`, `Space`, `Primaries`, `Transfer`, `LogCurve`, `Cube::encoding` (SPEC-012) | DEC-004, DEC-007, DEC-015 |
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `WriteOptions { dialect, precision }`; `Precision::{Fixed(0..=9), RoundTrip}` (default `Fixed(6)`) (SPEC-011) | DEC-007 |
-| Evaluation | `Lut3d::eval`, `Cube::eval(rgb, Interp)`; `Interp::{Trilinear, Tetrahedral}` | DEC-006 |
+| Evaluation | `Lut1d::eval(rgb) -> [f32; 3]` (SPEC-015); `Lut3d::eval`, `Cube::eval(rgb, Interp)`; `Interp::{Trilinear, Tetrahedral}` | DEC-006 |
 | Apply | `Cube::apply_f32/u16/u8`, `Layout::{Rgb, Rgba, Bgra}`, `Apply`, `Strength::{Uniform, PerPixel}` | DEC-006 |
 | GPU | `to_rgba_f32`, `to_rgba_f16_bits` (errors on overflow), `to_rgba_f16_bits_saturating` | DEC-008 |
 
@@ -225,6 +225,47 @@ that each loads or rejects as `tests/write_oracle.tsv` says. Measured on OCIO 2.
 unknown keyword line; OCIO rejects a Resolve 1D file with a `TITLE` (ffmpeg loads it); ffmpeg
 rejects every Resolve 3D file and a shaper plus 3D file (OCIO loads them); both reject the
 video-range flags. The writer writes what DEC-007 and the brief say, whatever a tool accepts.
+
+## Evaluation (1D shipped by SPEC-015)
+
+`Lut1d::eval(&self, rgb: [f32; 3]) -> [f32; 3]` cannot fail and cannot panic. It follows DEC-006
+per channel, with that channel's own domain bounds `lo`, `hi` and `N = size`:
+
+1. **Map.** `t = (x - lo) / (hi - lo)` (one subtraction, one subtraction, one division, in that
+   order; no reciprocal). NaN gives `t = 0`, then `t < 0` gives 0, then `t > 1` gives 1. So `NaN`
+   and `-inf` give the first node, `+inf` the last, and `-0.0` stays `-0.0` (it is not below 0).
+2. **Cell.** `s = t * (N - 1)`, `i = min(s as u32, N - 2)`, `f = s - i`. Input at the top of the
+   domain lands in the last cell with `f = 1`.
+3. **Interpolate.** `(a * (1 - f)) + (b * f)` with `a = table[i]` and `b = table[i + 1]`: one
+   subtraction, two multiplications and one addition, never fused (DEC-006, decided in SPEC-015).
+   The result is never clamped. At `f = 0` the result is `a`, and at `f = 1` it is `b`, bit for
+   bit, except that a zero product has a sign: `-0.0 + +0.0` is `+0.0`, so a `-0.0` node returns
+   `+0.0` when the other term is a positive zero product.
+
+The three steps are the crate-internal `map`, `cell` and `lerp` in `src/eval.rs`; the 3D evaluators
+reuse them. The same input gives the same bits on x86_64, aarch64 and wasm32: the test
+`eval_digest_is_pinned` holds one 64-bit FNV-1a digest of output bits and runs on all three in CI.
+
+**Node exactness (measured, SPEC-015).** Output at a grid node is exact only when `s` computes to
+an integer. Otherwise the node coordinate (the value `bake` feeds node `k`, `lo + (hi - lo) * (k / (N - 1))`)
+lands a distance `d` from the node in cell-position units: `d = f` if the cell is `k`, `1 - f` if it
+is `k - 1`. The cell is always one of those two. The largest `d` over every `N` from 2 to 4,097
+and for `N = 65,536`, on the domains `[0, 1]`, `[-0.125, 1.25]` and `[0, 1000]` (every channel), is
+`0x3B80_0000 = 2^-8 = 32,768 * f32::EPSILON`. By domain:
+
+| Domain | max `d`, `N` in 2..=4,097 | max `d`, `N = 65,536` |
+|---|---|---|
+| `[0, 1]` | `2^-13` (1,024 ε), at N = 2,052, k = 1,054 | 0 (every node exact) |
+| `[-0.125, 1.25]` | `2^-12` (2,048 ε), at N = 2,051, k = 2,049 | `2^-8` (32,768 ε), at k = 47,744 |
+| `[0, 1000]` | `1.5 * 2^-12` (3,072 ε), at N = 3,440, k = 1,862 | `2^-8` (32,768 ε), at k = 38,016 |
+
+Pairs `(N, k)` with `d != 0` (the node did not land exactly): 633,998 on `[0, 1]`, 2,057,104 on
+`[-0.125, 1.25]` and 795,913 on `[0, 1000]`. The output bound follows: at a node,
+`|eval - table[k]| <= d * |table[k +/- 1] - table[k]|` plus the rounding error of one lerp at that
+`f`, with `d` as measured above. The `N = 65,536` figure is large because one `f32` step of the
+node coordinate is a large share of a cell there; it is a property of `f32` coordinates, not of
+the evaluation. The test `node_bound_holds` recomputes every figure and asserts it equal (not `<=`),
+so a change in either direction fails and is a contract change to look at.
 
 ## Errors
 

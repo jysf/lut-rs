@@ -84,9 +84,20 @@ jobs:
       - name: clippy
         run: ./ci/gates.sh clippy
 
+  # Two legs, so eval_digest_is_pinned (SPEC-015) runs its one literal on x86_64 and on
+  # aarch64; wasm-test below runs it on wasm32. The x86_64 leg keeps the job name it always
+  # had, so a required check by that name is unchanged. The aarch64 leg is a new check name.
   test:
-    name: gate test (default, no default features, std)
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: gate test (default, no default features, std)
+          - os: ubuntu-24.04-arm
+            name: gate test (default, no default features, std) on aarch64
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,6 +106,9 @@ jobs:
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
         run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Show the architecture (the digest test must run on both)
+        run: uname -m
 
       - name: test
         run: ./ci/gates.sh test

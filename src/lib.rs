@@ -11,7 +11,8 @@
 //! A cube also records the colour encoding it expects and produces ([`Encoding`], [`Space`]) in
 //! one versioned header comment, `# lut-rs v1: input=<space> output=<space>`; the crate never
 //! converts between encodings.
-//! Evaluating and applying 1D and 3D LUTs arrive in later changes.
+//! A 1D table evaluates ([`Lut1d::eval`]) under the numeric contract (DEC-006); 3D evaluation and
+//! applying LUTs to pixels arrive in later changes.
 //!
 //! Design constraints that already hold:
 //!
@@ -37,6 +38,7 @@ extern crate std;
 mod doc_kinds;
 mod encoding;
 mod error;
+mod eval;
 mod model;
 mod parse;
 mod write;
@@ -59,4 +61,15 @@ pub mod __test_support {
     pub use crate::parse::limits::{declared_1d_rows, declared_3d_rows};
     pub use crate::parse::lines::{Line, LineClass, Token, check_text, scan_lines, tokens};
     pub use crate::parse::number::{MAX_MAGNITUDE, parse_number};
+
+    /// The shared domain-mapping step (DEC-006), for the node-bound measurement in
+    /// `tests/eval_1d.rs`.
+    pub fn map(x: f32, lo: f32, hi: f32) -> f32 {
+        crate::eval::map(x, lo, hi)
+    }
+
+    /// The shared cell-selection step (DEC-006): the cell index and the fraction inside it.
+    pub fn cell(t: f32, n: u32) -> (u32, f32) {
+        crate::eval::cell(t, n)
+    }
 }

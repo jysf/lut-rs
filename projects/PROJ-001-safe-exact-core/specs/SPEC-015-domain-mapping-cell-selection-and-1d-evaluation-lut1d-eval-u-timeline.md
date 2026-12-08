@@ -8,6 +8,6 @@ Cycle prompts live in `prompts/SPEC-015-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-07
-- [ ] **build** — prompt `prompts/SPEC-015-build.md`, handoff HANDOFF-047
+- [x] **build** — prompt `prompts/SPEC-015-build.md`, handoff HANDOFF-047; PR #75; 11,870,553 tokens (floor, transcript); completed 2026-12-07
 - [ ] **verify**
 - [ ] **ship**
