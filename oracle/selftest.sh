@@ -527,7 +527,7 @@ ROWS='0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n'
 [ "$(header_points "LUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: the upper-case control is not 228 bytes"
 [ "$(header_points "lut_3d_size 2\n$ROWS")" = 228 ] || fail "header_reader: a lower-case keyword was not read"
 [ "$(header_points "# caf\0303\0251 \0342\0200\0246\nLUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: a UTF-8 comment was not read"
-[ "$(header_points "# a\0205LUT_3D_SIZE 7\nLUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: a 0x85 byte in a comment started a line"
+[ "$(header_points "LUT_3D_SIZE 2\n# a\0205LUT_3D_SIZE 7\n$ROWS")" = 228 ] || fail "header_reader: a 0x85 byte in a comment started a line"
 [ "$(header_points "LUT_3D_INPUT_RANGE 0 1\nLUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: an input range was read as a size"
 pass header_reader
 
