@@ -219,6 +219,14 @@ fn sample_set(domain: &Domain, size: usize, seed: u64) -> Vec<(usize, [f32; 3])>
     for _ in 0..CLASSES[6].1 {
         out.push((6, at(domain, random_t(&mut rng))));
     }
+    // The table above is the one the driver checks `classes.txt` against; keep them tied.
+    for (i, (name, count)) in CLASSES.iter().enumerate() {
+        let made = out.iter().filter(|(class, _)| *class == i).count();
+        assert_eq!(
+            made, *count,
+            "class {name} has {made} points, the table says {count}"
+        );
+    }
     out
 }
 

@@ -257,6 +257,20 @@ run_selftest() {
 
     case_run persample_control 0 ok --
     grep -q '^PERSAMPLE files=50 pass=50 ' "$T/out" || fail "persample_control: no PERSAMPLE summary of 50 passing files"
+    # The summary line agrees with the per-file lines it summarises (worst file and figure, and the
+    # slack total), worked out here from the ORACLE lines.
+    awk '
+        / ORACLE / {
+            for (i = 1; i <= NF; i++) {
+                if ($i ~ /^max=/) { m = substr($i, 5) + 0; mt = substr($i, 5) }
+                if ($i ~ /^slack_used=/) { used += substr($i, 12) }
+            }
+            if (m > worst) { worst = m; worst_text = mt; worst_file = $1 }
+        }
+        END { printf "worst=%s worst_file=%s slack_used=%d\n", worst_text, worst_file, used }
+    ' "$T/out" >"$T/want-summary"
+    grep -q "^PERSAMPLE files=50 pass=50 $(cat "$T/want-summary")\$" "$T/out" ||
+        fail "persample_control: the summary is not $(cat "$T/want-summary"): $(tail -n 1 "$T/out")"
 
     # bump:2e-6 raises the first finite output component by 2e-6 * max(1, |v|), over the bound of 1e-6.
     case_run persample_bump_over 1 max_rel PERSAMPLE_ONLY=tier1/saturation_half_17.cube LUT_RS_ORACLE_FAULT=bump:2e-6 --
@@ -277,6 +291,11 @@ run_selftest() {
     case_run persample_shaper_control 0 ok PERSAMPLE_ONLY=$SHAPER --
     case_run persample_shaper_fault 1 max_rel PERSAMPLE_ONLY=$SHAPER LUT_RS_ORACLE_FAULT=shaper-ulp:16 --
     case_run persample_shaper_needs_slack 1 max_rel PERSAMPLE_ONLY=$SHAPER PERSAMPLE_NO_SLACK=1 --
+    # The slack is tight: no fault passes, and 1 ULP, 4 ULP and -16 ULP of shaper fault each fail.
+    case_run persample_shaper_ulp_0 0 ok PERSAMPLE_ONLY=$SHAPER LUT_RS_ORACLE_FAULT=shaper-ulp:0 --
+    case_run persample_shaper_ulp_1 1 max_rel PERSAMPLE_ONLY=$SHAPER LUT_RS_ORACLE_FAULT=shaper-ulp:1 --
+    case_run persample_shaper_ulp_4 1 max_rel PERSAMPLE_ONLY=$SHAPER LUT_RS_ORACLE_FAULT=shaper-ulp:4 --
+    case_run persample_shaper_ulp_minus_16 1 max_rel PERSAMPLE_ONLY=$SHAPER LUT_RS_ORACLE_FAULT=shaper-ulp:-16 --
 
     # A wrong interpolation on OCIO's side: tetrahedral against lut-rs trilinear, on a file that is
     # neither separable nor affine.
