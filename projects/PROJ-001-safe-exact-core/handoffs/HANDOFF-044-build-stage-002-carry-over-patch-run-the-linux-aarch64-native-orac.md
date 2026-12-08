@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 150
   branch: feat/spec-014-carry-over
-  pr: 0
+  pr: 71
   completed_at: 2026-12-07          # YYYY-MM-DD
   notes: "Measured from the build subagent's own transcript (each message.id once, largest output_tokens), taken after the last build commit and push but before the final CI wait and PR edits, so it is a floor; re-sum with just handback-sync."   # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -147,7 +147,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-014-carry-over`, PR #PRNUM
+- **Branch / PR:** `feat/spec-014-carry-over`, PR #71
 - **Completed at:** 2026-12-07
 - **All acceptance criteria met?** yes. The oracle workflow's three native legs are green on the PR (see "Only CI can show").
 - **For `verify`:** not applicable (build handoff).
