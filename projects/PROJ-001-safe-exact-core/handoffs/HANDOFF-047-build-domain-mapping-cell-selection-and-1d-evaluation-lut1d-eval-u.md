@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                    # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 11870553             # REAL combined count — what cost-audit reads
+  tokens_total: 15706097             # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 21
   branch: feat/spec-015-eval-1d
   pr: 75
   completed_at: 2026-12-07              # YYYY-MM-DD
-  notes: "Floor: transcript summed before the handback commit, the push and the CI wait. estimated_usd left null: list rates of the model that ran were not available."                  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator after the PR merged from the build subagent's full transcript (96 messages, each message.id once at its largest output_tokens), including the CI wait. estimated_usd left null: list rates not available."                  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-07
 ---
 
 # HANDOFF-047: 1D evaluation and the shared evaluation steps
