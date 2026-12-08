@@ -40,7 +40,7 @@ Evaluation, apply and bake paths follow the numeric contract in the technical br
 
 - **Domain mapping.** `t = (x - lo) / (hi - lo)`, clamped to [0, 1]; NaN maps to 0.
 - **Cell selection.** `s = t * (N - 1)`; `i = min(s as u32, N - 2)` (the saturating cast is the floor because `s >= 0`); `f = s - i as f32`.
-- **Trilinear.** Linear along red, then green, then blue.
+- **Trilinear.** Linear along red, then green, then blue. Each linear step, here and in 1D, is `a * (1 - f) + b * f`, evaluated as `(a * (1 - f)) + (b * f)` (decided 2026-12-07, SPEC-015).
 - **Tetrahedral.** Six tetrahedra picked by the ordering of the fractions; the exact case table and operation order follow ACES CLF Appendix A and are fixed in the tetrahedral spec, with ties resolved by one documented rule.
 - **Strength.** `out = in + s * (lut(in) - in)`, `s` clamped to [0, 1], NaN treated as 0.
 - **Integer paths.** `v / max` to `f32`, evaluate, blend, clamp to [0, max], then round half up (`(x + 0.5) as u32` on a non-negative value, which equals half away from zero). The `u8` and `u16` results equal `apply_f32` followed by the same quantisation, bit for bit.
