@@ -434,13 +434,13 @@ pub struct Apply<'m> { pub interp: Interp, pub strength: Strength<'m> }
 - **Non-finite input inside (0, 1).** The formula is not special-cased. A NaN or infinite
   colour sample gives NaN at a strength inside (0, 1), although the cube maps such a sample to
   a finite value (the identity table maps NaN, `+inf` and `-inf` to 0, 1 and 0), which `s == 1`
-  writes. Which NaN is produced is not specified (DEC-006 relies on no NaN payload); at `s == 0`
+  writes. Which NaN is produced is not specified (DEC-006's determinism line excludes the bits of a NaN result); at `s == 0`
   and `s == 1` the result is exact.
 - **Overflow of `y - x`.** For finite samples of opposite sign near `f32::MAX` (for example
   `x = 3e38`, `y = -3e38`) `y - x` overflows, and a strength inside (0, 1) gives an infinite
   result. The two ends are still exact.
 - **Why the exact ends.** The literal formula alone is not the cube's output at `s = 1` on about
-  44% of wide-range inputs, and it changes a non-finite pixel at `s = 0`. The lerp form
+  44% of wide-range inputs, and it changes a non-finite or `-0.0` sample at `s = 0`. The lerp form
   `(x * (1 - s)) + (y * s)` is exact at both ends, but moves a pixel the cube leaves unchanged
   on about 18% of inputs and can overshoot. The chosen form keeps the literal formula's bounds
   inside (0, 1) and is exact at both ends; its branches are on `s` only, which a shader can

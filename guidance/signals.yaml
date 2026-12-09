@@ -380,7 +380,7 @@ signals:
   - id: equivalence-needs-two-faults
     type: lesson
     summary: "Before calling a pre-check redundant (an equivalent mutant), try inputs that also carry a fault a later check reports: the pre-check often decides which error is reported, not whether one is."
-    evidence: "SPEC-011 round 1: the builder called the `_`, `#` and LF pre-checks in key_reason equivalent; keys such as F#Ö and _Ö turn NotUnknownKeyword into NonAscii when they are removed; SPEC-012: applied by the builder (N6, two two-fault inputs listed) and the verifier (three pairings); the claim held; SPEC-015: applied by the builder and the verifier to the four lerp and map survivors (NaN, ±inf, -0.0, subnormal and f32::MAX second faults); the claims held; SPEC-016: the verifier made the unreachable fallback arm reachable with a second fault (fetch(2,1,1)) and 11 tests killed it whichever value the arm returned; the claim held; SPEC-017: ex_assert_removed (with a wrong base, and with a wrong-stage slack) and drv_slack_always (with a nonzero non-shaped slack) were both killed as two-fault pairs; the claims held; SPEC-018: the other tie precedence was not bit-equivalent (only the sign of a zero moves), and paired with the difference expansion it fails the tie test"
+    evidence: "SPEC-011 round 1: the builder called the `_`, `#` and LF pre-checks in key_reason equivalent; keys such as F#Ö and _Ö turn NotUnknownKeyword into NonAscii when they are removed; SPEC-012: applied by the builder (N6, two two-fault inputs listed) and the verifier (three pairings); the claim held; SPEC-015: applied by the builder and the verifier to the four lerp and map survivors (NaN, ±inf, -0.0, subnormal and f32::MAX second faults); the claims held; SPEC-016: the verifier made the unreachable fallback arm reachable with a second fault (fetch(2,1,1)) and 11 tests killed it whichever value the arm returned; the claim held; SPEC-017: ex_assert_removed (with a wrong base, and with a wrong-stage slack) and drv_slack_always (with a nonzero non-shaped slack) were both killed as two-fault pairs; the claims held; SPEC-018: the other tie precedence was not bit-equivalent (only the sign of a zero moves), and paired with the difference expansion it fails the tie test; SPEC-019: the clamp and exact-end boundary survivors (C2, C4, E1, E3) were tested with a second fault; C2 with a bit-level s == 0 check is killed, so the claims held"
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
@@ -391,7 +391,7 @@ signals:
   - id: estimate-low-by-half
     type: process-debt
     summary: "tokens_estimate at design has come in about half the actual for two specs running; the design estimate should count the oracle scripts, fuzz targets and gate cases as separate work."
-    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012); SPEC-014: 55M estimated, 57.66M actual (about 5% over); SPEC-015: 50M estimated, 26.70M actual (about half, the first over-estimate; no oracle work and one verify round); SPEC-016: 45M estimated, 43.29M actual (about 4% under, one verify round); SPEC-017: 50M estimated, 50.16M actual (on estimate, one verify round); SPEC-018: 55M estimated, 66.90M actual (about 22% over; the build ran two sessions around a STOP, and verify took two rounds)"
+    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012); SPEC-014: 55M estimated, 57.66M actual (about 5% over); SPEC-015: 50M estimated, 26.70M actual (about half, the first over-estimate; no oracle work and one verify round); SPEC-016: 45M estimated, 43.29M actual (about 4% under, one verify round); SPEC-017: 50M estimated, 50.16M actual (on estimate, one verify round); SPEC-018: 55M estimated, 66.90M actual (about 22% over; the build ran two sessions around a STOP, and verify took two rounds); SPEC-019: 35M estimated, 27.40M actual (about 22% under, one verify round)"
     bar: null
     status: open
     disposition_at: project-close
@@ -424,7 +424,7 @@ signals:
   - id: commutative-mutant-not-a-kill
     type: lesson
     summary: "A spec's Nearest wrong behaviour list should not claim that reordering a commutative IEEE operation (addition or multiplication of non-NaN operands) changes a result; such mutants are equivalent by construction, and a verifier following the list literally would punch-list them."
-    evidence: "SPEC-015: item 3 said the lerp with its terms added in the other order fails the digest; the builder and the verifier both showed it is bit-identical (400 million random inputs plus an edge grid); SPEC-016: the spec made no such claim, and the verifier recorded the reordered lerp terms as equivalent by construction; SPEC-017: the same holds end to end, green before red passes the OCIO per-sample oracle on all 50 files because only the rounding moves, and SPEC-016's digests pin the order; SPEC-018: right-to-left and pairwise sums, the other tie precedence and a fused multiply-add all pass the OCIO oracle end to end; the digest pins them, and swapping the first two summands is equivalent by construction"
+    evidence: "SPEC-015: item 3 said the lerp with its terms added in the other order fails the digest; the builder and the verifier both showed it is bit-identical (400 million random inputs plus an edge grid); SPEC-016: the spec made no such claim, and the verifier recorded the reordered lerp terms as equivalent by construction; SPEC-017: the same holds end to end, green before red passes the OCIO per-sample oracle on all 50 files because only the rounding moves, and SPEC-016's digests pin the order; SPEC-018: right-to-left and pairwise sums, the other tie precedence and a fused multiply-add all pass the OCIO oracle end to end; the digest pins them, and swapping the first two summands is equivalent by construction; SPEC-019: the reordered blends x + ((y - x) * s) and (s * (y - x)) + x survive as equivalent by construction"
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
@@ -457,11 +457,33 @@ signals:
   - id: signed-zero-in-exactness-claims
     type: lesson
     summary: "Before a spec claims a float result is exact or bit for bit (at ties, on an axis, against another formula), probe it on tables with -0.0 entries; a zero term of -0.0 can flip the sign of a zero sum."
-    evidence: "SPEC-018: the design probe's tables gave no zero sums, so the tie and neutral-axis claims read 'bit for bit'; the builder's exhaustive N = 2 check over corners in {-0, +0, -1, +1} found 18,432 of 262,144 cases differing in the sign of a zero (none in value), the build stopped, and the user chose to qualify the claim."
+    evidence: "SPEC-018: the design probe's tables gave no zero sums, so the tie and neutral-axis claims read 'bit for bit'; the builder's exhaustive N = 2 check over corners in {-0, +0, -1, +1} found 18,432 of 262,144 cases differing in the sign of a zero (none in value), the build stopped, and the user chose to qualify the claim. SPEC-019: DEC-006's reason for the strength blend's exact ends named wide-range and non-finite input and left out the -0.0 sample, which the formula turns into +0.0 at s = 0; the verifier found it, the code was right, and the user approved the corrected wording at ship."
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-09
     last_touched: 2026-12-09
     raised_by: claude
-    notes: "Candidate addition to the spec template's design-probe guidance. N=1."
+    notes: "Candidate addition to the spec template's design-probe guidance. N=2."
+  - id: disclose-test-edits
+    type: process-debt
+    summary: "A test changed in the implementation commit is a deviation to list in the handback, even when it was red against the stub in both forms."
+    evidence: "SPEC-019: the implementation commit changed apply_difference_overflow_is_nonfinite from 1e38/-1e38 to 3e38/-3e38 (the first pair does not overflow); the fix was right but unlisted, and the verifier found it by building the tests-first commit."
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-09
+    last_touched: 2026-12-09
+    raised_by: claude
+    notes: "Candidate line for the build prompt's handback list. N=1."
+  - id: nan-bits-differ-by-platform
+    type: lesson
+    summary: "A design probe on one platform cannot show NaN bits; a spec whose outputs can be NaN states whether those bits are part of the cross-platform claim before the build."
+    evidence: "SPEC-019: inf - inf in the strength blend gives 0xFFC00000 on x86_64 and 0x7FC00000 on aarch64; the probe ran on macOS arm64 only, so the builder found it, folded NaN colour samples in the digest, and DEC-006's determinism line needed a second decision PR (#97)."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-09
+    last_touched: 2026-12-09
+    raised_by: claude
+    notes: "Relevant to SPEC-020 (quantising a NaN). N=1."

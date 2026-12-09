@@ -7,19 +7,19 @@
 task:
   id: SPEC-019
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-09
       notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-affd55310bb250c79, 64 messages, each message.id once with its largest output_tokens): 9,910,237. The verifier reported a floor of 6,094,047. Round 1: APPROVED at 7850387, conditional on PR #97 (DEC-006 NaN bits). estimated_usd is null because the per-model rates were not looked up."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-09
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 27402651
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-09
 ---
 
 # SPEC-019: `apply_f32`: RGB, RGBA and BGRA layouts with alpha untouched, uniform and per-pixel strength (clamped, NaN as 0), `ApplyError` on a length mismatch, strength 0 and 1 properties
@@ -142,7 +152,7 @@ Each fact was checked on `main` at `fe44422`, on macOS arm64. The probe crate is
    | `(x * (1 - s)) + (y * s)` | 0 | 39 and 39 of 144 | 20 | 223 | 3,612,467 |
    | literal, with the exact ends (chosen) | 0 | 0 and 0 of 144 | 0 | 0 | 0 |
 
-   The literal form overflows to a non-finite result on 2 finite special pairs at `s = 0.5` (`y - x` overflows, for example `x = 1e38`, `y = -1e38`). The lerp form does not. Record this in the contract; it is not a STOP.
+   The literal form overflows to a non-finite result on 2 finite special pairs at `s = 0.5` (`y - x` overflows: `f32::MAX` with `-1e38`, both ways round; corrected at ship, since `1e38 - (-1e38)` is `2e38`, below `f32::MAX`). The lerp form does not. Record this in the contract; it is not a STOP.
 2. **On a real table** (the 17-point identity `Lut3d`, trilinear, the diagonal `r = g = b`, 2,000,000 inputs): the LUT returned its input bit for bit on 1,930,635, and the chosen blend left all of those unchanged, each at its own random `s` inside (0, 1).
 3. **Non-finite pixels inside (0, 1).** With the identity table, a NaN, +inf or -inf red sample gives NaN at `s = 0.5`. The LUT maps them to 0, 1 and 0, which is what `s = 1` writes. Document this; do not special-case it.
 4. **Where things live:**
@@ -340,38 +350,26 @@ All of these run on the host, with no network, container or oracle.
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-055) and the verify round (HANDOFF-056); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Check each design fact's worked example by hand, and ask about cross-platform NaN bits at design. The spec's overflow example (`1e38`, `-1e38`) does not overflow; the builder corrected its test without listing the change, and the verifier found it. The probe ran on one platform, so `inf - inf` giving different NaN bits on x86_64 and aarch64 surfaced only in the build, and DEC-006's determinism line needed a second decision PR (#97). The spec came in at 27.40M against a 35M estimate, with one verify round.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **DEC-006**, both lines user-approved on 2026-12-09: the determinism line excludes the bits of a NaN result (#97), and the strength bullet's reason now names the `-0.0` case at `s = 0`. `docs/api-contract.md` says the same. **Signals** in `guidance/signals.yaml`:
+   - `signed-zero-in-exactness-claims` gains SPEC-019 evidence (N=2): a stated reason for the exact ends left out the `-0.0` sample at `s = 0`.
+   - `commutative-mutant-not-a-kill` gains SPEC-019 evidence: the reordered blends `x + ((y - x) * s)` and `(s * (y - x)) + x` survive as equivalent.
+   - `equivalence-needs-two-faults` gains SPEC-019 evidence: the clamp and exact-end boundary survivors held under a second fault.
+   - `estimate-low-by-half` gains SPEC-019 evidence (35M estimated, 27.40M actual).
+   - New process-debt `disclose-test-edits`: a test changed in the implementation commit is a deviation to list, even when it was red against the stub in both forms.
+   - New lesson `nan-bits-differ-by-platform`: a probe on one platform cannot show NaN bits; a spec whose outputs can be NaN states whether those bits are part of the cross-platform claim.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. SPEC-020 inherits the blend: its quantisation must say what a NaN sample becomes (DEC-006's `(x + 0.5) as u32` gives 0) and keep the `u8`/`u16` results bit-identical despite the NaN-bits exception.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — design
 
 5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+   audience.
+   — Before, a LUT could only map one colour at a time; now it can be applied to a whole RGB, RGBA or BGRA image buffer at any strength, with the alpha channel left exactly as it was.
+     Technical: `Cube::apply_f32` with strength clamped to [0, 1] (NaN as 0) and the blend `x + (s * (y - x))` with exact ends: strength 0 is bit-identical and strength 1 equals `Cube::eval` bit for bit. A length error leaves the buffer unchanged. `APPLY_F32_DIGEST` is pinned on x86_64, aarch64 and wasm32 in debug and release, except the bits of a NaN result. Caveats: inside (0, 1) a non-finite sample gives NaN, and `y - x` can overflow near `f32::MAX`. The verifier's independent reference matched on 1,512,000 pixels.
