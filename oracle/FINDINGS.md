@@ -261,3 +261,88 @@ Other runners of the same run (same bound, same 50 files, all pass):
   worst non-shaped file is `tier1/out_of_range.cube` at 4.17e-7 (2.10e-7 in the container), still within
   the bound by a factor of 2.4. The shaper file has max e 8.53e-5 and `slack_used` 70.
 - Local run on macOS arm64 (native mode) before CI: worst non-shaped 2.36e-7, shaper `slack_used` 70.
+
+## Per-sample agreement, tetrahedral (SPEC-018)
+
+lut-rs `Cube::eval` with `Interp::Tetrahedral` against OpenColorIO 2.6.0 (`INTERP_TETRAHEDRAL`), on the
+same 50 accepted files and 512 points per file as the trilinear table above, with the same metric and
+bound (`e = |a - o| / max(1, |o|) <= 1e-6`, with the 2 ULP shaper slack on the shaped file only, now worked
+out through the tetrahedral table). The five 1D-only files have one interpolation, so OpenColorIO is
+asked for linear on them (`ocio-eval` refuses tetrahedral for a 1D file) and lut-rs ignores `interp`, as
+`Cube::eval` does. `tier1/shaper_3d_reversed.cube` (3D size keyword before the 1D one) is now read as a 3D
+file by the harness's header reader, and passes. Reproduce with `oracle/per_sample.sh --interp tetrahedral`
+(`ORACLE_MODE=container` for the reference environment). The summary line names the interpolation:
+`PERSAMPLE ... interp=tetrahedral`.
+
+Every file passes. The 43 files without a shaper are at most 1.79e-7 on any runner
+(`tier1/out_of_range.cube`, on macos-15 and ubuntu-24.04-arm; 1.19e-7 or lower in the container), about 5.6
+times inside the bound. The shaped file `tier2/resolve_shaper_3d_17.cube` needs its slack: max e is 1.27e-4
+raw (`slack_used` 54 of 1,536 components, 3.5%, in the container; 51, 3.3%, on macOS and aarch64), and
+without the slack it fails, as it does for trilinear. A tetrahedral run with the slack worked out through
+the trilinear table fails the same file (`persample_tetra_slack_wrong_interp`). CLF's literal strict
+tests would fail 9 of these files (the design probe: e = 17.6 on `resolve_shaper_3d_17`, 4.0 on
+`out_of_range`).
+
+Table: the container job of CI run 48217496643 (job 148008988879; linux/x86_64, the reference environment).
+
+| File | max e | p99 e | exact | slack_used |
+|---|---|---|---|---|
+| `tier1/comment_indented.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/comment_indented_tab.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/comment_mentions_lut_rs.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/comment_non_ascii.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/comments.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/crlf.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/domain_only.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/encoding_after_data.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/encoding_duplicate.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/encoding_malformed.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/encoding_unknown_side.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/encoding_valid.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/encoding_version.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/gamma2_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/identity_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/identity_1d_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/identity_1d_2.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/identity_2.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/identity_33.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/input_range_1d.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/input_range_only.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/input_range_unused.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/invert_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/keyword_case.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/long_line.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/long_line_250.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/no_trailing_newline.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/number_1e37.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/number_leading_dot.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/number_leading_zeros.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/number_negative_zero.cube` | 0 | 0 | 0.992188 | 0 |
+| `tier1/number_plus_sign.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/number_trailing_dot.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/out_of_range.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/saturation_half_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/shaper_3d.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/shaper_3d_reversed.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/shaper_ranges.cube` | 5.96046e-08 | 5.96046e-08 | 0.860677 | 0 |
+| `tier1/swap_rb_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/title_quoted.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/title_unquoted.cube` | 0 | 0 | 1.0 | 0 |
+| `tier1/whitespace_padding.cube` | 0 | 0 | 1.0 | 0 |
+| `tier2/iridas_acescg_to_srgb_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier2/iridas_srgb_to_g22_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier2/resolve_1d_srgb_to_g22_17.cube` | 5.96046e-08 | 5.96046e-08 | 0.878255 | 0 |
+| `tier2/resolve_3d_acescg_to_srgb_17.cube` | 0 | 0 | 1.0 | 0 |
+| `tier2/resolve_shaper_3d_17.cube` | 0.000126958 | 4.9306e-06 | 0.691406 | 54 |
+| `tier3/green_to_white.cube` | 0 | 0 | 1.0 | 0 |
+| `tier3/gyroflow_legal_to_full.cube` | 1.18564e-07 | 5.96046e-08 | 0.878906 | 0 |
+
+Other runners of the same run (same bound, same 50 files, all pass):
+
+- `ubuntu-24.04` (x86_64) is identical to the container, line for line (job 148008989462).
+- `macos-15` (job 148008989337) and `ubuntu-24.04-arm` (job 148008989261) differ from the container in 12
+  or 13 files: more components are bit-exact in the container's files than there (the container gives
+  exact 1.0 on the 3D identity family; the other two give 0.99 to 0.996), because OpenColorIO's arithmetic
+  differs from lut-rs by one rounding on those platforms. Every difference is at most 1.79e-7 (the
+  worst non-shaped file, `tier1/out_of_range.cube`), and the shaper file has max e 1.27e-4 with
+  `slack_used` 51.

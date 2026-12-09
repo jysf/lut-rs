@@ -1,16 +1,16 @@
 //! The sample set and the lut-rs side of the per-sample OpenColorIO check (SPEC-017).
 //!
 //!     cargo run --release --example oracle_samples -- points <cube> <out.f32> <classes.txt>
-//!     cargo run --release --example oracle_samples -- run <cube> <points.f32> <out.f32> <slack.f32>
+//!     cargo run --release --example oracle_samples -- run <cube> <points.f32> <out.f32> <slack.f32> <trilinear|tetrahedral>
 //!
 //! `points` reads the `.cube` file (lenient mode) and writes 512 points as little-endian `f32` RGB
 //! triples, plus one `<class> <count>` line per class. The points are fixed per file name: the
 //! seed is the FNV-1a hash of the base name, so the set does not depend on the path.
 //!
-//! `run` evaluates the file with `Cube::eval` (trilinear) at each point and writes the outputs, and
+//! `run` evaluates the file with `Cube::eval` (with the interpolation given as its last argument) at each point and writes the outputs, and
 //! one slack per output component. The slack is nonzero only for a shaped file: it is how far the
-//! output of the 3D table moves when its input (the shaper's output) moves by up to 2 ULP on any
-//! axis. `run` checks that the shaper-then-table composition it uses for the slack is bit for bit
+//! output of the 3D table, with the same interpolation, moves when its input (the shaper's output)
+//! moves by up to 2 ULP on any axis. `run` checks that the shaper-then-table composition it uses for the slack is bit for bit
 //! what `Cube::eval` gives, and exits 2 if not.
 //!
 //! The environment variable `LUT_RS_ORACLE_FAULT` selects a fault for the comparison's self-test
@@ -20,7 +20,9 @@
 //! - `shaper-ulp:<k>`: on a shaped file, the shaper's red output moves by `k` ULP before the 3D
 //!   table, and the slack is not changed;
 //! - `drop-class:<name>`: `points` writes no point of that class and lists its count as 0;
-//! - `nan-out`: the first output component of point 0 becomes NaN.
+//! - `nan-out`: the first output component of point 0 becomes NaN;
+//! - `slack-trilinear`: the slack of a shaped file is worked out with trilinear whatever the run's
+//!   interpolation (the output is not changed).
 //!
 //! Exit codes: 0 done, 2 a usage, input or fault error (message on stderr).
 #![allow(
@@ -61,6 +63,7 @@ enum Fault {
     ShaperUlp(i64),
     DropClass(String),
     NanOut,
+    SlackTrilinear,
 }
 
 fn fail(message: &str) -> ! {
@@ -75,6 +78,9 @@ fn parse_fault() -> Fault {
     }
     if raw == "nan-out" {
         return Fault::NanOut;
+    }
+    if raw == "slack-trilinear" {
+        return Fault::SlackTrilinear;
     }
     if let Some(x) = raw.strip_prefix("bump:") {
         return Fault::Bump(
@@ -313,18 +319,26 @@ fn shaped_eval(
     lut: &lut_rs::Lut3d,
     p: [f32; 3],
     fault: &Fault,
+    interp: Interp,
 ) -> ([f32; 3], [f32; 3], [f32; 3]) {
     let m = shaper.eval(p);
-    let base = lut.eval(m, Interp::Trilinear);
+    let base = lut.eval(m, interp);
+    // The slack is worked out with the run's interpolation; the fault uses the wrong one.
+    let slack_interp = if *fault == Fault::SlackTrilinear {
+        Interp::Trilinear
+    } else {
+        interp
+    };
+    let slack_base = lut.eval(m, slack_interp);
     // How far the table's output moves for up to 2 ULP of change in the value it is handed.
     let mut slack = [0.0f32; 3];
     for axis in 0..3 {
         for k in [-2i64, -1, 1, 2] {
             let mut moved = m;
             moved[axis] = step_ulp(m[axis], k);
-            let o = lut.eval(moved, Interp::Trilinear);
+            let o = lut.eval(moved, slack_interp);
             for c in 0..3 {
-                slack[c] = slack[c].max((o[c] - base[c]).abs());
+                slack[c] = slack[c].max((o[c] - slack_base[c]).abs());
             }
         }
     }
@@ -332,7 +346,7 @@ fn shaped_eval(
         Fault::ShaperUlp(k) => {
             let mut moved = m;
             moved[0] = step_ulp(m[0], *k);
-            lut.eval(moved, Interp::Trilinear)
+            lut.eval(moved, interp)
         }
         _ => base,
     };
@@ -340,8 +354,15 @@ fn shaped_eval(
 }
 
 fn run_mode(args: &[String]) {
-    let [cube_path, points_path, out_path, slack_path] = args else {
-        fail("usage: run <cube> <points.f32> <out.f32> <slack.f32>");
+    let [cube_path, points_path, out_path, slack_path, interp_name] = args else {
+        fail("usage: run <cube> <points.f32> <out.f32> <slack.f32> <trilinear|tetrahedral>");
+    };
+    let interp = match interp_name.as_str() {
+        "trilinear" => Interp::Trilinear,
+        "tetrahedral" => Interp::Tetrahedral,
+        other => fail(&format!(
+            "unknown interpolation {other}: use trilinear or tetrahedral"
+        )),
     };
     let fault = parse_fault();
     let cube = read_cube(cube_path);
@@ -349,10 +370,10 @@ fn run_mode(args: &[String]) {
     let mut outputs: Vec<[f32; 3]> = Vec::with_capacity(points.len());
     let mut slacks: Vec<[f32; 3]> = Vec::with_capacity(points.len());
     for (i, p) in points.iter().enumerate() {
-        let expected = cube.eval(*p, Interp::Trilinear);
+        let expected = cube.eval(*p, interp);
         let (mut out, slack) = match &cube.body {
             Body::Shaped { shaper, lut } => {
-                let (used, slack, base) = shaped_eval(shaper, lut, *p, &fault);
+                let (used, slack, base) = shaped_eval(shaper, lut, *p, &fault, interp);
                 // The slack belongs to the path that was compared.
                 let same = base
                     .iter()
@@ -395,7 +416,7 @@ fn main() {
         Some((mode, rest)) if mode == "points" => points_mode(rest),
         Some((mode, rest)) if mode == "run" => run_mode(rest),
         _ => fail(
-            "usage: oracle_samples points <cube> <out.f32> <classes.txt> | run <cube> <points.f32> <out.f32> <slack.f32>",
+            "usage: oracle_samples points <cube> <out.f32> <classes.txt> | run <cube> <points.f32> <out.f32> <slack.f32> <trilinear|tetrahedral>",
         ),
     }
 }

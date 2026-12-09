@@ -109,14 +109,31 @@ impl Lut3d {
     /// clamped, so table entries below 0 or above 1 come through. Input at the top of the
     /// domain lands in the last cell with `f = 1`. The same input gives the same bits on
     /// every platform.
+    ///
+    /// With [`Interp::Tetrahedral`], the mapping, the cell and the corners are the same, and the
+    /// fractions pick one of the six tetrahedra of ACES CLF Appendix A (largest fraction first,
+    /// red before green before blue at a tie). Each channel is the weighted sum
+    /// `(((1 - a) * c000) + ((a - b) * c1)) + ((b - c) * c2)) + (c * c111)`, with `a >= b >= c`
+    /// the fractions in that order and `c000`, `c1`, `c2`, `c111` the corners along the path,
+    /// summed left to right and never fused. A point on the face between two tetrahedra gives
+    /// the same bits whichever is taken, and on the neutral axis (`r = g = b`) the result is the
+    /// linear step between the two diagonal corners; both hold bit for bit except the sign of a
+    /// zero result (DEC-006).
     pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
         // No wildcard arm: a new variant must be handled here before the crate builds.
         match interp {
-            Interp::Trilinear => self.eval_trilinear(rgb),
+            Interp::Trilinear => self.eval_with(rgb, eval::trilinear),
+            Interp::Tetrahedral => self.eval_with(rgb, eval::tetrahedral),
         }
     }
 
-    fn eval_trilinear(&self, rgb: [f32; 3]) -> [f32; 3] {
+    /// Maps, places in a cell and fetches the corners (the steps both interpolations share),
+    /// then reduces them with `reduce`.
+    fn eval_with(
+        &self,
+        rgb: [f32; 3],
+        reduce: fn(&[[f32; 3]; 8], [f32; 3]) -> [f32; 3],
+    ) -> [f32; 3] {
         let n = u32::from(self.size);
         let [lo_r, lo_g, lo_b] = self.domain.lo();
         let [hi_r, hi_g, hi_b] = self.domain.hi();
@@ -125,7 +142,7 @@ impl Lut3d {
         let (ig, fg) = eval::cell(eval::map(g, lo_g, hi_g), n);
         let (ib, fb) = eval::cell(eval::map(b, lo_b, hi_b), n);
         match self.corners([ir, ig, ib]) {
-            Some(corners) => eval::trilinear(&corners, [fr, fg, fb]),
+            Some(corners) => reduce(&corners, [fr, fg, fb]),
             // `i <= size - 2` on every axis, so all eight corners exist and this arm cannot
             // be reached; if it ever were, the input comes back instead of a panic.
             None => rgb,

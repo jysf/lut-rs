@@ -3,9 +3,9 @@
 
 /// How a 3D table is interpolated.
 ///
-/// Only trilinear exists today; tetrahedral arrives in a later change. The enum is
-/// `#[non_exhaustive]`, so adding it is not a breaking change, and it has no `Default`:
-/// callers choose. Outside the crate a `match` needs a wildcard arm:
+/// Trilinear and tetrahedral exist today. The enum is `#[non_exhaustive]`, so adding a variant
+/// is not a breaking change, and it has no `Default`: callers choose. Outside the crate a
+/// `match` needs a wildcard arm:
 ///
 /// ```
 /// use lut_rs::Interp;
@@ -13,10 +13,12 @@
 /// fn name(interp: Interp) -> &'static str {
 ///     match interp {
 ///         Interp::Trilinear => "trilinear",
+///         Interp::Tetrahedral => "tetrahedral",
 ///         _ => "another",
 ///     }
 /// }
 /// assert_eq!(name(Interp::Trilinear), "trilinear");
+/// assert_eq!(name(Interp::Tetrahedral), "tetrahedral");
 /// ```
 ///
 /// Without one, it does not compile:
@@ -27,6 +29,7 @@
 /// fn name(interp: Interp) -> &'static str {
 ///     match interp {
 ///         Interp::Trilinear => "trilinear",
+///         Interp::Tetrahedral => "tetrahedral",
 ///     }
 /// }
 /// ```
@@ -35,6 +38,8 @@
 pub enum Interp {
     /// Linear along red, then green, then blue (DEC-006).
     Trilinear,
+    /// The six tetrahedra of ACES CLF Appendix A (DEC-006).
+    Tetrahedral,
 }
 
 /// Maps one input channel into [0, 1] (DEC-006).
@@ -117,9 +122,68 @@ pub(crate) fn trilinear(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
     ]
 }
 
+/// The tetrahedral step (DEC-006): the six tetrahedra of ACES CLF Appendix A, in the weighted-sum
+/// form.
+///
+/// `corners` and `f` are those of [`trilinear`]. The tetrahedron is picked by ordering the three
+/// fractions, largest first, with non-strict comparisons and red before green before blue at a
+/// tie. Write `a >= b >= c` for the fractions in that order and `c000`, `c1`, `c2`, `c111` for
+/// the corners along the path (`c1` steps the first axis, `c2` the first two). Each output
+/// channel is
+///
+/// `(((1 - a) * c000) + ((a - b) * c1)) + ((b - c) * c2)) + (c * c111)`
+///
+/// The four weights `1 - a`, `a - b`, `b - c` and `c` are formed first, and the products are
+/// summed left to right, never fused and never reordered. The result is never clamped.
+///
+/// CLF writes its tests strictly, so that a tie falls to its last case, which for some ties
+/// lies outside the point's tetrahedron; the comparisons here are non-strict. At a tie either
+/// adjacent tetrahedron gives the same result, because the weight `a - b` (or `b - c`) is zero
+/// and the extra corner's term is a zero. On the neutral axis (`fr = fg = fb`) the weights are
+/// `1 - f`, 0, 0 and `f`, which is [`lerp`] between `c000` and `c111`. Both hold bit for bit
+/// except the sign of a zero result: the zero term is `-0.0` when the corner is negative, and
+/// `-0.0 + +0.0` is `+0.0`, so it can flip the sign of a sum that is zero (DEC-006; the sign
+/// the rule gives is pinned by the test `tetra_zero_sign_pinned`).
+pub(crate) fn tetrahedral(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
+    let [fr, fg, fb] = f;
+    let [v000, v100, v010, v110, v001, v101, v011, v111] = *corners;
+    // The fractions in order, and the two middle corners of the path.
+    let (a, b, c, c1, c2) = if fr >= fg {
+        if fg >= fb {
+            (fr, fg, fb, v100, v110)
+        } else if fr >= fb {
+            (fr, fb, fg, v100, v101)
+        } else {
+            (fb, fr, fg, v001, v101)
+        }
+    } else if fr >= fb {
+        (fg, fr, fb, v010, v110)
+    } else if fg >= fb {
+        (fg, fb, fr, v010, v011)
+    } else {
+        (fb, fg, fr, v001, v011)
+    };
+    // The weights are formed before any product.
+    let w0 = 1.0 - a;
+    let w1 = a - b;
+    let w2 = b - c;
+    let w3 = c;
+    let channel =
+        |p0: f32, p1: f32, p2: f32, p3: f32| (((w0 * p0) + (w1 * p1)) + (w2 * p2)) + (w3 * p3);
+    let [r000, g000, b000] = v000;
+    let [r1, g1, b1] = c1;
+    let [r2, g2, b2] = c2;
+    let [r111, g111, b111] = v111;
+    [
+        channel(r000, r1, r2, r111),
+        channel(g000, g1, g2, g111),
+        channel(b000, b1, b2, b111),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{cell, lerp, map, trilinear};
+    use super::{cell, lerp, map, tetrahedral, trilinear};
 
     #[test]
     fn map_in_range() {
@@ -273,6 +337,38 @@ mod tests {
             trilinear(&mixed, [1.0; 3]).map(f32::to_bits),
             [b(128.0), b(-128.0), b(0.5)]
         );
+    }
+
+    fn tt(c: [f32; 8], f: [f32; 3]) -> [u32; 3] {
+        tetrahedral(&same(c), f).map(f32::to_bits)
+    }
+
+    #[test]
+    fn tetrahedral_six_cases_hand_computed() {
+        // Corner k holds 2^k. The fractions in the chosen order are (0.875, 0.625, 0.25), so the
+        // weights are 0.125, 0.25, 0.375 and 0.25, and each result is exact.
+        let b = |v: f32| v.to_bits();
+        let powers = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0];
+        assert_eq!(tt(powers, [0.875, 0.625, 0.25]), [b(35.625); 3]); // red, green, blue
+        assert_eq!(tt(powers, [0.875, 0.25, 0.625]), [b(44.625); 3]); // red, blue, green
+        assert_eq!(tt(powers, [0.625, 0.25, 0.875]), [b(48.125); 3]); // blue, red, green
+        assert_eq!(tt(powers, [0.625, 0.875, 0.25]), [b(36.125); 3]); // green, red, blue
+        assert_eq!(tt(powers, [0.25, 0.875, 0.625]), [b(57.125); 3]); // green, blue, red
+        assert_eq!(tt(powers, [0.25, 0.625, 0.875]), [b(60.125); 3]); // blue, green, red
+    }
+
+    #[test]
+    fn tetrahedral_ties_and_ends() {
+        let b = |v: f32| v.to_bits();
+        let powers = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0];
+        // fr = fb > fg lies on a face of the red, blue, green and blue, red, green tetrahedra:
+        // the result is inside (weights 0.5, 0, 0.25, 0.25), not CLF's last case (63.75).
+        assert_eq!(tt(powers, [0.5, 0.25, 0.5]), [b(40.5); 3]);
+        // The ends: every fraction 0 is corner 0, every fraction 1 is corner 7.
+        assert_eq!(tt(powers, [0.0; 3]), [b(1.0); 3]);
+        assert_eq!(tt(powers, [1.0; 3]), [b(128.0); 3]);
+        // Not clamped.
+        assert_eq!(tt([-4.0; 8], [0.25; 3]), [b(-4.0); 3]);
     }
 
     #[test]

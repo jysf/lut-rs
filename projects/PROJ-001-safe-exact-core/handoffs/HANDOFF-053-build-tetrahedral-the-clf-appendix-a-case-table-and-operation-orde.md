@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-08
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-018
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: pending                  # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 30794635               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-018-tetrahedral
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  pr: 90
+  completed_at: 2026-12-09               # YYYY-MM-DD
+  notes: "tokens_total is the build transcript summed up to the last handoff edit (a floor: the handoff, advance-cycle and PR steps after it are not in it); estimated_usd left null, no price table applied. The build ran in two sessions of one agent: it stopped at a sign-of-zero STOP line, the user chose option A, and it resumed."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -148,49 +148,86 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-018-tetrahedral`, https://github.com/jysf/lut-rs/pull/90
+- **Completed at:** 2026-12-09
+- **All acceptance criteria met?** yes. The one wording the build could not meet as the first spec wrote it (tie and neutral-axis exactness "bit for bit") was changed by the user on 2026-12-08 (option A: "except the sign of a zero result"); the tests and the contract text follow that. No wasm32 release-mode run exists (the wasm test leg is debug only, as for SPEC-016); the digest is bit-identical in debug on wasm32 and in debug and release on x86_64 and aarch64.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
+- **Tokens (total):** 30794635
+- **Estimated USD:** null (no price table applied)
+- **Duration (minutes):** about 240, over two sessions
+- **Source of the number:** harness transcript (`subagents/agent-ab5680b2757f756bc.jsonl`), each message.id once, largest `output_tokens`, input + cache creation + cache read + output. It was taken before the last commits, so it is a floor.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+### Failing-first evidence
+
+- Tests-first commit: `dcbf61b` (pre-rebase SHA `ae1e6c8`), pushed; the rebase onto main at `2695633` rewrote it.
+- Against the stub (`Interp::Tetrahedral => rgb`), 13 of 15 Rust tests failed, each for its own reason: the case table (the input instead of 35.625), the CLF-literal case (the input instead of 40.5), ties, the exhaustive zero-sign test, neutral axis and neutral channels (stub outputs differ), the 100k reference test and the specials test (the stub passes NaN where the clamp gives 0), the dyadic exactness test, the identity bound (class 0 against the provisional pin), the affine bound, the digest (not the provisional 0), and the shaped cube. Two passed on purpose: `cube_d1_ignores_interp` (control) and `tetra_ties_discriminate` (it checks the difference form and CLF-literal against the library, which differ from the stub).
+- Oracle: `oracle/run.sh selftest` failed at `header_reader_order` ("3D before 1D was not read as 3D"); `per_sample.sh --selftest` failed at `persample_control` (no `interp=` in the summary); and every new tetrahedral case reached `reason=unknown_interp`, exit 2, because the driver rejected `--interp tetrahedral` (checked for iridas, the shaper file, `identity_1d_17`, `shaper_3d_reversed` and `identity_2`).
+
+### Results
+
+- **Identity** (SPEC-016's sample; N = 2 to 65, 129, 256): exactly 0 where N - 1 is a power of two (2, 3, 5, 9, 17, 33, 65, 129); for the other sizes, at most `2^-23 = 1.19e-7` (`0x3400_0000`), 3 ULP (trilinear: 5.96e-8 and 1.79e-7). The pins are `IDENTITY_POW2 = {0, 0}` and `IDENTITY_OTHER = {0x3400_0000, 3}`.
+- **Affine** (SPEC-016's tables, N = 2, 17, 33, 65): `0x3450_0000` (1.94e-7), `0x3473_3333` (2.26e-7), `0x3470_0000` (2.24e-7), `0x3469_999A` (2.18e-7); the dyadic subset is exact. The probe's own sample gave 1.30e-7 to 1.78e-7; these figures are on the test's sample and are not comparable one to one.
+- **Ties:** 120,000 ties (N = 2, 3, 5, 17, 33; two tables; each pair kind with the third fraction above and below) and the exhaustive N = 2 corner check over {-0, +0, -1, +1}: no difference in value, bits equal after normalising zeros. The sign rule is pinned in `tetra_zero_sign_pinned` (the red-first tetrahedron gives `+0.0` where the green-first one gives `-0.0` on the f = (0.5, 0.5, 0.25) example).
+- **Neutral axis:** equal to `lerp(c000, c111, f)` on 180,000 inputs (three tables per size, N = 2 to 65), bits equal after normalising zeros. Equal channels hold on neutral-preserving tables, on every input.
+- **Digest:** `EVAL_TETRA_DIGEST = 0x8062_2DE1_C8E1_2D0A`; the trilinear and 1D digests are unchanged.
+- **Per-file OCIO, tetrahedral:** all 50 files pass on all four runners. Worst file without a shaper: `tier1/out_of_range.cube` at max e 1.79e-7 (macOS and aarch64; 1.19e-7 or lower in the container and on ubuntu-24.04). Shaper file `tier2/resolve_shaper_3d_17.cube`: raw max e 1.27e-4, `slack_used` 54 of 1,536 (3.5%) in the container and on ubuntu-24.04, 51 (3.3%) on macOS and aarch64. `tier1/shaper_3d_reversed.cube` passes (max e 0). Trilinear is unchanged (`slack_used` 71 in the container, 70 on macOS and aarch64). The table is in `oracle/FINDINGS.md`.
+- **STOP conditions:** the sign-of-zero STOP hit before the user's decision (reported earlier, fixed by option A). After it, none: no file without a shaper over 1e-6, the shaper file under 10%, `shaper_3d_reversed` passes, no tie or neutral-axis difference in value. `persample_tetra_slack_wrong_interp` does fail with `max_rel`, so that case needed no STOP.
+- **Self-tests:** `oracle/run.sh selftest` (with `header_reader_order`) and `oracle/per_sample.sh --selftest` (with the new cases `persample_tetra_control`, `persample_tetra_lutrs_trilinear[_control]`, `persample_tetra_slack_wrong_interp[_control]`, `persample_tetra_d1_linear`, `persample_tetra_d1_asked_tetrahedral`, `persample_header_order`, `persample_interp_in_summary_*`, and two tetrahedral run checksums) pass natively and in all four oracle jobs.
+
+### CI (run 48219093384 for the oracle, 48219093401 for the gates; head 53cb78a)
+
+- Test legs: x86_64 job 148014489648 (debug three times plus release), aarch64 job 148014489718 (same), wasm32 job 148014489817 (debug). `eval_tetra_digest_is_pinned ... ok` in each.
+- Oracle jobs: container 148014370635, macos-15 148014370893, ubuntu-24.04 148014370998, ubuntu-24.04-arm 148014371008. Each prints `PERSAMPLE ... interp=trilinear` and `PERSAMPLE ... interp=tetrahedral`, and passes both self-tests.
+- Gates self-test job 148014564836; fuzz job 148014564914.
+
+### Mutants (`cargo test --locked --no-fail-fast --lib --test eval_tetra --test eval_3d --test eval_1d`, then `--doc`; each restored)
+
+54 mutants of the build; 53 killed and 1 survivor:
+
+- **CLF literal strict tests** (ties to the last case): killed by the tie test, the CLF-literal test and the digest.
+- **The five comparisons**, each strict and each with swapped operands (10): all killed. A swapped operand is killed by the case table and the hand tests. A strict `>` is killed only by the digest, the independent reference and, for the first two comparisons, `tetra_zero_sign_pinned`, because at a tie it picks the adjacent tetrahedron, which gives the same value (the claim itself) but can differ in the sign of a zero or in the last bit of non-neutral outputs (see the equivalence note below).
+- **Each corner** (12 corner choices, plus c000, c111, the order of a, b): all killed by the case table and the digest.
+- **Each weight** (`1 - a` as `a - 1` and `1 - b`; `a - b` as `b - a` and `a - c`; `b - c` as `c - b` and `a - c`; `c` as `b` and `1 - c`): all killed; and the three weights-after-product forms (`a*p - b*p`): killed by the digest and the reference.
+- **Summation:** right to left, pairs, and the reversed order: killed by the digest. The neutral-axis test does not see them, as recorded (two non-zero terms commute). **Survivor:** swapping the first two summands of the sum (`(w1*p1 + w0*p0) + ...`) is equivalent by construction (addition is commutative) and is not a kill.
+- **Fused sum** (f64 emulation of a fused multiply-add): killed by the digest, the reference and the neutral-axis test.
+- **Difference expansion**, both term orders: killed by the tie test, the neutral-axis test and the digest.
+- **Green before red at a tie** (the first comparison strict) alone: killed, not equivalent in bits. The tie test normalises zeros and cannot see it (the claim), but the digest, the independent reference (bit for bit) and the pinned sign do. With the difference expansion as a second fault (`equivalence-needs-two-faults`), the tie test also fails: killed.
+- **`Interp` arms:** tetrahedral to trilinear, trilinear to tetrahedral, swapped, tetrahedral returning the input: all killed (the first by the digest, the case table and the CLF-literal test; the second by the existing `eval_3d` tests).
+- **`Cube::eval`:** shaped drops `interp` (killed by `cube_eval_shaped_passes_interp` and the digest); D3 drops `interp` (killed by `cube_d1_ignores_interp`'s D3 part).
+- **Output clamped, blue channel using another corner:** killed.
+- **Fuzz mode byte:** with a fault inside the tetrahedral reduction (red channel times infinity), the fuzz target goes red in under a second with the real byte and runs clean (609,306 executions in 40 s) when the byte is mutated to always pick trilinear. A clean run is 451,239 executions in 40 s. `LUT_RS_FUZZ_FAULT=panic` goes red.
+- **Oracle side:** slack worked out with trilinear (`persample_tetra_slack_wrong_interp`, `max_rel`), OCIO asked for tetrahedral on a 1D file (`persample_tetra_d1_asked_tetrahedral`, exit 2, `reason=harness`, with ocio-eval's refusal in the output), the header-reader fix reverted (`header_reader_order` fails; and `persample` on `shaper_3d_reversed` exits 2 `harness`), and lut-rs trilinear against OCIO tetrahedral (`persample_tetra_lutrs_trilinear`, `max_rel`), each next to a passing control.
+- **Equivalence note:** an individual strict `>` in comparisons three to five is not detected by the tie test (it picks the adjacent tetrahedron, same value up to a zero's sign). It is detected by the bit-for-bit digest and reference, so no equivalence needs to be claimed.
+
+### Verify round 2 (punch list)
+
+Three wording items, each missing the sign-of-zero exception: the public docs of `Lut3d::eval`, the doc comment on `eval::tetrahedral` (which now also says the zero term can be `-0.0` and flip the sign of a zero sum), and two comments in `tests/eval_tetra.rs` (now saying the tests compare with zeros normalised and pointing to `tetra_zero_sign_pinned`). Comments and docs only; no code or constants changed.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `ci/gates.sh`: the release-mode digest step now also runs `eval_tetra` (the spec asks for the digest test in debug and release; the step only listed `eval_1d` and `eval_3d`).
+  - `Lut3d::eval_trilinear` became `eval_with(rgb, reduce)`, shared by both arms (map, cell and corner fetch are not duplicated); `eval::trilinear` and its digest are untouched.
+  - The fuzz target picks the interpolation from bit 3 of the last input byte (not the first byte, whose low bits already pick the mode and are fixed by the seed files).
+  - `LUT_RS_ORACLE_FAULT=slack-trilinear` and `PERSAMPLE_LUTRS_INTERP` are new self-test hooks.
+  - Two Rust tests passed against the stub (see above).
+  - The identity "other sizes" class is 3 ULP and 1.19e-7 on the test sample, not the probe's 1.19e-7 with an unstated ULP; the affine maxima (1.94e-7 to 2.26e-7) are above the probe's 1.30e-7 to 1.78e-7 because the sample differs.
+- **Follow-up work identified:** none new.
+- **Proposed DEC-009 or brief wording:** none; no measured figure contradicts them. The brief's identity expectation for N - 1 a power of two (exact) now holds for tetrahedral on the sample.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The neutral-axis and tie claims said "bit for bit" on "any table", which is false in the sign of a zero on tables with `-0.0` entries; the spec's own probe tables did not show it. A one-hour exhaustive check at N = 2 would have found it at design time.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The gates script lists the release digest tests by name, which is a place to touch for each new digest.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the exhaustive corner/zero-sign check first, as part of the tests-first commit, and keep long edits in script files from the start (the sandbox refuses long heredocs).
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — fidelity

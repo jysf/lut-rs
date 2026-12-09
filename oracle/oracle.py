@@ -50,7 +50,7 @@ def read_cube_header(path):
     legal), and the keywords match in any case (the reader accepts `lut_3d_size`). Lines split
     on "\n" only: Latin-1 has bytes (0x85) that `splitlines` would treat as a line break.
     """
-    dims = size = None
+    size3 = size1 = None
     dmin, dmax = [0.0] * 3, [1.0] * 3
     try:
         with open(path, "rb") as handle:
@@ -61,9 +61,9 @@ def read_cube_header(path):
                 continue
             key = words[0].upper()
             if key == "LUT_3D_SIZE":
-                dims, size = 3, int(words[1])
+                size3 = int(words[1])
             elif key == "LUT_1D_SIZE":
-                dims, size = 1, int(words[1])
+                size1 = int(words[1])
             elif key == "DOMAIN_MIN":
                 dmin = [float(w) for w in words[1:4]]
             elif key == "DOMAIN_MAX":
@@ -74,6 +74,14 @@ def read_cube_header(path):
                 continue
     except (OSError, ValueError, IndexError) as err:
         die("cannot read LUT header from %s: %s" % (path, err))
+    # A file with a 3D size is a 3D file (with a shaper if it also has a 1D size), whichever
+    # keyword comes first (SPEC-018).
+    if size3 is not None:
+        dims, size = 3, size3
+    elif size1 is not None:
+        dims, size = 1, size1
+    else:
+        dims = size = None
     if dims is None or size is None or size < 2:
         die("no LUT_1D_SIZE or LUT_3D_SIZE (size >= 2) in %s" % path)
     return dims, size, dmin, dmax

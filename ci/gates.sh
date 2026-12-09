@@ -166,8 +166,8 @@ run_gate() {
             run cargo test --locked
             run cargo test --locked --no-default-features
             run cargo test --locked --features std
-            # The evaluation digests also cover optimised code (SPEC-016).
-            run cargo test --locked --release --test eval_1d --test eval_3d
+            # The evaluation digests also cover optimised code (SPEC-016, SPEC-018).
+            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra
             ;;
         msrv) gate_msrv ;;
         nostd) run cargo check --locked --no-default-features --target thumbv7m-none-eabi ;;

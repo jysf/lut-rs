@@ -531,6 +531,14 @@ ROWS='0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n'
 [ "$(header_points "LUT_3D_INPUT_RANGE 0 1\nLUT_3D_SIZE 2\n$ROWS")" = 228 ] || fail "header_reader: an input range was read as a size"
 pass header_reader
 
+# The size keywords of a shaped file in either order (SPEC-018): LUT_3D_SIZE before LUT_1D_SIZE is
+# still a 3D file, so gen-points writes the same 228 bytes as for the other order. The reader once
+# kept the last keyword it saw and called the first order a 1D file.
+SHAPER_ROWS='0 0 0\n1 1 1\n'
+[ "$(header_points "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n$SHAPER_ROWS$ROWS")" = 228 ] || fail "header_reader_order: the 1D-then-3D control is not 228 bytes"
+[ "$(header_points "LUT_3D_SIZE 2\nLUT_1D_SIZE 2\n$SHAPER_ROWS$ROWS")" = 228 ] || fail "header_reader_order: 3D before 1D was not read as 3D"
+pass header_reader_order
+
 # ---------------------------------------------------------------- OCIO
 
 oracle gen-identity --dims 3 --size 17 --out "$T/id17.cube"
