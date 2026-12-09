@@ -14,7 +14,9 @@
 //! A 1D table evaluates ([`Lut1d::eval`]), a 3D table evaluates trilinearly or tetrahedrally
 //! ([`Lut3d::eval`] with [`Interp::Trilinear`] or [`Interp::Tetrahedral`]), and a whole [`Cube`]
 //! evaluates its shaper and then its 3D table ([`Cube::eval`]), all under the numeric contract
-//! (DEC-006); applying LUTs to pixels arrives in a later change.
+//! (DEC-006). [`Cube::apply_f32`] applies a cube to an interleaved `f32` buffer in place (RGB,
+//! RGBA or BGRA, alpha untouched, a uniform or per-pixel [`Strength`]); the integer paths arrive
+//! in a later change.
 //!
 //! Design constraints that already hold:
 //!
@@ -38,6 +40,7 @@ extern crate std;
 #[cfg(test)]
 #[macro_use]
 mod doc_kinds;
+mod apply;
 mod encoding;
 mod error;
 mod eval;
@@ -45,8 +48,9 @@ mod model;
 mod parse;
 mod write;
 
+pub use apply::{Apply, Layout, Strength};
 pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
-pub use error::{DomainError, SizeError, TableError};
+pub use error::{ApplyError, DomainError, SizeError, TableError};
 pub use eval::Interp;
 pub use model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 pub use parse::{

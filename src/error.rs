@@ -133,3 +133,45 @@ impl From<SizeError> for TableError {
         Self::Size(value)
     }
 }
+
+/// A pixel buffer or a per-pixel strength slice was rejected by `Cube::apply_f32`.
+///
+/// Checks run in this order: the buffer length, then the per-pixel slice length. Both run
+/// before any sample is written, so the buffer is unchanged on every error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ApplyError {
+    /// The buffer length is not a multiple of the layout's channel count.
+    Length {
+        /// The buffer length, in samples.
+        len: usize,
+        /// The layout's samples per pixel: 3 or 4.
+        channels: u8,
+    },
+    /// A per-pixel strength slice does not hold one value per pixel.
+    StrengthLength {
+        /// The number of pixels in the buffer.
+        pixels: usize,
+        /// The number of strength values supplied.
+        found: usize,
+    },
+}
+
+impl fmt::Display for ApplyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Length { len, channels } => write!(
+                f,
+                "pixel buffer length {len} is not a multiple of {channels} channels"
+            ),
+            Self::StrengthLength { pixels, found } => {
+                write!(
+                    f,
+                    "per-pixel strength has {found} values for {pixels} pixels"
+                )
+            }
+        }
+    }
+}
+
+impl core::error::Error for ApplyError {}

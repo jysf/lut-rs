@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-09
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-019
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 11144656               # REAL combined count — what cost-audit reads
+  estimated_usd: null              # no list rate for this model in docs/cost-tracking.md, so not priced
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: feat/spec-019-apply-f32
+  pr: 95
+  completed_at: 2026-12-09
+  notes: "Measured from this agent's own transcript (subagents/agent-aeae04752ec0edc2a.jsonl), each message.id once, largest output_tokens, taken before the final handback commit: a floor. Re-sum with just handback-sync."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -146,49 +145,78 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-019-apply-f32`, https://github.com/jysf/lut-rs/pull/95
+- **Completed at:** 2026-12-09
+- **All acceptance criteria met?** yes. `cargo test --locked`, `just gates` (fmt, clippy, test, msrv 1.90, nostd `thumbv7m-none-eabi`, wasm-build, wasm-test under wasmtime, deny, zero-deps), `just validate` and `just decisions-index --check` pass. No file under `decisions/` or the brief changed.
+
+**Failing-first evidence.** Tests-first commit: `13d9a62a98c2224a596e8a59efb28a60b78f63a8` (pushed on its own), against a stub that runs both checks and writes nothing.
+
+| Test | Against the stub |
+|---|---|
+| `apply_strength_one_equals_eval` (red) | pixel 0 stayed `[NaN, NaN, NaN]` where `eval` gives `[0.0, 0.5, 0.0]` |
+| `apply_formula_inside_unit_interval` (red) | pixel 0 unchanged where the formula moves it |
+| `apply_bgra_is_rgba_swapped` (red, through its `eval` assertion) | the `Bgra` pixel was unchanged, `eval([R, G, B])` blended is not |
+| `apply_per_pixel_indexed_by_pixel` (red) | pixel 0 unchanged where the formula at its own value moves it |
+| `apply_passes_interp` (red) | the buffer stayed the input, `eval(.., Tetrahedral)` is different |
+| `apply_f32_digest_is_pinned` (red) | hash of the unchanged inputs, `0x921C89B667A5B2E5`, against the provisional 0 |
+| `apply_clamp_matches_reference` (added, red) | pixel 0 unchanged where the reference clamp and blend move it |
+| `apply_nonfinite_inside_is_nan` (added, red) | the strength 1 half: `buf[0]` stayed NaN, not finite |
+| `apply_difference_overflow_is_nonfinite` (added, red) | the buffer stayed `[3e38; 3]`, finite |
+
+Controls that pass against the stub, as the spec lists: `apply_strength_zero_is_identity`, `apply_unchanged_pixel_stays`, `apply_alpha_untouched`, `apply_pixels_independent`, `apply_length_errors`, `apply_errors_leave_buffer`, `apply_error_order`, `apply_empty_buffers`, `apply_error_display`, `apply_d1_ignores_interp`, plus `apply_public_shape`. All 20 tests pass on the implementation, in debug and release on the host.
+
+**Digest.** `APPLY_F32_DIGEST = 0x147D_3FA7_0869_ABCC`, the same in debug and release on the host (aarch64 macOS), on MSRV 1.90 and under wasmtime (`wasm32-wasip1`). The `eval` digests are unchanged (`tests/eval_3d.rs`, `tests/eval_tetra.rs` untouched and passing). CI (run 48265935261, head `b9e42f2`), `apply_f32_digest_is_pinned ... ok` read from each job's log through `gh api .../jobs/<id>/logs`:
+- job 148171399033, test on x86_64: debug (default, no default features, `std`) and `--release`;
+- job 148171399065, test on aarch64: the same four runs;
+- job 148171399007, wasm-test under wasmtime 51: debug and, added in this PR to `ci/gates.sh`, `--release --target wasm32-wasip1 --test apply_f32`;
+- job 148171399237, msrv 1.90.0 (debug).
+`ci/gates.sh` also gained `--test apply_f32` on the existing release line of the `test` gate and the wasm release run; no job name changed. The earlier run on `8680d68` had only the debug legs, which is why the release lines were added.
+
+**Mutants** (`mutants.py` scratch script: each applied to `src/apply.rs`, `cargo test --test apply_f32`, then restored; 60 built).
+
+Killed, with the first-killing tests in brackets:
+- N1 literal formula with no exact ends (`strength_zero_is_identity`, `strength_one_equals_eval`, digest); N2a only the `s == 0` end (`strength_one_equals_eval`); N2b only the `s == 1` end (`strength_zero_is_identity`); N3 lerp with exact ends (`formula_inside_unit_interval`, `unchanged_pixel_stays`); N4a `(x + s*y) - s*x`, N4b lerp through f64, N4e `((1-s)*x) + (s*y)` (formula test and digest); N5a NaN as 1, N5b no clamp, N5c negatives kept, N5d clamp on the output (strength 0 and 1 tests, clamp test, digest); N6 BGRA without the swap; N7a alpha blended, N7b alpha canonicalised (`alpha_untouched`); N8 RGBA with stride 3 (`pixels_independent`, others); N9 per-pixel slice indexed by sample (`per_pixel_indexed_by_pixel`); N10 writes before the checks (`errors_leave_buffer`, alone); N11 check order swapped (`error_order`, alone); N12 slice compared with `px.len()` (`length_errors`, `errors_leave_buffer`); N13 `interp` dropped (`passes_interp`, formula test, digest).
+- Clamp comparisons: `is_nan` removed (C1), `<= 0` to `>= 0` (C3), `>= 1` to `<= 1` (C5), the upper end returning `s` (C6), the lower end returning `s` (C7). The two exact ends: `s == 0` to `<` (E2) or `!=` (E6), `s == 1` to `>` (E4), `<=` (E5), and the `s == 1` end returning `x` (E7).
+- Each check: length check removed (K2) or weakened to a remainder above 1 (K1), strength check removed (K3), `!=` to `<` (K4) or `>` (K5), `Length` reporting the wrong `len` (K6) or `channels` (K8), `StrengthLength` fields swapped (K7).
+- Each layout arm: `Rgb` stride 4 (L1), `Rgba` stride 3 (L2), `Bgra` stride 3 (L3), `Rgba` read as BGR (L4), `Rgb` read as BGR (L5), a Bgra read swapped but written back unswapped (L6), green written with red's blend (L7), a blend using the wrong channel's `y` (L8).
+- The control `apply_d1_ignores_interp`: shown red by D1, a mutant that makes a `Body::D1` cube write nothing under `Tetrahedral`.
+- Per-value clamp skipped for per-pixel (P1) and for uniform (P2); per-pixel slice's first value used for every pixel (P3).
+
+Survivors, all equivalent, with what I tried:
+- **N4c** `x + ((y - x) * s)` and **N4d** `(s * (y - x)) + x`: a commutative reordering of one IEEE multiplication or addition, the same bits by construction (`commutative-mutant-not-a-kill`). Not counted as kills.
+- **C2** clamp `<= 0` to `< 0`: after it, `0.0` and `-0.0` are kept as themselves, and `apply_pixel` leaves any `s == 0.0` (which `-0.0` is) untouched, so nothing observable moves. Inputs tried through `apply_clamp_matches_reference`: `0.0`, `-0.0`, a subnormal, `-1`, `-inf`, NaN. Second-fault pairing: C2 together with E2 (`s == 0` to `<`) is killed, but E2 is killed alone, so the pair adds nothing.
+- **C4** clamp `>= 1` to `> 1`: `1.0` is kept as `1.0`, the same value. Same inputs tried (`1.0`, `0.999_999_94`, `1.000_000_1`, `f32::MAX`, `+inf`).
+- **E1** `s == 0` to `s <= 0` and **E3** `s == 1` to `s >= 1`: `s` is already in [0, 1] when these run (the clamp is the only caller path), so the branches coincide. Tried with the clamp mutants N5b/N5c (which let out-of-range values through): those are killed alone.
+
+**Proposed DEC-006 or brief wording.** None contradicted. One observation for the architect, not a change request: the DEC-006 "Determinism" bullet says no reliance on NaN payloads, and the formula inside (0, 1) on an infinite pixel (`inf - inf`) makes a NaN whose sign bit differs between x86_64 and aarch64. The digest therefore hashes a NaN colour sample as one value, and the tests compare an inside-strength NaN only through `is_nan()`; every other comparison is on bits. The contract section says which NaN is produced is not specified. This is a documented deviation from "bit-identical" for that one case, not from the digest itself.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** in the `handback:` block above.
+- **Estimated USD:** null: no list rate for `claude-sonnet-5-5` is recorded in `docs/cost-tracking.md`.
+- **Duration (minutes):** not recorded by the harness.
+- **Source of the number:** the agent transcript, deduplicated by `message.id`; a floor, since CI was still running when it was taken.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Three tests beyond the spec's list: `apply_clamp_matches_reference` (every clamp value through a reference clamp and the reference blend), `apply_nonfinite_inside_is_nan` and `apply_difference_overflow_is_nonfinite` (the two contract caveats, fact 3 and the overflow of `y - x`), and `apply_public_shape`. The first three are red against the stub; the spec's listed reds and controls behave as listed.
+  - `apply_d1_ignores_interp` is a control (passes against the stub) as the spec says; it is shown red only by a mutant that makes a D1 body behave differently under `Tetrahedral`.
+  - The digest hashes a NaN colour sample as one value (alpha samples are hashed as they are): see the DEC-006 note above. Without it the digest would differ between x86_64 and aarch64 wherever an infinite pixel meets a strength inside (0, 1).
+  - `Apply`'s rustdoc carries a doctest.
+- **Follow-up work identified:** SPEC-020 inherits the blend, the layouts and the check order. Its quantisation step must decide what a NaN colour result inside (0, 1) becomes.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The digest's "bit-identical on three platforms" together with "pixels including the specials" and a strength inside (0, 1): an infinite pixel gives `inf - inf`, a NaN whose bits are platform-defined, and DEC-006 says to rely on no NaN payload. The spec did not say how the digest should treat it, so I hashed a NaN colour sample as one value and said so.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No decision was missing. The DEC-006 "Determinism" bullet (no NaN payload) bears on the digest and was only reachable by reading the whole decision.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the mutant runner before the implementation, so that the first run of every mutant happens on the tests-first commit's neighbour and the red/control table comes straight from it.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — actionability
