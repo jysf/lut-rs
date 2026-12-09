@@ -15,8 +15,9 @@
 //! ([`Lut3d::eval`] with [`Interp::Trilinear`] or [`Interp::Tetrahedral`]), and a whole [`Cube`]
 //! evaluates its shaper and then its 3D table ([`Cube::eval`]), all under the numeric contract
 //! (DEC-006). [`Cube::apply_f32`] applies a cube to an interleaved `f32` buffer in place (RGB,
-//! RGBA or BGRA, alpha untouched, a uniform or per-pixel [`Strength`]); the integer paths arrive
-//! in a later change.
+//! RGBA or BGRA, alpha untouched, a uniform or per-pixel [`Strength`]). [`Cube::apply_u16`] and
+//! [`Cube::apply_u8`] do the same on integer buffers: bit for bit `apply_f32` on `v / max`, then
+//! rounding half up and saturating.
 //!
 //! Design constraints that already hold:
 //!

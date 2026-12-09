@@ -109,7 +109,7 @@ run_case() {
         return 0
     fi
 
-    # shellcheck disable=SC2086 # VIOLATION_ENV is one NAME=value word, or empty
+    # shellcheck disable=SC2086 # VIOLATION_ENV is NAME=value words, or empty
     if (cd "$dir" && env $VIOLATION_ENV sh ci/gates.sh "$gate") >"$dir.violation.log" 2>&1; then
         echo "FAIL $id: gate '$gate' passed on the violation"
         failed=$((failed + 1))
@@ -334,6 +334,15 @@ run_case fuzz-alloc fuzz 'out-of-memory \(malloc\(4194304\)' v_none
 # read back, so W1 must fire. The other two targets ignore this value and run clean first.
 VIOLATION_ENV='LUT_RS_FUZZ_FAULT=write'
 run_case fuzz-write fuzz 'write property failed: W1' v_none
+# The apply target (SPEC-020), run alone: the same two hooks as every target, and `apply`, which
+# flips one bit of a `u16` output, so the target's own property (equal to apply_f32 then quantise)
+# must fire. fuzz-control above runs the target clean.
+VIOLATION_ENV='FUZZ_TARGETS=apply LUT_RS_FUZZ_FAULT=panic'
+run_case fuzz-apply-panic fuzz 'deadly signal' v_none
+VIOLATION_ENV='FUZZ_TARGETS=apply LUT_RS_FUZZ_FAULT=alloc'
+run_case fuzz-apply-alloc fuzz 'out-of-memory \(malloc\(4194304\)' v_none
+VIOLATION_ENV='FUZZ_TARGETS=apply LUT_RS_FUZZ_FAULT=apply'
+run_case fuzz-apply-property fuzz 'apply property failed' v_none
 VIOLATION_ENV='LUT_RS_MEMORY_RATIO=1'
 run_case fuzz-memory fuzz 'memory_bound: BREACH' v_none
 # A single-allocation ceiling below the 1.5 MiB the max_len worst case needs.

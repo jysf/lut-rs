@@ -44,6 +44,14 @@ test = false
 doc = false
 bench = false
 
+# Integer apply (SPEC-020): `Cube::apply_u16` and `apply_u8` against `apply_f32` then quantise.
+[[bin]]
+name = "apply"
+path = "fuzz_targets/apply.rs"
+test = false
+doc = false
+bench = false
+
 # The counting allocator (the only `unsafe` in the repository, DEC-014) and the memory bound.
 [[bin]]
 name = "memory_bound"

@@ -494,10 +494,74 @@ def cmd_compare(args):
     return 0 if reason == "ok" else 1
 
 
+def emit_floor(n, min_d, max_d, outside, verdict, reason):
+    print("ORACLE kind=floor n=%d min_d=%s max_d=%s outside=%d verdict=%s reason=%s"
+          % (n, min_d, max_d, outside, verdict, reason))
+
+
 def cmd_compare_floor(args):
-    """STUB (SPEC-020 tests-first commit): always passes. The real comparison replaces it."""
-    print("ORACLE kind=floor n=0 min_d=0 max_d=0 outside=0 verdict=pass reason=ok")
-    return 0
+    """The round-down comparison of SPEC-020 (DEC-009's ffmpeg row).
+
+    a is a file of f32 values (lut-rs's output), b a file of u16 codes (ffmpeg's). Each value of
+    a is multiplied by --scale and clamped to [0, scale]; with d = that - b, every d must lie in
+    [--low, --high]. NaN in a is a fail (`nonfinite`). All three bounds are required, with no
+    defaults. The products and the differences are exact in double arithmetic (an f32 times a
+    scale of at most 2^16 has at most 40 significant bits), so the comparisons are exact.
+    """
+    try:
+        raw_a = read_bytes(args.a)
+        raw_b = read_bytes(args.b)
+    except HarnessError as err:
+        sys.stderr.write("oracle.py: %s\n" % err)
+        emit_floor(0, "nan", "nan", 0, "error", err.reason)
+        return 2
+    if len(raw_a) % 4 != 0 or len(raw_b) % 2 != 0 or len(raw_a) == 0 or len(raw_b) == 0:
+        sys.stderr.write("oracle.py: %d and %d bytes are not positive whole numbers of f32 and u16"
+                         " values\n" % (len(raw_a), len(raw_b)))
+        emit_floor(0, "nan", "nan", 0, "error", "badfile")
+        return 2
+    n = len(raw_a) // 4
+    if n != len(raw_b) // 2:
+        sys.stderr.write("oracle.py: lengths differ: %d f32 values and %d u16 values\n"
+                         % (n, len(raw_b) // 2))
+        emit_floor(0, "nan", "nan", 0, "error", "length")
+        return 2
+    a = struct.unpack("<%df" % n, raw_a)
+    b = struct.unpack("<%dH" % n, raw_b)
+    scale = args.scale
+    nonfinite = low = high = 0
+    min_d = max_d = None
+    for x, code in zip(a, b):
+        if math.isnan(x):
+            nonfinite += 1
+            continue
+        v = x * scale
+        if v < 0.0:
+            v = 0.0
+        elif v > scale:
+            v = scale
+        d = v - code
+        if min_d is None or d < min_d:
+            min_d = d
+        if max_d is None or d > max_d:
+            max_d = d
+        if d < args.low:
+            low += 1
+        if d > args.high:
+            high += 1
+    if nonfinite:
+        reason = "nonfinite"
+    elif low:
+        reason = "floor_low"
+    elif high:
+        reason = "floor_high"
+    else:
+        reason = "ok"
+    shown_min = "nan" if min_d is None else "%.6f" % min_d
+    shown_max = "nan" if max_d is None else "%.6f" % max_d
+    emit_floor(n, shown_min, shown_max, low + high + nonfinite,
+               "pass" if reason == "ok" else "fail", reason)
+    return 0 if reason == "ok" else 1
 
 
 # ---------------------------------------------------------------- main

@@ -401,9 +401,11 @@ fn round_case<T: Int>(k: u32) {
         (y_below, k, "just below k + 0.5"),
     ] {
         let cube = constant_cube(y);
-        assert_eq!(cube.eval([0.3, 0.6, 0.9], TRI), [y; 3], "table is constant");
+        // The 1D lerp is exact at the two ends of the domain, so those are the pixels used.
+        assert_eq!(cube.eval([0.0; 3], TRI), [y; 3], "table is constant at 0");
+        assert_eq!(cube.eval([1.0; 3], TRI), [y; 3], "table is constant at 1");
         for layout in LAYOUTS {
-            let input = pack::<T>(layout, &[[10, 20, 30], [T::MAX as u32, 0, 7]], &|_| 5);
+            let input = pack::<T>(layout, &[[0, 0, 0], [T::MAX as u32; 3]], &|_| 5);
             let mut got = input.clone();
             T::apply(&cube, &mut got, layout, &opts(TRI, Strength::Uniform(1.0))).unwrap();
             let step = samples_per_pixel(layout);

@@ -245,7 +245,7 @@ run_driver() {
         fi
         if [ "$got" = "$expect" ]; then
             held=$((held + 1))
-            printf '%s excluded expect=%s got=%s outside=%s %s\n' "$name" "$expect" "$got" "$outside" "$graph"
+            printf '%s excluded expect=%s got=%s outside=%s reason=ok %s\n' "$name" "$expect" "$got" "$outside" "$graph"
         else
             moved=$((moved + 1))
             printf '%s reason=exclusion_moved %s: expected %s, got %s (outside=%s)\n' "$name" "$name" "$expect" "$got" "$outside"
@@ -394,6 +394,10 @@ open(out, "wb").write(data)'
     floor_case compare_floor_nonfinite 1 nonfinite "0.5 nan" "32768 32768"
     floor_case compare_floor_length 2 length "0.5 0.5" 32768
     floor_case compare_floor_n_counts 0 ok "0.25 0.5 0.75" "16384 32768 49152"
+    # The extremes it reports are the smallest and the largest x - b (both at the edges here).
+    floor_case compare_floor_extremes 0 ok "$HIGH_EDGE 0.5 $LOW_EDGE" "40000 32768 40000"
+    [ "$(kind_field "$T/out" floor min_d)" = -0.062500 ] || fail "compare_floor_extremes: min_d is $(kind_field "$T/out" floor min_d), wanted -0.062500"
+    [ "$(kind_field "$T/out" floor max_d)" = 1.062500 ] || fail "compare_floor_extremes: max_d is $(kind_field "$T/out" floor max_d), wanted 1.062500"
     # The count of values outside: 2 of 3.
     floor_case compare_floor_outside 1 floor_high "up:$HIGH_EDGE up:$HIGH_EDGE $HIGH_EDGE" "40000 40000 40000"
     [ "$(kind_field "$T/out" floor outside)" = 2 ] || fail "compare_floor_outside: outside is $(kind_field "$T/out" floor outside), wanted 2"
