@@ -85,8 +85,8 @@ Part of STAGE-003 (Evaluation) in PROJ-001. Tetrahedral is the second `Interp` m
 ## Goal
 
 `Interp::Tetrahedral` evaluates a 3D table with the six tetrahedra of ACES CLF Appendix A, using the weighted-sum form and the tie rule the user chose on 2026-12-08:
-- a tie gives the same bits whichever adjacent tetrahedron is picked;
-- the neutral axis equals DEC-006's linear step between the two diagonal corners, bit for bit;
+- a tie gives the same result whichever adjacent tetrahedron is picked, bit for bit except the sign of a zero result;
+- the neutral axis equals DEC-006's linear step between the two diagonal corners, bit for bit except the sign of a zero result;
 - the identity and affine bounds are measured and stated;
 - the output is bit-identical on x86_64, aarch64 and wasm32;
 - the result agrees with OCIO 2.6.0 tetrahedral within DEC-009's per-sample rule on every accepted corpus file.
@@ -110,6 +110,8 @@ Part of STAGE-003 (Evaluation) in PROJ-001. Tetrahedral is the second `Interp` m
      else if fg >= fb     { (g, b, r) }   // CLF t3
      else                 { (b, g, r) }   // CLF t2
      ```
+
+3. **The sign of a zero (2026-12-08, after the build's STOP).** On tables with `-0.0` entries, a tie pair, or the neutral axis against `lerp`, can differ in the sign of a zero result, and in nothing else. The builder's exhaustive check (N = 2, every corner in {-0, +0, -1, +1}, f in {0, 0.25, 0.5, 1}; 262,144 cases) found 18,432 such differences and none in value. The user kept the branch-free form and the claims read "bit for bit except the sign of a zero result". The tie and neutral-axis tests compare with zeros normalised, and a separate test pins which sign the rule gives on the builder's examples.
 
 ## Verified at design time (AGENTS.md section 15 probe)
 
@@ -149,7 +151,7 @@ Each fact was checked on `main` at `d79a228`, on macOS arm64 with the native ora
 
 DEC-006's tetrahedral bullet becomes:
 
-> - **Tetrahedral.** The six tetrahedra of ACES CLF Appendix A, picked by ordering the cell fractions with non-strict comparisons, red before green before blue at a tie. With `a >= b >= c` the fractions in that order and `c000`, `c1`, `c2`, `c111` the corners along that path, each channel is `(((1 - a) * c000) + ((a - b) * c1)) + ((b - c) * c2)) + (c * c111)`, evaluated left to right and never fused (decided 2026-12-08, SPEC-018). CLF writes each case as a matrix product, which fixes no floating-point form. Its strict comparisons would send a tie to its last case, outside the point's tetrahedron, so they are not followed literally. At a tie, both adjacent tetrahedra give the same bits, and on the neutral axis the result is the linear step between `c000` and `c111`.
+> - **Tetrahedral.** The six tetrahedra of ACES CLF Appendix A, picked by ordering the cell fractions with non-strict comparisons, red before green before blue at a tie. With `a >= b >= c` the fractions in that order and `c000`, `c1`, `c2`, `c111` the corners along that path, each channel is `(((1 - a) * c000) + ((a - b) * c1)) + ((b - c) * c2)) + (c * c111)`, evaluated left to right and never fused (decided 2026-12-08, SPEC-018). CLF writes each case as a matrix product, which fixes no floating-point form. Its strict comparisons would send a tie to its last case, outside the point's tetrahedron, so they are not followed literally. At a tie, both adjacent tetrahedra give the same result, and on the neutral axis the result is the linear step between `c000` and `c111`; both hold bit for bit except the sign of a zero result, because a zero weight times a negative corner is `-0.0` and `-0.0 + +0.0` is `+0.0` (decided 2026-12-08: the form stays branch-free).
 
 The "Neutral" consequence line ("the tetrahedral case table and the node-bound values are filled in by their specs") stays as it is.
 
@@ -203,9 +205,9 @@ The "Neutral" consequence line ("the tetrahedral case table and the node-bound v
 
 ## Results the tests pin
 
-- **Ties.** Inputs with two or three equal fractions are evaluated through both admissible tetrahedra, by calling the reduction with each order, and the results are bit-identical. This covers every pair (`fr = fg`, `fg = fb`, `fr = fb`), each with the third fraction above and below, plus all three equal. It runs on the probe's two table kinds, including one with negative and `-0.0` entries.
-  - If a sign-of-zero difference is ever found, the test pins which sign the rule gives, and the contract text says so. STOP and report it; do not widen the claim.
-- **Neutral axis.** For `r = g = b` on any table, the output equals `lerp(c000, c111, f)` bit for bit. On a neutral-preserving table, the three channels are equal.
+- **Ties.** Inputs with two or three equal fractions are evaluated through both admissible tetrahedra, by calling the reduction with each order, and the results are bit-identical except the sign of a zero result (compare with zeros normalised). This covers every pair (`fr = fg`, `fg = fb`, `fr = fb`), each with the third fraction above and below, plus all three equal. It runs on the probe's two table kinds, including one with negative and `-0.0` entries.
+  - Sign-of-zero differences occur on `-0.0` tables (see "User decisions" item 3). A separate test pins which sign the rule gives on the builder's examples, and the contract text says so. A difference in value is still a STOP.
+- **Neutral axis.** For `r = g = b` on any table, the output equals `lerp(c000, c111, f)` bit for bit except the sign of a zero result. On a neutral-preserving table, the three channels are equal.
 - **The case table.** One input strictly inside each of the six tetrahedra, on a table whose corners are distinct powers of two, so each corner's weight is readable from the output. The expected values come from an independent reference written in the test from this spec's formula. That reference must not call the library's steps.
 - **The CLF-literal tie case.** For `fr = fb > fg` (for example `[0.5, 0.25, 0.5]` on a cell), the result differs from what CLF's strict tests would give. The test computes both and asserts the library returns the one inside the tetrahedron, whose weights are all non-negative.
 - **Identity bound.**
@@ -225,8 +227,8 @@ STOP and ask the architect if:
 - any file without a shaper exceeds 1e-6 with tetrahedral, on any runner;
 - the shaper file needs the slack on more than 10% of its components;
 - `shaper_3d_reversed` fails once it is reachable;
-- any tie pair differs in more than the sign of a zero;
-- the neutral axis differs from `lerp` on any input.
+- any tie pair differs in value (not only a zero's sign);
+- the neutral axis differs from `lerp` in value (not only a zero's sign) on any input.
 
 ## Nearest wrong behaviour
 
