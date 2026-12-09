@@ -174,11 +174,15 @@ context graph lives in the handoff file.
    artifact meets its real host. `escaped` here is a signal to strengthen the
    §12 behavioral pre-flight for that surface.)*
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
+5. **What can a user do now that they couldn't before?** — two lines, one per
+   audience. The first is one plain sentence, before → after, that a
+   non-expert understands: no jargon, and a number only if it reads plainly.
+   Write `none` if this spec has no user-visible outcome — that is a real,
+   greppable result, not a blank. The first line is what release notes and a
+   downstream work-log's `impact` field are transcribed from. The `Technical:`
+   line is for an agent or expert: the confirming figures, tolerances,
+   platforms and caveats; it becomes the work-log's `description`. Both halves
+   are already written above (## Context is the before, ## Goal is the after):
+   confirm the prediction, don't reconstruct it from memory.
    — <answer | none>
+     Technical: <figures, tolerances, platforms, caveats | none>
