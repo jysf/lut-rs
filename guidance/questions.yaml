@@ -51,7 +51,7 @@ questions:
   - id: identity-baseline
     question: "DEC-009's 99.9% exact for ffmpeg u16 and its implied identity-at-zero-error do not hold for an identity LUT in either tool; what tolerances replace them, and for lut1d beyond linear?"
     priority: high
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-03
     assigned_to: null
@@ -69,6 +69,10 @@ questions:
       nearest is not an identity. The spec asked for "both interpolations" for 1D and a 0.97 bound;
       the self-test asserts it only for linear at sizes 17 and 33 and pins the failures as findings.
       The bound was not loosened. DEC-009 was not edited.
+      Answered 2026-12-09 (user, SPEC-020 design): ffmpeg rounds down, so no exact fraction is a bound.
+      DEC-009's ffmpeg row now bounds lut-rs's f32 output x 65535 minus ffmpeg's code to [-0.05, 1.05]
+      (measured -0.037 to 1.024 on 40 files, both interpolations) and apply_u16 to 1 code; the OCIO row
+      was settled by SPEC-017.
 
   - id: throughput-target
     question: "Is 50 megapixels/s for tetrahedral u16 RGB reachable under forbid(unsafe_code) and the indexing lints, and what regression gate is stable on shared CI runners?"
@@ -193,7 +197,7 @@ questions:
   - id: oracle-identity-baseline
     question: "DEC-009 says ffmpeg same-interpolation u16 comparisons should be at least 99.9% exact; an identity LUT through ffmpeg 9.0.2 is only 98.0% to 99.2% exact (maximum 1 code). Which bound should the u16 row use?"
     priority: high
-    status: open
+    status: answered
     raised_by: claude
     raised_at: 2026-12-03
     assigned_to: null
@@ -202,6 +206,10 @@ questions:
       size 17 and 33, tetrahedral 0.980 to 0.981 exact, trilinear 0.992, max error 1 code.
       OCIO f32 identity is 9e-8 to 1.3e-7, so the 1e-5 row is not at risk. The pinned
       container re-measures both; the architect amends DEC-009 (not the build agent).
+      Answered 2026-12-09 (user, SPEC-020 design): ffmpeg rounds down, so no exact fraction is a bound.
+      DEC-009's ffmpeg row now bounds lut-rs's f32 output x 65535 minus ffmpeg's code to [-0.05, 1.05]
+      (measured -0.037 to 1.024 on 40 files, both interpolations) and apply_u16 to 1 code; the OCIO row
+      was settled by SPEC-017.
 
   - id: corpus-identity-65-not-committed
     question: "A 65-point identity .cube is about 7 MB of text; should DEC-009 tier 1 still commit it, or generate it on demand as SPEC-005 does?"
