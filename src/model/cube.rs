@@ -96,9 +96,9 @@ impl Cube {
 
     /// Evaluates the cube at `rgb` (DEC-006); neither fails nor panics.
     ///
-    /// - [`Body::D3`]: the 3D table.
-    /// - [`Body::Shaped`]: the shaper first, then the 3D table. The shaper's output goes
-    ///   straight into the 3D table, whose domain clamps it.
+    /// - [`Body::D3`]: the 3D table, with the given `interp` (trilinear or tetrahedral).
+    /// - [`Body::Shaped`]: the shaper first, then the 3D table with the given `interp`. The
+    ///   shaper's output goes straight into the 3D table, whose domain clamps it.
     /// - [`Body::D1`]: the 1D table. It has one interpolation, so `interp` is ignored.
     pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
         match &self.body {

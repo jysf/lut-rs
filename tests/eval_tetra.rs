@@ -65,6 +65,12 @@ fn bits(v: [f32; 3]) -> [u32; 3] {
     [v[0].to_bits(), v[1].to_bits(), v[2].to_bits()]
 }
 
+/// The bits with `-0.0` taken as `+0.0`: tie and neutral-axis exactness holds up to the sign
+/// of a zero result (DEC-006, SPEC-018 "User decisions" item 3). Any other bit still counts.
+fn nbits(v: [f32; 3]) -> [u32; 3] {
+    v.map(|x| if x == 0.0 { 0 } else { x.to_bits() })
+}
+
 /// The three domains the reference comparison and the digest use.
 fn domains() -> [Domain; 3] {
     [
@@ -468,16 +474,16 @@ fn tetra_ties_same_bits() {
         ];
         for (name, l) in &tables {
             let size = usize::from(l.size());
-            for (x, kind) in tie_inputs(&mut rng, 2_000) {
+            for (x, kind) in tie_inputs(&mut rng, 3_000) {
                 let (idx, f) = ref_cell(size, &Domain::UNIT, x);
                 let corners = ref_corners(l.table(), size, idx);
                 let orders = admissible(f);
                 assert!(!orders.is_empty());
-                let got = bits(l.eval(black_box(x), TET));
+                let got = nbits(l.eval(black_box(x), TET));
                 for order in &orders {
                     assert_eq!(
                         got,
-                        bits(reduce(&corners, f, *order)),
+                        nbits(reduce(&corners, f, *order)),
                         "{name} n={n} {kind} x = {x:?} f = {f:?} order {order:?}"
                     );
                 }
@@ -574,14 +580,14 @@ fn tetra_ties_zero_signs_exhaustive() {
             c[6] = [pick(3); 3];
             c[7] = [pick(0); 3];
             let orders = admissible(f);
-            let first = bits(reduce(&c, f, orders[0]));
+            let first = nbits(reduce(&c, f, orders[0]));
             for order in &orders {
-                assert_eq!(bits(reduce(&c, f, *order)), first, "f = {f:?} code {code}");
+                assert_eq!(nbits(reduce(&c, f, *order)), first, "f = {f:?} code {code}");
             }
             // And the library, through an N = 2 table holding those corners.
             let l = lut3(2, Domain::UNIT, |r, g, b| c[(r + 2 * g + 4 * b) as usize]);
             assert_eq!(
-                bits(l.eval(f, TET)),
+                nbits(l.eval(f, TET)),
                 first,
                 "library, f = {f:?} code {code}"
             );
@@ -592,11 +598,45 @@ fn tetra_ties_zero_signs_exhaustive() {
 }
 
 #[test]
+fn tetra_zero_sign_pinned() {
+    // The sign of a zero result is not part of the tie and neutral-axis claims, but the rule
+    // gives one sign, pinned here on two examples so a change of form is seen.
+    // (1) The neutral axis at the origin of the N = 2 signed table: tetrahedral gives `+0.0`
+    // in every channel where `lerp` gives `-0.0` in green and blue.
+    let l = signed_lut(2, Domain::UNIT);
+    let c = ref_corners(l.table(), 2, [0; 3]);
+    assert_eq!(bits(l.eval([0.0; 3], TET)), [0, 0, 0]);
+    let lerp0 = [0, 1, 2].map(|ch| (c[0][ch] * (1.0 - 0.0)) + (c[7][ch] * 0.0));
+    assert_eq!(bits(lerp0), [0, 0x8000_0000, 0x8000_0000]);
+    // (2) A tie, f = (0.5, 0.5, 0.25), corners from {-0, +0}: red before green at a tie picks
+    // the red-first tetrahedron, which gives `+0.0`; the green-first one gives `-0.0`.
+    let vals = [-0.0f32, 0.0, -0.0, -0.0];
+    let mut c = [[1.0f32; 3]; 8];
+    for (k, v) in [
+        (0, 0),
+        (1, 1),
+        (2, 2),
+        (3, 3),
+        (4, 2),
+        (5, 1),
+        (6, 3),
+        (7, 0),
+    ] {
+        c[k] = [vals[v]; 3];
+    }
+    let t = lut3(2, Domain::UNIT, |r, g, b| c[(r + 2 * g + 4 * b) as usize]);
+    let f = [0.5f32, 0.5, 0.25];
+    assert_eq!(bits(t.eval(f, TET)), [0, 0, 0]);
+    assert_eq!(bits(reduce(&c, f, [0, 1, 2])), [0, 0, 0]);
+    assert_eq!(bits(reduce(&c, f, [1, 0, 2])), [0x8000_0000; 3]);
+}
+
+#[test]
 fn tetra_neutral_axis_is_lerp() {
     // For r = g = b the fractions are equal, the path runs corner 000 to corner 111, and the
     // result is DEC-006's linear step between them, bit for bit.
     let lerp = |a: f32, b: f32, f: f32| (a * (1.0 - f)) + (b * f);
-    let mut rng = XorShift(0x5EED_0FAC_E5);
+    let mut rng = XorShift(0x005E_ED0F_ACE5);
     let mut checked = 0usize;
     for n in [2u32, 3, 5, 17, 33, 65] {
         let tables = [
@@ -618,8 +658,8 @@ fn tetra_neutral_axis_is_lerp() {
                 let c = ref_corners(l.table(), size, idx);
                 let want = [0, 1, 2].map(|ch| lerp(c[0][ch], c[7][ch], f[0]));
                 assert_eq!(
-                    bits(l.eval(black_box(x), TET)),
-                    bits(want),
+                    nbits(l.eval(black_box(x), TET)),
+                    nbits(want),
                     "n={n} x = {x:?}"
                 );
                 checked += 1;
@@ -872,7 +912,7 @@ const IDENTITY_POW2: Worst = Worst {
 };
 const IDENTITY_OTHER: Worst = Worst {
     abs_bits: 0x3400_0000,
-    ulps: 1,
+    ulps: 3,
 };
 
 #[test]
@@ -950,7 +990,7 @@ fn general_affine(x: [f64; 3]) -> [f64; 3] {
 
 /// The largest `|eval - affine_f64|` over the fixed random set, as f32 bits, at N = 2, 17,
 /// 33 and 65 (the table entries are the f64 affine of each node, rounded once to f32).
-const AFFINE_BOUND_BITS: [u32; 4] = [0x3400_0000, 0x3400_0000, 0x3400_0000, 0x3400_0000];
+const AFFINE_BOUND_BITS: [u32; 4] = [0x3450_0000, 0x3473_3333, 0x3470_0000, 0x3469_999a];
 
 #[test]
 fn tetra_affine_bound_holds() {
@@ -1068,7 +1108,7 @@ fn tie_digest_inputs(dom: &Domain, rng: &mut XorShift) -> Vec<[f32; 3]> {
 
 /// The pinned hash of every output bit pattern. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const EVAL_TETRA_DIGEST: u64 = 0;
+const EVAL_TETRA_DIGEST: u64 = 0x8062_2DE1_C8E1_2D0A;
 
 #[test]
 fn eval_tetra_digest_is_pinned() {

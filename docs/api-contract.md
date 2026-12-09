@@ -19,7 +19,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Model | `Cube`, `Body` (SPEC-008); `Dialect`, `VideoRange`, `Body::Shaped` (SPEC-009); `Encoding { input, output }`, `Space`, `Primaries`, `Transfer`, `LogCurve`, `Cube::encoding` (SPEC-012) | DEC-004, DEC-007, DEC-015 |
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `WriteOptions { dialect, precision }`; `Precision::{Fixed(0..=9), RoundTrip}` (default `Fixed(6)`) (SPEC-011) | DEC-007 |
-| Evaluation | `Lut1d::eval(rgb) -> [f32; 3]` (SPEC-015); `Lut3d::eval(rgb, Interp)` and `Cube::eval(rgb, Interp)` (SPEC-016); `#[non_exhaustive] Interp`, today `Trilinear` only (`Tetrahedral` arrives in SPEC-018) | DEC-006 |
+| Evaluation | `Lut1d::eval(rgb) -> [f32; 3]` (SPEC-015); `Lut3d::eval(rgb, Interp)` and `Cube::eval(rgb, Interp)` (SPEC-016); `#[non_exhaustive] Interp`, `Trilinear` and `Tetrahedral` (SPEC-018) | DEC-006 |
 | Apply | `Cube::apply_f32/u16/u8`, `Layout::{Rgb, Rgba, Bgra}`, `Apply`, `Strength::{Uniform, PerPixel}` | DEC-006 |
 | GPU | `to_rgba_f32`, `to_rgba_f16_bits` (errors on overflow), `to_rgba_f16_bits_saturating` | DEC-008 |
 
@@ -226,7 +226,7 @@ unknown keyword line; OCIO rejects a Resolve 1D file with a `TITLE` (ffmpeg load
 rejects every Resolve 3D file and a shaper plus 3D file (OCIO loads them); both reject the
 video-range flags. The writer writes what DEC-007 and the brief say, whatever a tool accepts.
 
-## Evaluation (1D by SPEC-015, trilinear 3D by SPEC-016)
+## Evaluation (1D by SPEC-015, trilinear 3D by SPEC-016, tetrahedral 3D by SPEC-018)
 
 `Lut1d::eval(&self, rgb: [f32; 3]) -> [f32; 3]` cannot fail and cannot panic. It follows DEC-006
 per channel, with that channel's own domain bounds `lo`, `hi` and `N = size`:
@@ -271,7 +271,7 @@ so a change in either direction fails and is a contract change to look at.
 
 `Lut3d::eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3]` and
 `Cube::eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3]` cannot fail and cannot panic.
-`Interp` is `#[non_exhaustive]` with one variant today, `Trilinear`; it has no `Default`. For each
+`Interp` is `#[non_exhaustive]` with two variants, `Trilinear` (this section) and `Tetrahedral` (the next); it has no `Default`. For each
 axis the same `map` and `cell` as the 1D evaluator give `(i, f)` with that channel's own domain
 bounds and `N = size`. The eight corners are `table[(i_r + dr) + N * (i_g + dg) + N * N * (i_b + db)]`
 (red fastest). Each output channel is then seven linear steps `lerp(a, b, f) = (a * (1 - f)) + (b * f)`,
@@ -331,6 +331,62 @@ The 3D digest `eval_3d_digest_is_pinned` (identity tables at 2, 17 and 33; non-s
 table; one shaped cube; every node and cell centre of the 2, 5 and 14 tables, the specials per
 channel crossed, and 10,000 xorshift triples each) holds one literal and runs on x86_64, aarch64
 and wasm32 in CI, and in release on the two native legs.
+
+### 3D, tetrahedral (SPEC-018)
+
+`Lut3d::eval` and `Cube::eval` with `Interp::Tetrahedral` use the same `map`, `cell` and corner
+fetch as trilinear, and only the reduction differs. The six tetrahedra are those of ACES CLF
+Appendix A. Let `(fr, fg, fb)` be the cell fractions. The tetrahedron is picked with non-strict
+comparisons, red before green before blue at a tie:
+
+```
+if fr >= fg {
+    if fg >= fb      { (r, g, b) }   // CLF t5
+    else if fr >= fb { (r, b, g) }   // CLF t4
+    else             { (b, r, g) }   // CLF t1
+} else if fr >= fb   { (g, r, b) }   // CLF t6
+else if fg >= fb     { (g, b, r) }   // CLF t3
+else                 { (b, g, r) }   // CLF t2
+```
+
+CLF writes its six tests strictly, so that any tie falls to its last case, which for some ties
+(for example `fr = fb > fg`) lies outside the point's tetrahedron; the comparisons here are not
+followed literally. With `a >= b >= c` the fractions in the chosen order and `c000`, `c1`, `c2`,
+`c111` the corners along the path (`c1` steps the first axis, `c2` the first two), each output
+channel is
+
+    (((1 - a) * c000) + ((a - b) * c1)) + ((b - c) * c2)) + (c * c111)
+
+The four weights `1 - a`, `a - b`, `b - c` and `c` are formed first and the products are summed
+left to right, never fused and never reordered (the form is part of the contract because it
+changes the last bit; the difference expansion `c000 + a * (c1 - c000) + ...` is not used). The
+result is never clamped. The same input gives the same bits on x86_64, aarch64 and wasm32: the
+test `eval_tetra_digest_is_pinned` holds one literal (`0x8062_2DE1_C8E1_2D0A`) and runs on all
+three in CI, in debug and release on the native legs.
+
+- **Ties.** A point on the face between two tetrahedra gives the same result through either, bit
+  for bit except the sign of a zero result: the weight of the extra corner is zero, and a zero
+  weight times a negative corner is `-0.0`, which `-0.0 + +0.0` turns into `+0.0`. The rule
+  (red, then green, then blue) gives one sign, pinned by `tetra_zero_sign_pinned`. Tested on two
+  non-separable tables (one with negative and `-0.0` entries), at N = 2, 3, 5, 17 and 33, with
+  more than 100,000 ties, each pair kind with the third fraction above and below.
+- **Neutral axis.** For `r = g = b` the weights are `1 - f`, 0, 0 and `f`, so the output is
+  `lerp(c000, c111, f)`, bit for bit except the sign of a zero result (an exhaustive check at
+  N = 2 over corners in {-0, +0, -1, +1} found differences only in the sign of a zero). On a table
+  whose entries have equal channels, the three output channels are equal.
+- **Identity.** The identity table gives its input back exactly (maximum error 0) on the stated
+  sample for every N where N - 1 is a power of two (2, 3, 5, 9, 17, 33, 65, 129), and at most
+  `2^-23 = 1.19e-7` (`0x3400_0000`, 3 ULP) for the other sizes measured (N = 4 to 8, 10 to 16 and
+  so on up to 64, and 256), on the same input set as the trilinear measurement. These are maxima
+  on that sample, not proofs. Test `tetra_identity_bound_holds`, by equality.
+- **Affine.** On the SPEC-016 affine tables and sample (50,000 xorshift triples per size), the
+  largest `|eval - affine_f64|` is `1.94e-7` at N = 2 (`0x3450_0000`), `2.26e-7` at N = 17
+  (`0x3473_3333`), `2.24e-7` at N = 33 (`0x3470_0000`) and `2.18e-7` at N = 65 (`0x3469_999A`),
+  each asserted by equality in `tetra_affine_bound_holds`; maxima on that sample. The dyadic
+  subset of the trilinear section (coefficients in {0, 1/8, 1/4, 1/2, 7/8, 1}, rows summing to at
+  most 1, inputs multiples of `2^-10`) is exact here too (`tetra_affine_dyadic_exact`).
+- **Against OpenColorIO.** Within DEC-009's per-sample rule on all 50 accepted corpus files
+  (`oracle/per_sample.sh --interp tetrahedral`; see `oracle/FINDINGS.md`).
 
 ## Errors
 

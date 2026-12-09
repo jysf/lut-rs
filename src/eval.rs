@@ -3,9 +3,9 @@
 
 /// How a 3D table is interpolated.
 ///
-/// Only trilinear exists today; tetrahedral arrives in a later change. The enum is
-/// `#[non_exhaustive]`, so adding it is not a breaking change, and it has no `Default`:
-/// callers choose. Outside the crate a `match` needs a wildcard arm:
+/// Trilinear and tetrahedral exist today. The enum is `#[non_exhaustive]`, so adding a variant
+/// is not a breaking change, and it has no `Default`: callers choose. Outside the crate a
+/// `match` needs a wildcard arm:
 ///
 /// ```
 /// use lut_rs::Interp;
@@ -13,10 +13,12 @@
 /// fn name(interp: Interp) -> &'static str {
 ///     match interp {
 ///         Interp::Trilinear => "trilinear",
+///         Interp::Tetrahedral => "tetrahedral",
 ///         _ => "another",
 ///     }
 /// }
 /// assert_eq!(name(Interp::Trilinear), "trilinear");
+/// assert_eq!(name(Interp::Tetrahedral), "tetrahedral");
 /// ```
 ///
 /// Without one, it does not compile:
@@ -27,6 +29,7 @@
 /// fn name(interp: Interp) -> &'static str {
 ///     match interp {
 ///         Interp::Trilinear => "trilinear",
+///         Interp::Tetrahedral => "tetrahedral",
 ///     }
 /// }
 /// ```
@@ -331,6 +334,38 @@ mod tests {
             trilinear(&mixed, [1.0; 3]).map(f32::to_bits),
             [b(128.0), b(-128.0), b(0.5)]
         );
+    }
+
+    fn tt(c: [f32; 8], f: [f32; 3]) -> [u32; 3] {
+        tetrahedral(&same(c), f).map(f32::to_bits)
+    }
+
+    #[test]
+    fn tetrahedral_six_cases_hand_computed() {
+        // Corner k holds 2^k. The fractions in the chosen order are (0.875, 0.625, 0.25), so the
+        // weights are 0.125, 0.25, 0.375 and 0.25, and each result is exact.
+        let b = |v: f32| v.to_bits();
+        let powers = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0];
+        assert_eq!(tt(powers, [0.875, 0.625, 0.25]), [b(35.625); 3]); // red, green, blue
+        assert_eq!(tt(powers, [0.875, 0.25, 0.625]), [b(44.625); 3]); // red, blue, green
+        assert_eq!(tt(powers, [0.625, 0.25, 0.875]), [b(48.125); 3]); // blue, red, green
+        assert_eq!(tt(powers, [0.625, 0.875, 0.25]), [b(36.125); 3]); // green, red, blue
+        assert_eq!(tt(powers, [0.25, 0.875, 0.625]), [b(57.125); 3]); // green, blue, red
+        assert_eq!(tt(powers, [0.25, 0.625, 0.875]), [b(60.125); 3]); // blue, green, red
+    }
+
+    #[test]
+    fn tetrahedral_ties_and_ends() {
+        let b = |v: f32| v.to_bits();
+        let powers = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0];
+        // fr = fb > fg lies on a face of the red, blue, green and blue, red, green tetrahedra:
+        // the result is inside (weights 0.5, 0, 0.25, 0.25), not CLF's last case (63.75).
+        assert_eq!(tt(powers, [0.5, 0.25, 0.5]), [b(40.5); 3]);
+        // The ends: every fraction 0 is corner 0, every fraction 1 is corner 7.
+        assert_eq!(tt(powers, [0.0; 3]), [b(1.0); 3]);
+        assert_eq!(tt(powers, [1.0; 3]), [b(128.0); 3]);
+        // Not clamped.
+        assert_eq!(tt([-4.0; 8], [0.25; 3]), [b(-4.0); 3]);
     }
 
     #[test]

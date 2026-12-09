@@ -1,16 +1,18 @@
 #!/bin/sh
 # The per-sample OpenColorIO check (SPEC-017, DEC-009).
 #
-#   oracle/per_sample.sh [--interp trilinear]   check every accepted corpus file, 512 points each
+#   oracle/per_sample.sh [--interp trilinear|tetrahedral]   check every accepted corpus file, 512 points each
 #   oracle/per_sample.sh --selftest             show each comparison rule red against its fault
 #
 # The accepted set is every tier-1 file that lut-rs accepts (lenient column accept or
 # accept+warn) and OpenColorIO accepts (ocio column accept), plus every file in tier 2 and tier 3.
 # For each file, examples/oracle_samples.rs writes 512 points and lut-rs's output (and a slack for
-# shaped files), `oracle.py ocio-eval --interp linear` evaluates the same points, and
+# shaped files), `oracle.py ocio-eval` evaluates the same points (`--interp linear` for trilinear;
+# for tetrahedral, `--interp tetrahedral` on files with a 3D table and `linear` on 1D files, which have
+# one interpolation), and
 # `oracle.py compare --max-rel 1e-6` prints one ORACLE line. The last line is
 #
-#   PERSAMPLE files=<n> pass=<n> worst=<max e> worst_file=<name> slack_used=<total>
+#   PERSAMPLE files=<n> pass=<n> worst=<max e> worst_file=<name> slack_used=<total> interp=<name>
 #
 # Exit 0 only if every file passed; 1 for a failed comparison, a class or file-count mismatch;
 # 2 for a usage or tool error. The tools come from oracle/run.sh, so ORACLE_MODE (native, the
@@ -21,7 +23,9 @@
 #   PERSAMPLE_MANIFEST      another manifest in place of tests/corpus/tier1/MANIFEST.tsv
 #   PERSAMPLE_ONLY          check only these tier-relative names (space separated), after the
 #                           file-count check on the whole list
-#   PERSAMPLE_OCIO_INTERP   the interpolation OCIO is asked for (default linear)
+#   PERSAMPLE_OCIO_INTERP   the interpolation OCIO is asked for, on every file (default: linear for
+#                           trilinear; tetrahedral for tetrahedral, except linear on 1D files)
+#   PERSAMPLE_LUTRS_INTERP  the interpolation lut-rs runs (default: the one requested)
 #   PERSAMPLE_NO_SLACK      1 = compare shaped files without their slack
 # LUT_RS_ORACLE_FAULT selects a fault inside the example (see examples/oracle_samples.rs).
 
@@ -65,12 +69,7 @@ build_sampler() {
 run_driver() {
     mode=$("$here/run.sh" --mode) || exit 2
     manifest=${PERSAMPLE_MANIFEST:-$root/tests/corpus/tier1/MANIFEST.tsv}
-    ocio_interp=${PERSAMPLE_OCIO_INTERP:-linear}
-    case $ocio_interp in
-        linear) ocio_want=INTERP_LINEAR ;;
-        tetrahedral) ocio_want=INTERP_TETRAHEDRAL ;;
-        *) usage_error usage "PERSAMPLE_OCIO_INTERP=$ocio_interp is not linear or tetrahedral" ;;
-    esac
+    lutrs_interp=${PERSAMPLE_LUTRS_INTERP:-$interp}
 
     W=$(mktemp -d)
     trap 'rm -rf "$W"' EXIT INT TERM
@@ -125,8 +124,26 @@ run_driver() {
             echo "per_sample.sh: reason=sample_classes $name: the sample classes are not the expected set: $(tr '\n' ',' <"$W/classes.txt")" >&2
             exit 1
         fi
-        body=$("$sampler" run "$root/tests/corpus/$name" "$W/points.f32" "$W/lutrs.f32" "$W/slack.f32") ||
+        body=$("$sampler" run "$root/tests/corpus/$name" "$W/points.f32" "$W/lutrs.f32" "$W/slack.f32" "$lutrs_interp") ||
             usage_error harness "$name: the run step failed"
+
+        # What OCIO is asked for. A 1D file has one interpolation, so a tetrahedral run asks for
+        # linear there (ocio-eval refuses tetrahedral for a 1D file).
+        if [ -n "${PERSAMPLE_OCIO_INTERP:-}" ]; then
+            ocio_interp=$PERSAMPLE_OCIO_INTERP
+        elif [ "$interp" = tetrahedral ]; then
+            case $body in
+                body=d1*) ocio_interp=linear ;;
+                *) ocio_interp=tetrahedral ;;
+            esac
+        else
+            ocio_interp=linear
+        fi
+        case $ocio_interp in
+            linear) ocio_want=INTERP_LINEAR ;;
+            tetrahedral) ocio_want=INTERP_TETRAHEDRAL ;;
+            *) usage_error usage "PERSAMPLE_OCIO_INTERP=$ocio_interp is not linear or tetrahedral" ;;
+        esac
 
         ocio_said=$("$here/run.sh" ocio-eval --lut "$(tool_path lut.cube)" --interp "$ocio_interp" \
             --points "$(tool_path points.f32)" --out "$(tool_path ocio.f32)") ||
@@ -166,7 +183,7 @@ run_driver() {
         { used += $3 }
         END { printf "worst=%s worst_file=%s slack_used=%d", (worst_file == "" ? "nan" : worst_text), (worst_file == "" ? "none" : worst_file), used }
     ' "$W/results")
-    echo "PERSAMPLE files=$files pass=$passed $summary"
+    echo "PERSAMPLE files=$files pass=$passed $summary interp=$interp"
     [ "$passed" -eq "$files" ] || exit 1
     exit 0
 }
@@ -246,7 +263,7 @@ run_selftest() {
     slack_nonzero() {
         # slack_nonzero CUBE: the number of nonzero slack bytes the run step writes for CUBE.
         "$sampler" points "$1" "$T/pts.f32" "$T/classes.txt" || fail "slack_nonzero: the points step failed for $1"
-        "$sampler" run "$1" "$T/pts.f32" "$T/out.f32" "$T/slack.f32" >/dev/null || fail "slack_nonzero: the run step failed for $1"
+        "$sampler" run "$1" "$T/pts.f32" "$T/out.f32" "$T/slack.f32" "${2:-trilinear}" >/dev/null || fail "slack_nonzero: the run step failed for $1"
         LC_ALL=C tr -d '\000' <"$T/slack.f32" | wc -c | tr -d ' '
     }
     [ "$(slack_nonzero "$root/tests/corpus/tier1/identity_17.cube")" = 0 ] || fail "persample_slack_zero: a plain 3D file has a slack"
@@ -261,12 +278,12 @@ run_selftest() {
     run_sum() {
         # run_sum CUBE FILE FAULT: the checksum of out.f32 or slack.f32 (FILE) written by the run step.
         "$sampler" points "$1" "$T/pts.f32" "$T/classes.txt" || fail "run_sum: the points step failed for $1"
-        LUT_RS_ORACLE_FAULT=$3 "$sampler" run "$1" "$T/pts.f32" "$T/out.f32" "$T/slack.f32" >/dev/null ||
+        LUT_RS_ORACLE_FAULT=$3 "$sampler" run "$1" "$T/pts.f32" "$T/out.f32" "$T/slack.f32" "${4:-trilinear}" >/dev/null ||
             fail "run_sum: the run step failed for $1"
         cksum <"$T/$2" | awk '{ print $1 }'
     }
     check_run() {
-        got=$(run_sum "$root/tests/corpus/$1" "$2" "$3")
+        got=$(run_sum "$root/tests/corpus/$1" "$2" "$3" "${5:-trilinear}")
         [ "$got" = "$4" ] || fail "persample_run_golden: $1 $2 under fault '$3' has checksum $got, wanted $4"
     }
     check_run $SHAPER out.f32 "" 2253536397
@@ -276,6 +293,8 @@ run_selftest() {
     check_run tier1/identity_17.cube out.f32 bump:1e-3 1263246600
     check_run tier1/identity_2.cube out.f32 "" 3468624568
     check_run tier1/identity_2.cube out.f32 nan-out 325131430
+    check_run $SHAPER out.f32 "" 3992569863 tetrahedral
+    check_run $SHAPER slack.f32 "" 3062016179 tetrahedral
     printf 'ok   persample_run_golden\n'
     for bogus in drop-class:bogus bump:x shaper-ulp:x; do
         rc=0
@@ -399,13 +418,13 @@ while [ "$#" -gt 0 ]; do
             interp=$2
             shift
             ;;
-        *) usage_error usage "unknown argument $1; usage: oracle/per_sample.sh [--interp trilinear] | --selftest" ;;
+        *) usage_error usage "unknown argument $1; usage: oracle/per_sample.sh [--interp trilinear|tetrahedral] | --selftest" ;;
     esac
     shift
 done
 case $interp in
-    trilinear) ;;
-    *) usage_error unknown_interp "--interp $interp: only trilinear is checked here (SPEC-018 adds tetrahedral)" ;;
+    trilinear | tetrahedral) ;;
+    *) usage_error unknown_interp "--interp $interp: use trilinear or tetrahedral" ;;
 esac
 
 if [ "$selftest" -eq 1 ]; then

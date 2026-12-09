@@ -106,6 +106,11 @@ jobs:
       - name: Check every accepted corpus file against OpenColorIO, sample by sample
         run: ./oracle/per_sample.sh
 
+      # The same, with tetrahedral on both sides (SPEC-018): OpenColorIO tetrahedral against
+      # Interp::Tetrahedral, with linear on 1D files. Prints a PERSAMPLE line with interp=tetrahedral.
+      - name: Check every accepted corpus file against OpenColorIO tetrahedral, sample by sample
+        run: ./oracle/per_sample.sh --interp tetrahedral
+
       - name: Show the per-sample check red against its faults
         if: always()
         run: ./oracle/per_sample.sh --selftest
@@ -160,6 +165,11 @@ jobs:
       # the PERSAMPLE summary; exits 1 if any file is over the bound.
       - name: Check every accepted corpus file against OpenColorIO, sample by sample
         run: ./oracle/per_sample.sh
+
+      # The same, with tetrahedral on both sides (SPEC-018): OpenColorIO tetrahedral against
+      # Interp::Tetrahedral, with linear on 1D files. Prints a PERSAMPLE line with interp=tetrahedral.
+      - name: Check every accepted corpus file against OpenColorIO tetrahedral, sample by sample
+        run: ./oracle/per_sample.sh --interp tetrahedral
 
       - name: Show the per-sample check red against its faults
         if: always()

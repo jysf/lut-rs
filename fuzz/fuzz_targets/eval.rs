@@ -11,6 +11,9 @@
 //!   with an optional `Lut1d` shaper. A constructor error skips the input; the decoding keeps
 //!   the values finite and the domain ordered, so most inputs reach `eval`.
 //!
+//! The last byte also picks the interpolation (bit 3 set: tetrahedral, else trilinear), so
+//! both are checked in both modes (SPEC-018).
+//!
 //! Set `LUT_RS_FUZZ_COUNTS=1` to print how many inputs reached `eval` in each mode.
 #![no_main]
 
@@ -134,9 +137,9 @@ fn specials() -> Vec<[f32; 3]> {
 }
 
 /// The properties, for one cube and one input.
-fn check_one(cube: &Cube, x: [f32; 3]) {
-    let first = cube.eval(x, Interp::Trilinear);
-    let again = cube.eval(x, Interp::Trilinear);
+fn check_one(cube: &Cube, interp: Interp, x: [f32; 3]) {
+    let first = cube.eval(x, interp);
+    let again = cube.eval(x, interp);
     assert_eq!(
         first.map(f32::to_bits),
         again.map(f32::to_bits),
@@ -149,9 +152,9 @@ fn check_one(cube: &Cube, x: [f32; 3]) {
 }
 
 /// Evaluates on the specials and on triples read from the last bytes of `data`.
-fn check_cube(cube: &Cube, data: &[u8]) {
+fn check_cube(cube: &Cube, interp: Interp, data: &[u8]) {
     for x in specials() {
-        check_one(cube, x);
+        check_one(cube, interp, x);
     }
     // At most 16 triples, 12 bytes each, from the end of the input.
     let tail = data.len().saturating_sub(16 * 12);
@@ -165,7 +168,18 @@ fn check_cube(cube: &Cube, data: &[u8]) {
             f32::from_bits(r.bits()),
             f32::from_bits(r.bits()),
         ];
-        check_one(cube, x);
+        check_one(cube, interp, x);
+    }
+}
+
+/// The interpolation: bit 3 of the last input byte, so both are fuzzed in both modes (the seed
+/// files end in a line feed, 0x0A, which has the bit set; most digits do not).
+fn interp_of(data: &[u8]) -> Interp {
+    let last = data.last().copied().unwrap_or(0);
+    if (last >> 3) & 1 == 0 {
+        Interp::Trilinear
+    } else {
+        Interp::Tetrahedral
     }
 }
 
@@ -205,14 +219,14 @@ fuzz_target!(|data: &[u8]| {
             MODE_A_INPUTS.fetch_add(1, Ordering::Relaxed);
             if let Ok(parsed) = parse(data, &ParseOptions::default()) {
                 MODE_A_EVAL.fetch_add(1, Ordering::Relaxed);
-                check_cube(&parsed.cube, data);
+                check_cube(&parsed.cube, interp_of(data), data);
             }
         }
         Some(_) => {
             MODE_B_INPUTS.fetch_add(1, Ordering::Relaxed);
             if let Some(cube) = build(data) {
                 MODE_B_EVAL.fetch_add(1, Ordering::Relaxed);
-                check_cube(&cube, data);
+                check_cube(&cube, interp_of(data), data);
             }
         }
     }
