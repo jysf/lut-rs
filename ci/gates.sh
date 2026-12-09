@@ -81,6 +81,8 @@ gate_wasm_test() {
     export CARGO_TARGET_WASM32_WASIP1_RUNNER
     printf 'runner: wasmtime %s\n' "$(wasmtime --version)"
     run cargo test --locked --target wasm32-wasip1
+    # The apply digest also covers optimised wasm code (SPEC-019).
+    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32
 }
 
 # The fuzz targets (DEC-010, DEC-014): `parse`, `parse_structured` and, since SPEC-011,
@@ -166,8 +168,8 @@ run_gate() {
             run cargo test --locked
             run cargo test --locked --no-default-features
             run cargo test --locked --features std
-            # The evaluation digests also cover optimised code (SPEC-016, SPEC-018).
-            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra
+            # The evaluation and apply digests also cover optimised code (SPEC-016, SPEC-018, SPEC-019).
+            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra --test apply_f32
             ;;
         msrv) gate_msrv ;;
         nostd) run cargo check --locked --no-default-features --target thumbv7m-none-eabi ;;
