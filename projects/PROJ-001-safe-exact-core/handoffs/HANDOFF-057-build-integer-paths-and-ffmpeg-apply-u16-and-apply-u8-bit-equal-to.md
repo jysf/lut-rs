@@ -46,7 +46,7 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: completed                # completed | blocked | rejected
+  status: blocked                  # completed | blocked | rejected
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-020-integer-paths
-  pr: PRNUM
+  pr: #101
   completed_at: 2026-12-09         # YYYY-MM-DD
   notes: "Floor: measured live before the CI wait and the final commit (121 deduplicated messages, 376,439 output tokens, cache reads dominate). estimated_usd and duration_minutes not measured."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -156,9 +156,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-020-integer-paths` / PRNUM
+- **Branch / PR:** `feat/spec-020-integer-paths` / #101
 - **Completed at:** 2026-12-09
-- **All acceptance criteria met?** yes, pending the CI results listed under "CI" (filled in below).
+- **All acceptance criteria met?** no: the per-image oracle fails on x86_64 for `tier1/number_1e37.cube` (a STOP, see "CI"). Everything else passes locally and in the test legs.
 - **Tests-first commit:** `5d1f437` (stubs and failing tests). Implementation `f86b349`; mutation follow-up `2dfd3b4`.
 - **`APPLY_INT_DIGEST`:** `0x30A6_BDDE_8709_5A54` (FNV-1a, u16 as 2 LE bytes, u8 as 1 byte). Pinned in the tests-first commit from the reference path; the library agrees.
 - **Red at tests-first (against stubs that write nothing):** `apply_int_round_half_up`, `apply_int_table_moves_pixels`, `apply_int_saturates`, `apply_int_strength_one_equals_eval`, `apply_int_alpha_untouched`, `apply_u8_equals_f32_then_quantise_all_values`, `apply_u16_equals_f32_then_quantise_random`, `apply_int_bgra_is_rgba_swapped`, `apply_int_digest_is_pinned` (got 0x7DCE1E35832FFA41), `apply_u16_full_red_range`, and unit test `quantise_non_finite`. Controls green against the stubs: `apply_int_errors`, `apply_int_errors_leave_buffer`, `apply_int_strength_zero_is_identity`, `apply_int_digest_reference_agrees`. The `compare-floor` self-test cases (low_below, high_above, both_sides, nonfinite, length, outside, badfile) and the driver cases that need the real floor were red against a stub that always passes.
@@ -191,7 +191,17 @@ transcribes it via `just handback-sync`, it does not estimate it.
 
 ### CI
 
-CICILINES
+**STOP: the oracle jobs on x86_64 fail the per-image check.** Per the build prompt, a container or ubuntu-24.04 measurement of `x - b` outside [-0.05, 1.05] is a STOP, so nothing was changed to make it pass.
+
+- Oracle run 48431734117 (push/PR), jobs: container self-test 148759845570 (fail), native ubuntu-24.04 148759845290 (fail), native ubuntu-24.04-arm 148759845640 (pass), native macos-15 148759845700 (pending when this was written). Dispatch run 48431737112 was started too.
+- Both failing jobs print the same line:
+  `PERIMAGE files=40 pass=39 worst_low=-0.023212 worst_high=65535.000000 worst_file=tier1/number_1e37.cube excluded=10 interp=trilinear`
+  and for that file `u16 max=65535 p99=65535 exact=0.661336 reason=max_codes` and `floor n=196608 min_d=-0.005859 max_d=65535.000000 outside=65535 reason=floor_high`.
+- The file has one corner entry `1e37 0 0` in a 2x2x2 table. lut-rs saturates the large result to 65535; ffmpeg on x86_64 gives codes about 65535 lower (0) for 65535 samples. The aarch64 Linux and local macOS arm64 ffmpeg agree with lut-rs. My reading, not verified: ffmpeg's float to u16 conversion of a huge value behaves differently per CPU (an x86 conversion overflow), so the platform difference is in ffmpeg, not in lut-rs. The per-sample f32 check passes for this file everywhere.
+- The `--selftest` steps pass on all legs. The ubuntu-24.04-arm PERIMAGE lines: trilinear `files=40 pass=40 worst_low=-0.023212 worst_high=1.026481 worst_file=tier1/out_of_range.cube`; tetrahedral `files=40 pass=40 worst_low=-0.047389 worst_high=1.024241 worst_file=tier1/out_of_range.cube`.
+- Not run after the failure (the trilinear step stopped the job before the tetrahedral step on x86_64): tetrahedral on x86_64.
+- CI run 48431734060: all test legs green (x86_64 job 148759845611, aarch64 148759845320, msrv 148759845595, nostd 148759845363, wasm-test 148759845539, wasm-build 148759845573, clippy, fmt, deny, zero-deps). The `gate fuzz` job 148759922931 and the gates self-test 148759922921 were still running when this was written, so the `apply` fuzz run was not read.
+- Decision needed from the orchestrator: either `tier1/number_1e37.cube` joins the exclusions as a `differs` file (it would count 11 excluded and 39 kept, which changes the spec's 40/10 expectation and DEC-009's list), or the bound is reworked for huge table values. Neither is mine to choose.
 
 ### Drift and new artifacts
 
