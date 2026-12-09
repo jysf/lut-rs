@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 35000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-055
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 17492414
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-09
+      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-aeae04752ec0edc2a, 98 messages, each message.id once with its largest output_tokens): 17,492,414, including the CI wait after the handback. The builder reported a floor of 11,144,656. estimated_usd is null because the per-model rates were not looked up."
+    - cycle: verify
+      handoff: HANDOFF-056
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 9910237
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-09
+      notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-affd55310bb250c79, 64 messages, each message.id once with its largest output_tokens): 9,910,237. The verifier reported a floor of 6,094,047. Round 1: APPROVED at 7850387, conditional on PR #97 (DEC-006 NaN bits). estimated_usd is null because the per-model rates were not looked up."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 27402651
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-019: `apply_f32`: RGB, RGBA and BGRA layouts with alpha untouched, uniform and per-pixel strength (clamped, NaN as 0), `ApplyError` on a length mismatch, strength 0 and 1 properties
