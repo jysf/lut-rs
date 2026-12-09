@@ -20,8 +20,8 @@ If something needs architect judgment, change it to `[?]` with a one-line reason
 - a file without a shaper over 1e-6 with tetrahedral, on any runner;
 - the shaper file needs the slack on more than 10% of its components;
 - `shaper_3d_reversed` fails once it is reachable;
-- a tie pair differs in more than the sign of a zero;
-- the neutral axis differs from `lerp` on any input.
+- a tie pair differs in value (not only a zero's sign);
+- the neutral axis differs from `lerp` in value (not only a zero's sign) on any input.
 
 Work test-first:
 1. Add `Interp::Tetrahedral` with a stub arm that returns the input, so the tests compile.
