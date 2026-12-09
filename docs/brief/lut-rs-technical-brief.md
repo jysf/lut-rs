@@ -432,7 +432,7 @@ are understood. It is not a release gate.
 
 | Comparison | Tolerance |
 |---|---|
-| vs OCIO, same interpolation, `f32` | ≤ 1×10⁻⁵ absolute |
+| vs OCIO, same interpolation, `f32` | ≤ 1×10⁻⁶ relative above magnitude 1 (absolute below), per sample; a file with a 1D shaper also gets a 2 ULP slack on the shaper's output (DEC-009) |
 | vs ffmpeg, same interpolation, `u16` | ≤ 1 code value, ≥ 99.9% exact |
 | Any interpolation at grid nodes | Exact when `s` computes to an integer; otherwise within the bound measured in the evaluation specs |
 | `u16` path vs `f32` then quantise | Bit-equal |
@@ -485,11 +485,11 @@ then table types and construction, then the oracle harness (the corpus needs
 | LUT-008a | Table types and construction | `Domain`, `Lut1d`, `Lut3d`: `identity`, `bake`, `from_table`, table access, `Send + Sync` | Baked gamma matches the analytic curve within the interpolation bound |
 | LUT-000 | Oracle harness and corpus | Pinned container with ffmpeg and OCIO tools; comparison scripts print max/p99 error; corpus tiers 1–3 with NOTICE; tier 4 fetch script; record ffmpeg's default `lut3d` interpolation | Identity LUT at zero error in both tools; deliberate fault fails |
 | LUT-001 | Model and Adobe parser | All Adobe rows of the reader table, own number grammar, strict and lenient; size limits enforced before any allocation | OCIO accepts/rejects the same fixtures; values equal at grid nodes |
-| LUT-002 | Resolve dialect and shaper | `*_INPUT_RANGE`, shaper + 3D, video-range flags, dialect detection rule, dialect recorded | OCIO per-sample agreement ≤ 1×10⁻⁵ |
+| LUT-002 | Resolve dialect and shaper | `*_INPUT_RANGE`, shaper + 3D, video-range flags, dialect detection rule, dialect recorded | OCIO per-sample agreement ≤ 1×10⁻⁶ relative above magnitude 1 (absolute below), with the 2 ULP shaper slack (DEC-009); measured on the 4 accepted shaped files |
 | LUT-003 | Error taxonomy, security fixtures and fuzzing | Full error and warning taxonomy with line/column on every error, security fixtures, panic lints | Fuzz 10 min clean in CI, 24 h before release |
 | LUT-004 | Writer | Both dialects, `Fixed(6)` and `RoundTrip`, LF only, byte-identical across platforms | `parse(write(c)) == c`; OCIO and ffmpeg load every written file |
 | LUT-008b | Encoding metadata | `# lut-rs v1:` comment, read and write | Round-trip keeps encoding |
-| LUT-005 | Trilinear | 1D and 3D, numeric contract | OCIO ≤ 1×10⁻⁵ on ~500 samples per file; exact at nodes where `s` is an integer; affine bound measured and stated, exact on the dyadic subset |
+| LUT-005 | Trilinear | 1D and 3D, numeric contract | OCIO ≤ 1×10⁻⁶ (relative above magnitude 1, absolute below; shaped files with the 2 ULP shaper slack) on 512 samples per accepted file, measured on 50 files; exact at nodes where `s` is an integer; affine bound measured and stated, exact on the dyadic subset |
 | LUT-006 | Tetrahedral | 3D, numeric contract, case table from CLF | ffmpeg ≤ 1 code value at `u16`; affine bound measured and stated; neutral-axis exactness |
 | LUT-007 | Apply paths and strength | `f32`/`u16`/`u8`; RGB/RGBA/BGRA; uniform and per-pixel strength; `ApplyError` on length mismatch | `u16` bit-equal to `f32` then quantise; strength 0 and 1 properties |
 | LUT-009 | GPU export and parity documentation | RGBA `f32` and `f16` export (error on f16 overflow, plus an explicit saturating variant); addressing and tolerance documented | `f16` conversion exact against IEEE test vectors |

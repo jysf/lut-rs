@@ -7,19 +7,19 @@
 task:
   id: SPEC-017
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 100
       recorded_at: 2026-12-08
       notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-a11d5c9397e9168ac, 95 messages, each message.id once with its largest output_tokens): 16,501,700. The verifier reported a floor of 14,584,923 before its final commit. estimated_usd is null because the per-model rates were not looked up."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-08
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 50159613
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-08
 ---
 
 # SPEC-017: OCIO per-sample oracle: sample-set generator (nodes, cell centres, edges, out-of-domain), comparison script printing max and p99, about 500 samples per accepted corpus file including the Resolve shaper files, shown red; DEC-009's OCIO row amended from measurement (needs trilinear)
@@ -327,34 +337,23 @@ Which can show each case: all run on the host in native mode, and in the contain
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-051) and the verify round (HANDOFF-052); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Ask for a separate tests-first commit. The builder's red runs against a stub driver were real but the stub was never committed, so the verifier could reproduce only the `compare` half. Also find the tolerance texts to edit with a grep for the figure, not a reading: fact 11 named brief lines 435 and 492 in the wrong file and missed line 488. The design probe's absolute-error finding and the slope explanation held through build and verify unchanged. The spec came in at 50.16M against a 50M estimate.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **DEC-009** line 44's OCIO clause now states the measured per-sample rule (relative above magnitude 1, 1e-6, the 2 ULP shaper slack), and the brief's lines 435, 488 and 492 match. Both edits were approved by the user on 2026-12-08. **Signals** in `guidance/signals.yaml`:
+   - New process-debt `tolerance-text-from-grep`: a spec that edits a stated figure should list its places from a grep, not a reading.
+   - `commutative-mutant-not-a-kill` gains SPEC-017 evidence: green before red passes the OCIO oracle, because only the rounding moves; SPEC-016's digests pin the order.
+   - `equivalence-needs-two-faults` gains SPEC-017 evidence: `ex_assert_removed` and `drv_slack_always`, both claims held under a second fault.
+   - `estimate-low-by-half` gains SPEC-017 evidence (50M estimated, 50.16M actual).
+   **For the user (optional):** the PERSAMPLE summary's `worst` (8.55e-5) is the shaper file's raw e, above the 1e-6 bound on a passing run. FINDINGS explains it; a separate field would stop the line being misread.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. Small follow-up: pin the slack of a crafted shaped file with negative shaper outputs in `persample_run_golden`, which kills `ex_step_sign` and `ex_step_neg_rebuild` (the verifier showed either mutant inflates that file's slack to 1000). SPEC-018 adds `--interp tetrahedral` to the driver.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — build
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Check `Cube::eval` against OpenColorIO 2.6.0 sample by sample, 512 points on each of the 50 accepted corpus files, on four CI runners. Every file without a shaper agrees within 2.4e-7 (4.2e-7 on arm); the steep Resolve shaper file passes with the 2 ULP shaper slack on 4.6% of its components.
