@@ -378,11 +378,13 @@ three in CI, in debug and release on the native legs.
   sample for every N where N - 1 is a power of two (2, 3, 5, 9, 17, 33, 65, 129), and at most
   `2^-23 = 1.19e-7` (`0x3400_0000`, 3 ULP) for the other sizes measured (N = 4 to 8, 10 to 16 and
   so on up to 64, and 256), on the same input set as the trilinear measurement. These are maxima
-  on that sample, not proofs. Test `tetra_identity_bound_holds`, by equality.
+  on that sample, not proofs. Test `tetra_identity_bound_holds`, by equality. The SPEC-018
+  verifier's larger independent sample reached `1.79e-7` at the other sizes.
 - **Affine.** On the SPEC-016 affine tables and sample (50,000 xorshift triples per size), the
   largest `|eval - affine_f64|` is `1.94e-7` at N = 2 (`0x3450_0000`), `2.26e-7` at N = 17
   (`0x3473_3333`), `2.24e-7` at N = 33 (`0x3470_0000`) and `2.18e-7` at N = 65 (`0x3469_999A`),
-  each asserted by equality in `tetra_affine_bound_holds`; maxima on that sample. The dyadic
+  each asserted by equality in `tetra_affine_bound_holds`; maxima on that sample (the SPEC-018
+  verifier's larger independent sample reached `2.44e-7`). The dyadic
   subset of the trilinear section (coefficients in {0, 1/8, 1/4, 1/2, 7/8, 1}, rows summing to at
   most 1, inputs multiples of `2^-10`) is exact here too (`tetra_affine_dyadic_exact`).
 - **Against OpenColorIO.** Within DEC-009's per-sample rule on all 50 accepted corpus files
