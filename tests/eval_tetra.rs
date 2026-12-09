@@ -549,7 +549,8 @@ fn tetra_ties_discriminate() {
 #[test]
 fn tetra_ties_zero_signs_exhaustive() {
     // Every combination of the four corners a tie touches, each from {-0.0, +0.0, -1, +1}:
-    // both admissible tetrahedra give the same bits, signs of zero included.
+    // both admissible tetrahedra give the same bits with zeros normalised (`nbits`: `-0.0` as
+    // `+0.0`); the sign each gives is pinned in `tetra_zero_sign_pinned`.
     let vals = [-0.0f32, 0.0, -1.0, 1.0];
     let mut checked = 0usize;
     let fractions = [
@@ -634,7 +635,8 @@ fn tetra_zero_sign_pinned() {
 #[test]
 fn tetra_neutral_axis_is_lerp() {
     // For r = g = b the fractions are equal, the path runs corner 000 to corner 111, and the
-    // result is DEC-006's linear step between them, bit for bit.
+    // result is DEC-006's linear step between them, bit for bit with zeros normalised (`nbits`:
+    // `-0.0` as `+0.0`); the sign of a zero result is pinned in `tetra_zero_sign_pinned`.
     let lerp = |a: f32, b: f32, f: f32| (a * (1.0 - f)) + (b * f);
     let mut rng = XorShift(0x005E_ED0F_ACE5);
     let mut checked = 0usize;

@@ -117,7 +117,8 @@ impl Lut3d {
     /// the fractions in that order and `c000`, `c1`, `c2`, `c111` the corners along the path,
     /// summed left to right and never fused. A point on the face between two tetrahedra gives
     /// the same bits whichever is taken, and on the neutral axis (`r = g = b`) the result is the
-    /// linear step between the two diagonal corners.
+    /// linear step between the two diagonal corners; both hold bit for bit except the sign of a
+    /// zero result (DEC-006).
     pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
         // No wildcard arm: a new variant must be handled here before the crate builds.
         match interp {

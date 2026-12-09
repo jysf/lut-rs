@@ -138,9 +138,12 @@ pub(crate) fn trilinear(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
 ///
 /// CLF writes its tests strictly, so that a tie falls to its last case, which for some ties
 /// lies outside the point's tetrahedron; the comparisons here are non-strict. At a tie either
-/// adjacent tetrahedron gives the same bits, because the weight `a - b` (or `b - c`) is zero
+/// adjacent tetrahedron gives the same result, because the weight `a - b` (or `b - c`) is zero
 /// and the extra corner's term is a zero. On the neutral axis (`fr = fg = fb`) the weights are
-/// `1 - f`, 0, 0 and `f`, which is [`lerp`] between `c000` and `c111`.
+/// `1 - f`, 0, 0 and `f`, which is [`lerp`] between `c000` and `c111`. Both hold bit for bit
+/// except the sign of a zero result: the zero term is `-0.0` when the corner is negative, and
+/// `-0.0 + +0.0` is `+0.0`, so it can flip the sign of a sum that is zero (DEC-006; the sign
+/// the rule gives is pinned by the test `tetra_zero_sign_pinned`).
 pub(crate) fn tetrahedral(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
     let [fr, fg, fb] = f;
     let [v000, v100, v010, v110, v001, v101, v011, v111] = *corners;

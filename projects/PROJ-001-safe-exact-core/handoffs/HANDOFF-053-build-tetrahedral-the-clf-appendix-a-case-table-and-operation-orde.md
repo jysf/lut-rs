@@ -201,6 +201,10 @@ this — it transcribes it. The reflection questions are part of completion.*
 - **Oracle side:** slack worked out with trilinear (`persample_tetra_slack_wrong_interp`, `max_rel`), OCIO asked for tetrahedral on a 1D file (`persample_tetra_d1_asked_tetrahedral`, exit 2, `reason=harness`, with ocio-eval's refusal in the output), the header-reader fix reverted (`header_reader_order` fails; and `persample` on `shaper_3d_reversed` exits 2 `harness`), and lut-rs trilinear against OCIO tetrahedral (`persample_tetra_lutrs_trilinear`, `max_rel`), each next to a passing control.
 - **Equivalence note:** an individual strict `>` in comparisons three to five is not detected by the tie test (it picks the adjacent tetrahedron, same value up to a zero's sign). It is detected by the bit-for-bit digest and reference, so no equivalence needs to be claimed.
 
+### Verify round 2 (punch list)
+
+Three wording items, each missing the sign-of-zero exception: the public docs of `Lut3d::eval`, the doc comment on `eval::tetrahedral` (which now also says the zero term can be `-0.0` and flip the sign of a zero sum), and two comments in `tests/eval_tetra.rs` (now saying the tests compare with zeros normalised and pointing to `tetra_zero_sign_pinned`). Comments and docs only; no code or constants changed.
+
 ### Drift and new artifacts
 
 - **New decisions emitted:** none.
