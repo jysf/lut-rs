@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 55000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-053
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 39146000
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-08
+      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-ab5680b2757f756bc, 148 messages, each message.id once with its largest output_tokens): 39,146,000. It covers both build sessions (stopped at the sign-of-zero STOP line, resumed after the user chose option A) and the round-2 wording fix at da422c5. The builder reported a floor of 30,794,635. estimated_usd is null because the per-model rates were not looked up."
+    - cycle: verify
+      handoff: HANDOFF-054
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 27755996
+      estimated_usd: null
+      duration_minutes: 120
+      recorded_at: 2026-12-08
+      notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-a61eb5307f24fca4c, 131 messages, each message.id once with its largest output_tokens): 27,755,996, both rounds. The verifier reported a floor of 26,839,592. Round 1: punch list of 3 wording items (rustdoc and test comments missing the sign-of-zero exception) at cb02972. Round 2: APPROVED at da422c5. estimated_usd is null because the per-model rates were not looked up."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 66901996
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-018: Tetrahedral: the CLF Appendix A case table and operation order, one tie rule shown to give the same result on every tie, neutral-axis and affine exactness, OCIO per-sample agreement through the harness
