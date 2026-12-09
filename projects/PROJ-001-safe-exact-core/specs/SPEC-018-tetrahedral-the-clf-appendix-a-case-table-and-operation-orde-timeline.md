@@ -7,4 +7,5 @@ Cycle prompts live in `prompts/SPEC-018-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] **design** — completed 2026-12-08; user decisions: weighted-sum form (DEC-006 amended) and the non-strict tie rule, red before green before blue
+- [ ] **build** — prompt `prompts/SPEC-018-build.md`, handoff HANDOFF-053, branch `feat/spec-018-tetrahedral`
