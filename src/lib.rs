@@ -38,6 +38,7 @@ extern crate std;
 #[cfg(test)]
 #[macro_use]
 mod doc_kinds;
+mod apply;
 mod encoding;
 mod error;
 mod eval;
@@ -45,8 +46,9 @@ mod model;
 mod parse;
 mod write;
 
+pub use apply::{Apply, Layout, Strength};
 pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
-pub use error::{DomainError, SizeError, TableError};
+pub use error::{ApplyError, DomainError, SizeError, TableError};
 pub use eval::Interp;
 pub use model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 pub use parse::{
