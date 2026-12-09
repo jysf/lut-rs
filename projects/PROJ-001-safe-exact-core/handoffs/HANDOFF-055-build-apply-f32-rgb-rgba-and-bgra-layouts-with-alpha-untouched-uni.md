@@ -50,13 +50,13 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 5700000               # REAL combined count — what cost-audit reads
+  tokens_total: 11144656               # REAL combined count — what cost-audit reads
   estimated_usd: null              # no list rate for this model in docs/cost-tracking.md, so not priced
   duration_minutes: null
   branch: feat/spec-019-apply-f32
-  pr: null
+  pr: 95
   completed_at: 2026-12-09
-  notes: "Measured from this agent's own transcript (subagents/agent-aeae04752ec0edc2a.jsonl), each message.id once, largest output_tokens, taken after the last commit but before the CI wait ended: a floor. Re-sum with just handback-sync."
+  notes: "Measured from this agent's own transcript (subagents/agent-aeae04752ec0edc2a.jsonl), each message.id once, largest output_tokens, taken before the final handback commit: a floor. Re-sum with just handback-sync."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -145,7 +145,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-019-apply-f32`, PR number in the `handback.pr` field once opened.
+- **Branch / PR:** `feat/spec-019-apply-f32`, https://github.com/jysf/lut-rs/pull/95
 - **Completed at:** 2026-12-09
 - **All acceptance criteria met?** yes. `cargo test --locked`, `just gates` (fmt, clippy, test, msrv 1.90, nostd `thumbv7m-none-eabi`, wasm-build, wasm-test under wasmtime, deny, zero-deps), `just validate` and `just decisions-index --check` pass. No file under `decisions/` or the brief changed.
 
@@ -165,7 +165,12 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 Controls that pass against the stub, as the spec lists: `apply_strength_zero_is_identity`, `apply_unchanged_pixel_stays`, `apply_alpha_untouched`, `apply_pixels_independent`, `apply_length_errors`, `apply_errors_leave_buffer`, `apply_error_order`, `apply_empty_buffers`, `apply_error_display`, `apply_d1_ignores_interp`, plus `apply_public_shape`. All 20 tests pass on the implementation, in debug and release on the host.
 
-**Digest.** `APPLY_F32_DIGEST = 0x147D_3FA7_0869_ABCC`, the same in debug and release on the host (aarch64 macOS), on MSRV 1.90 and under wasmtime (`wasm32-wasip1`). The `eval` digests are unchanged (`tests/eval_3d.rs`, `tests/eval_tetra.rs` untouched and passing). CI job ids: see the PR (filled in below once the legs finished).
+**Digest.** `APPLY_F32_DIGEST = 0x147D_3FA7_0869_ABCC`, the same in debug and release on the host (aarch64 macOS), on MSRV 1.90 and under wasmtime (`wasm32-wasip1`). The `eval` digests are unchanged (`tests/eval_3d.rs`, `tests/eval_tetra.rs` untouched and passing). CI (run 48265935261, head `b9e42f2`), `apply_f32_digest_is_pinned ... ok` read from each job's log through `gh api .../jobs/<id>/logs`:
+- job 148171399033, test on x86_64: debug (default, no default features, `std`) and `--release`;
+- job 148171399065, test on aarch64: the same four runs;
+- job 148171399007, wasm-test under wasmtime 51: debug and, added in this PR to `ci/gates.sh`, `--release --target wasm32-wasip1 --test apply_f32`;
+- job 148171399237, msrv 1.90.0 (debug).
+`ci/gates.sh` also gained `--test apply_f32` on the existing release line of the `test` gate and the wasm release run; no job name changed. The earlier run on `8680d68` had only the debug legs, which is why the release lines were added.
 
 **Mutants** (`mutants.py` scratch script: each applied to `src/apply.rs`, `cargo test --test apply_f32`, then restored; 60 built).
 
