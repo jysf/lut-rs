@@ -7,19 +7,19 @@
 task:
   id: SPEC-018
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 120
       recorded_at: 2026-12-08
       notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-a61eb5307f24fca4c, 131 messages, each message.id once with its largest output_tokens): 27,755,996, both rounds. The verifier reported a floor of 26,839,592. Round 1: punch list of 3 wording items (rustdoc and test comments missing the sign-of-zero exception) at cb02972. Round 2: APPROVED at da422c5. estimated_usd is null because the per-model rates were not looked up."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-09
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 66901996
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-09
 ---
 
 # SPEC-018: Tetrahedral: the CLF Appendix A case table and operation order, one tie rule shown to give the same result on every tie, neutral-axis and affine exactness, OCIO per-sample agreement through the harness
@@ -360,34 +370,23 @@ All of these run on the host. The oracle cases run in native mode and in the con
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-053) and the verify rounds (HANDOFF-054); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Probe the claim on signed zeros at design. The design probe's tables gave no zero sums, so "bit for bit at ties and on the neutral axis" looked true until the builder's exhaustive N = 2 check over {-0, +0, -1, +1} found 18,432 differences, all in the sign of a zero; the build stopped and the user chose option A. Then, when the claim's wording changed, grep for the old wording everywhere: the contract and DEC-006 were updated but the rustdoc of `Lut3d::eval`, the doc of `eval::tetrahedral` and two test comments were not, which was verify round 1's whole punch list. The spec came in at 66.90M against a 55M estimate (about 22% over), most of it the build's second session.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision edit at ship: DEC-006's tetrahedral line (amended in #88 and #89) matches the code and the contract, and no measured figure contradicts DEC-009 or the brief. `docs/api-contract.md` now gives the verifier's larger-sample maxima (identity 1.79e-7, affine 2.44e-7) beside the pinned ones, approved by the user on 2026-12-09. **Signals** in `guidance/signals.yaml`:
+   - `tolerance-text-from-grep` gains SPEC-018 evidence (N=2): a changed claim's old wording survived in rustdoc and test comments.
+   - `commutative-mutant-not-a-kill` gains SPEC-018 evidence: right-to-left sums, the other tie precedence and a fused multiply-add all pass the OCIO oracle end to end; the digest pins them.
+   - `equivalence-needs-two-faults` gains SPEC-018 evidence: the other precedence is not bit-equivalent (the sign of a zero moves), and with the difference expansion as a second fault the tie test fails.
+   - `estimate-low-by-half` gains SPEC-018 evidence (55M estimated, 66.90M actual, two build sessions and two verify rounds).
+   - New lesson `signed-zero-in-exactness-claims`: an "exact" or "bit for bit" claim is probed on tables with `-0.0` entries before it is written.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. One observation for the oracle work: with CLF's literal strict tests injected, the shaper file reached e = 17.6 and still passed, because its slack is computed through the same faulty table; the fault was caught on 8 other files. A slack computed from a reference interpolation would close that gap.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — build
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?**
+   — Evaluate a 3D LUT or a whole cube with `Interp::Tetrahedral`. On all 50 accepted corpus files it agrees with OpenColorIO 2.6.0 tetrahedral within DEC-009's per-sample rule on four CI runners: every file without a shaper is within 1.79e-7, and the steep shaper file uses its slack on 3.3 to 3.5% of components. Ties and the neutral axis are exact except the sign of a zero result.
