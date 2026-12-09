@@ -95,10 +95,10 @@ Ordered. IDs are assigned by `just frame-stage STAGE-003` once you confirm the l
 - [x] SPEC-016 (shipped on 2026-12-08) [L] Trilinear 3D and `Cube::eval`: red, green, blue order, shaper then main, affine exactness and the identity bound, `Interp`, and the `eval` fuzz target
 - [x] SPEC-017 (shipped on 2026-12-08) [M] OCIO per-sample oracle: 512 samples per accepted corpus file (50 files) against OCIO 2.6.0, relative above magnitude 1 at 1e-6 with a 2 ULP shaper slack, every rule shown red; DEC-009's OCIO row amended from measurement. Follow-up: pin a negative-shaper file's slack in `persample_run_golden`
 - [x] SPEC-018 (shipped on 2026-12-09) [L] Tetrahedral: the weighted-sum form of the CLF Appendix A case table with non-strict, red-first ties; ties and the neutral axis exact except the sign of a zero result; identity and affine bounds pinned; OCIO 2.6.0 tetrahedral per-sample agreement on all 50 accepted files
-- [ ] SPEC-019 (design) [M] `apply_f32`: RGB, RGBA and BGRA layouts with alpha untouched, uniform and per-pixel strength (clamped, NaN as 0), `ApplyError` on a length mismatch, strength 0 and 1 properties
+- [x] SPEC-019 (shipped on 2026-12-09) [M] `apply_f32`: RGB, RGBA and BGRA layouts with alpha never touched, uniform and per-pixel strength clamped with NaN as 0, the literal blend with exact ends (strength 0 bit-identical, strength 1 equals `Cube::eval`), checks before writes, `APPLY_F32_DIGEST` on three platforms except NaN bits
 - [ ] SPEC-020 (frame) [L] Integer paths and ffmpeg: `apply_u16` and `apply_u8` bit-equal to `apply_f32` then quantise (half up, saturating), ffmpeg whole-image comparison at `u16` for both interpolations with DEC-009's ffmpeg row amended from measurement, and the `apply_*` fuzz target
 
-**Count:** 5 shipped / 2 active / 0 pending
+**Count:** 6 shipped / 1 active / 0 pending
 
 ## Design Notes
 
