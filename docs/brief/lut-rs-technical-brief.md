@@ -433,7 +433,7 @@ are understood. It is not a release gate.
 | Comparison | Tolerance |
 |---|---|
 | vs OCIO, same interpolation, `f32` | ≤ 1×10⁻⁶ relative above magnitude 1 (absolute below), per sample; a file with a 1D shaper also gets a 2 ULP slack on the shaper's output (DEC-009) |
-| vs ffmpeg, same interpolation, `u16` | ≤ 1 code value, ≥ 99.9% exact |
+| vs ffmpeg, same interpolation, `u16` | ffmpeg rounds down: lut-rs's `f32` output × 65535 minus ffmpeg's code within [−0.05, 1.05], and `apply_u16` within 1 code (DEC-009) |
 | Any interpolation at grid nodes | Exact when `s` computes to an integer; otherwise within the bound measured in the evaluation specs |
 | `u16` path vs `f32` then quantise | Bit-equal |
 | CPU vs GPU reference shader | CLF metric ≤ 0.002 |

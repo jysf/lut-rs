@@ -7,4 +7,5 @@ Cycle prompts live in `prompts/SPEC-020-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] **design** — completed 2026-12-09; user decisions: DEC-009's ffmpeg row set from measurement (round-down within 0.05, apply_u16 within 1 code) and 10 files excluded with reasons re-checked each run (DEC-009 amended)
+- [ ] **build** — prompt `prompts/SPEC-020-build.md`, handoff HANDOFF-057, branch `feat/spec-020-integer-paths`
