@@ -1,0 +1,19 @@
+# The accepted corpus files that oracle/per_image.sh leaves out of the ffmpeg bound (SPEC-020,
+# DEC-009's ffmpeg row). Every run tries each of them and checks `expect`, so a file that ffmpeg
+# starts to read the way lut-rs does fails the run with reason=exclusion_moved.
+#
+#   expect  refused  ffmpeg exits non-zero on the file
+#           differs  ffmpeg runs, and compare-floor finds more than 1,000 samples outside the bound
+#
+# Columns are tab separated: file (tier-relative), expect, reason.
+file	expect	reason
+tier1/domain_only.cube	differs	ffmpeg ignores DOMAIN_MIN and DOMAIN_MAX; x - b is 16,383.7 to 16,384.8 codes
+tier1/input_range_1d.cube	differs	ffmpeg ignores LUT_1D_INPUT_RANGE; x - b is 16,383.7 to 16,384.8 codes
+tier1/shaper_3d.cube	differs	ffmpeg ignores the 1D shaper; x - b reaches +-65,535 codes
+tier2/resolve_shaper_3d_17.cube	differs	ffmpeg ignores the 1D shaper; x - b reaches +-65,535 codes
+tier1/input_range_only.cube	refused	ffmpeg refuses the file and exits 183 (Error initializing filters)
+tier1/input_range_unused.cube	refused	ffmpeg refuses the file and exits 183 (Error initializing filters)
+tier1/shaper_3d_reversed.cube	refused	ffmpeg refuses the file and exits 183 (Error initializing filters)
+tier1/shaper_ranges.cube	refused	ffmpeg refuses the file and exits 183 (Error initializing filters)
+tier1/whitespace_padding.cube	refused	a valid 3D file (size 2) that ffmpeg's lut3d refuses (3D LUT is empty); under lut1d it says 1D LUT is empty
+tier1/keyword_case.cube	refused	a valid 3D file (size 2) that ffmpeg's lut3d refuses (3D LUT is empty); under lut1d it says 1D LUT is empty

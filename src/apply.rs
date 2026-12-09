@@ -92,6 +92,29 @@ fn blend(x: f32, y: f32, s: f32) -> f32 {
     if s == 1.0 { y } else { x + (s * (y - x)) }
 }
 
+/// The two checks of every `apply_*` (DEC-006), in this order and before any write: the
+/// buffer length (`Length`), then the per-pixel slice length (`StrengthLength`).
+fn check<T>(px: &[T], layout: Layout, opts: &Apply<'_>) -> Result<(), ApplyError> {
+    let channels = layout.channels();
+    let whole = px.chunks_exact(usize::from(channels));
+    if !whole.remainder().is_empty() {
+        return Err(ApplyError::Length {
+            len: px.len(),
+            channels,
+        });
+    }
+    let pixels = whole.len();
+    if let Strength::PerPixel(m) = opts.strength
+        && m.len() != pixels
+    {
+        return Err(ApplyError::StrengthLength {
+            pixels,
+            found: m.len(),
+        });
+    }
+    Ok(())
+}
+
 impl Cube {
     /// Applies the cube to an interleaved `f32` pixel buffer in place (DEC-006).
     ///
@@ -128,25 +151,8 @@ impl Cube {
         layout: Layout,
         opts: &Apply<'_>,
     ) -> Result<(), ApplyError> {
-        let channels = layout.channels();
-        let step = usize::from(channels);
-        let whole = px.chunks_exact(step);
-        if !whole.remainder().is_empty() {
-            return Err(ApplyError::Length {
-                len: px.len(),
-                channels,
-            });
-        }
-        let pixels = whole.len();
-        if let Strength::PerPixel(m) = opts.strength
-            && m.len() != pixels
-        {
-            return Err(ApplyError::StrengthLength {
-                pixels,
-                found: m.len(),
-            });
-        }
-
+        check(px, layout, opts)?;
+        let step = usize::from(layout.channels());
         let bgr = layout.is_bgr();
         let chunks = px.chunks_exact_mut(step);
         match opts.strength {
@@ -180,5 +186,67 @@ impl Cube {
         *r = blend(x[0], y[0], s);
         *c1 = blend(x[1], y[1], s);
         *b = blend(x[2], y[2], s);
+    }
+}
+
+// STUBS (tests-first commit): the real code replaces these.
+
+/// Stub quantiser: always 0.
+#[allow(dead_code)]
+fn quantise(_y: f32, _max: f32) -> u32 {
+    0
+}
+
+impl Cube {
+    /// Stub: runs both checks and writes nothing.
+    pub fn apply_u16(
+        &self,
+        px: &mut [u16],
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        check(px, layout, opts)
+    }
+
+    /// Stub: runs both checks and writes nothing.
+    pub fn apply_u8(
+        &self,
+        px: &mut [u8],
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        check(px, layout, opts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quantise;
+
+    /// The quantiser's rule (SPEC-020): `q = y * max`; NaN, `q <= 0` (`-0.0` and `-inf`
+    /// included) give 0, `q >= max` (`+inf` included) gives `max`, else `(q + 0.5) as u32`.
+    #[test]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "test values"
+    )]
+    fn quantise_non_finite() {
+        for max in [255.0_f32, 65535.0] {
+            let top = max as u32;
+            assert_eq!(quantise(f32::NAN, max), 0);
+            assert_eq!(quantise(f32::from_bits(0xFFC0_0001), max), 0);
+            assert_eq!(quantise(f32::INFINITY, max), top);
+            assert_eq!(quantise(f32::NEG_INFINITY, max), 0);
+            assert_eq!(quantise(-0.0, max), 0);
+            assert_eq!(quantise(0.0, max), 0);
+            assert_eq!(quantise(f32::MAX, max), top);
+            assert_eq!(quantise(-f32::MAX, max), 0);
+            // Finite controls: the stub's constant 0 cannot pass these.
+            assert_eq!(quantise(1.0, max), top);
+            assert_eq!(quantise(1.5, max), top);
+            assert_eq!(quantise(-0.25, max), 0);
+            assert_eq!(quantise(0.5, max), (max * 0.5 + 0.5) as u32);
+        }
     }
 }

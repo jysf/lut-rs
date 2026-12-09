@@ -494,6 +494,12 @@ def cmd_compare(args):
     return 0 if reason == "ok" else 1
 
 
+def cmd_compare_floor(args):
+    """STUB (SPEC-020 tests-first commit): always passes. The real comparison replaces it."""
+    print("ORACLE kind=floor n=0 min_d=0 max_d=0 outside=0 verdict=pass reason=ok")
+    return 0
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -550,6 +556,14 @@ def build_parser():
     p.add_argument("--max-rel", type=float)
     p.add_argument("--slack")
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("compare-floor")
+    p.add_argument("a")
+    p.add_argument("b")
+    p.add_argument("--scale", type=float, required=True)
+    p.add_argument("--low", type=float, required=True)
+    p.add_argument("--high", type=float, required=True)
+    p.set_defaults(func=cmd_compare_floor)
     return parser
 
 
