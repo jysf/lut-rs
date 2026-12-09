@@ -14,7 +14,9 @@
 //! A 1D table evaluates ([`Lut1d::eval`]), a 3D table evaluates trilinearly or tetrahedrally
 //! ([`Lut3d::eval`] with [`Interp::Trilinear`] or [`Interp::Tetrahedral`]), and a whole [`Cube`]
 //! evaluates its shaper and then its 3D table ([`Cube::eval`]), all under the numeric contract
-//! (DEC-006); applying LUTs to pixels arrives in a later change.
+//! (DEC-006). [`Cube::apply_f32`] applies a cube to an interleaved `f32` buffer in place (RGB,
+//! RGBA or BGRA, alpha untouched, a uniform or per-pixel [`Strength`]); the integer paths arrive
+//! in a later change.
 //!
 //! Design constraints that already hold:
 //!

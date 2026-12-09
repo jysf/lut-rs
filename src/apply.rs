@@ -4,7 +4,8 @@ use crate::error::ApplyError;
 use crate::eval::Interp;
 use crate::model::Cube;
 
-/// The sample order of an interleaved pixel buffer.
+/// The sample order of an interleaved pixel buffer. A `match` outside the crate needs a
+/// wildcard arm (`#[non_exhaustive]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Layout {
@@ -17,16 +18,32 @@ pub enum Layout {
 }
 
 /// How strongly the table is applied.
+///
+/// Each value is clamped to [0, 1] on use (NaN counts as 0); see [`Cube::apply_f32`]. The enum
+/// is `#[non_exhaustive]`, so a `match` outside the crate needs a wildcard arm.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Strength<'m> {
     /// One strength for every pixel.
     Uniform(f32),
-    /// One strength per pixel.
+    /// One strength per pixel: the slice holds exactly one value per pixel of the buffer.
     PerPixel(&'m [f32]),
 }
 
 /// The options of [`Cube::apply_f32`].
+///
+/// The fields are public and the struct is not `#[non_exhaustive]`, so callers build it with a
+/// struct literal; there is no `Default`, because the interpolation is the caller's choice.
+///
+/// ```
+/// use lut_rs::{Apply, Body, Cube, Interp, Layout, Lut3d, Strength};
+///
+/// let cube = Cube::new(Body::D3(Lut3d::identity(2).unwrap()));
+/// let mut px = [0.25_f32, 0.5, 0.75, 1.0];
+/// let opts = Apply { interp: Interp::Trilinear, strength: Strength::Uniform(1.0) };
+/// cube.apply_f32(&mut px, Layout::Rgba, &opts).unwrap();
+/// assert_eq!(px[3], 1.0); // alpha is never touched
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Apply<'m> {
     /// The 3D interpolation.
@@ -36,16 +53,75 @@ pub struct Apply<'m> {
 }
 
 impl Layout {
+    /// Samples per pixel: 3 or 4.
     fn channels(self) -> u8 {
         match self {
             Layout::Rgb => 3,
             Layout::Rgba | Layout::Bgra => 4,
         }
     }
+
+    /// Whether the first three samples are B, G, R rather than R, G, B.
+    fn is_bgr(self) -> bool {
+        match self {
+            Layout::Rgb | Layout::Rgba => false,
+            Layout::Bgra => true,
+        }
+    }
+}
+
+/// The strength clamp (DEC-006): NaN and anything not above 0 (so `-0.0` and `-inf` too)
+/// become 0, anything at or above 1 (so `+inf` too) becomes 1, everything else is kept.
+///
+/// The comparisons are written out because `f32::clamp` passes a NaN through.
+fn clamp_strength(s: f32) -> f32 {
+    if s.is_nan() || s <= 0.0 {
+        0.0
+    } else if s >= 1.0 {
+        1.0
+    } else {
+        s
+    }
+}
+
+/// The blend of one colour channel (DEC-006), with `s` already clamped.
+///
+/// `x + (s * (y - x))`, in that order and never fused, except at the two ends, which are
+/// exact: the formula alone misses `y` at `s = 1` on wide-range input.
+fn blend(x: f32, y: f32, s: f32) -> f32 {
+    if s == 1.0 { y } else { x + (s * (y - x)) }
 }
 
 impl Cube {
-    /// STUB.
+    /// Applies the cube to an interleaved `f32` pixel buffer in place (DEC-006).
+    ///
+    /// - **Layouts.** [`Layout::Rgb`] is R, G, B; [`Layout::Rgba`] is R, G, B, A;
+    ///   [`Layout::Bgra`] is B, G, R, A. The colour of a `Bgra` pixel goes to [`Cube::eval`] as
+    ///   `[R, G, B]`, and each result is written back to the sample it came from.
+    /// - **Alpha** is never read or written, so its bits (a NaN payload included) are
+    ///   unchanged.
+    /// - **Strength** is clamped to [0, 1] per value: NaN and anything not above 0 become 0,
+    ///   anything at or above 1 becomes 1. The three channels of a pixel share one strength.
+    /// - **The blend**, per colour channel, with `s` the clamped strength, `x` the input
+    ///   sample and `y` the cube's output for the pixel: at `s == 0` the pixel is left
+    ///   untouched (the cube is not evaluated), at `s == 1` `y` is written as it is, and
+    ///   otherwise `x + (s * (y - x))`, in that order and never fused. So strength 0 changes no
+    ///   bit and strength 1 writes exactly what [`Cube::eval`] returns, for every input.
+    /// - **Inside (0, 1)** the result can be non-finite where the formula is: a NaN or infinite
+    ///   sample gives NaN (the cube maps them to finite values, which `s == 1` writes), and
+    ///   `y - x` overflows for finite samples of opposite sign near `f32::MAX`.
+    /// - **Output** is not clamped, and `interp` is passed to `eval` unchanged (a 1D table
+    ///   ignores it).
+    ///
+    /// # Errors
+    ///
+    /// Both checks run before any sample is written, so the buffer is unchanged on an error,
+    /// and the buffer's check comes first:
+    ///
+    /// - [`ApplyError::Length`] if `px.len()` is not a multiple of the layout's channels;
+    /// - [`ApplyError::StrengthLength`] if a per-pixel slice does not hold one value per pixel.
+    ///
+    /// An empty buffer is `Ok(())`. The function never panics.
     pub fn apply_f32(
         &self,
         px: &mut [f32],
@@ -70,6 +146,39 @@ impl Cube {
                 found: m.len(),
             });
         }
+
+        let bgr = layout.is_bgr();
+        let chunks = px.chunks_exact_mut(step);
+        match opts.strength {
+            Strength::Uniform(s) => {
+                let s = clamp_strength(s);
+                for chunk in chunks {
+                    self.apply_pixel(chunk, bgr, s, opts.interp);
+                }
+            }
+            Strength::PerPixel(m) => {
+                for (chunk, &s) in chunks.zip(m) {
+                    self.apply_pixel(chunk, bgr, clamp_strength(s), opts.interp);
+                }
+            }
+        }
         Ok(())
+    }
+
+    /// One pixel's first three samples, with `s` clamped. Samples past the third are not
+    /// touched.
+    fn apply_pixel(&self, chunk: &mut [f32], bgr: bool, s: f32, interp: Interp) {
+        if s == 0.0 {
+            return;
+        }
+        let Some([c0, c1, c2]) = chunk.first_chunk_mut::<3>() else {
+            return;
+        };
+        let (r, b) = if bgr { (c2, c0) } else { (c0, c2) };
+        let x = [*r, *c1, *b];
+        let y = self.eval(x, interp);
+        *r = blend(x[0], y[0], s);
+        *c1 = blend(x[1], y[1], s);
+        *b = blend(x[2], y[2], s);
     }
 }

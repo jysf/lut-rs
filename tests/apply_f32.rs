@@ -578,24 +578,24 @@ fn apply_nonfinite_inside_is_nan() {
 
 #[test]
 fn apply_difference_overflow_is_nonfinite() {
-    // `y - x` overflows for x = 1e38 and y = -1e38: the literal form gives a non-finite
+    // `y - x` overflows for x = 3e38 and y = -3e38: the literal form gives a non-finite
     // result inside (0, 1), while both ends stay exact.
-    let table = vec![[-1e38_f32; 3]; 8];
+    let table = vec![[-3e38_f32; 3]; 8];
     let lut =
         Lut3d::from_table(2, domain([-1e38; 3], [1e38; 3]), table.into_boxed_slice()).unwrap();
     let cube = Cube::new(Body::D3(lut));
-    let mut buf = [1e38_f32; 3];
+    let mut buf = [3e38_f32; 3];
     cube.apply_f32(&mut buf, Layout::Rgb, &opts(TRI, Strength::Uniform(0.5)))
         .unwrap();
     assert!(buf.iter().all(|v| !v.is_finite()), "{buf:?}");
-    let mut buf = [1e38_f32; 3];
+    let mut buf = [3e38_f32; 3];
     cube.apply_f32(&mut buf, Layout::Rgb, &opts(TRI, Strength::Uniform(1.0)))
         .unwrap();
-    assert_eq!(bits3([buf[0], buf[1], buf[2]]), bits3([-1e38; 3]));
-    let mut buf = [1e38_f32; 3];
+    assert_eq!(bits3([buf[0], buf[1], buf[2]]), bits3([-3e38; 3]));
+    let mut buf = [3e38_f32; 3];
     cube.apply_f32(&mut buf, Layout::Rgb, &opts(TRI, Strength::Uniform(0.0)))
         .unwrap();
-    assert_eq!(bits3([buf[0], buf[1], buf[2]]), bits3([1e38; 3]));
+    assert_eq!(bits3([buf[0], buf[1], buf[2]]), bits3([3e38; 3]));
 }
 
 // ---- alpha, order, stride, indexing -------------------------------------------------------
@@ -1006,7 +1006,7 @@ impl Fnv {
 
 /// The pinned hash of every output sample. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const APPLY_F32_DIGEST: u64 = 0;
+const APPLY_F32_DIGEST: u64 = 0x147D_3FA7_0869_ABCC;
 
 #[test]
 fn apply_f32_digest_is_pinned() {

@@ -20,7 +20,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Reading | `parse(&[u8], &ParseOptions) -> Result<Parsed, ParseError>`; `ParseOptions { strict, max_3d_size, max_1d_size }` | DEC-005 |
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `WriteOptions { dialect, precision }`; `Precision::{Fixed(0..=9), RoundTrip}` (default `Fixed(6)`) (SPEC-011) | DEC-007 |
 | Evaluation | `Lut1d::eval(rgb) -> [f32; 3]` (SPEC-015); `Lut3d::eval(rgb, Interp)` and `Cube::eval(rgb, Interp)` (SPEC-016); `#[non_exhaustive] Interp`, `Trilinear` and `Tetrahedral` (SPEC-018) | DEC-006 |
-| Apply | `Cube::apply_f32/u16/u8`, `Layout::{Rgb, Rgba, Bgra}`, `Apply`, `Strength::{Uniform, PerPixel}` | DEC-006 |
+| Apply | `Cube::apply_f32` (SPEC-019); `Cube::apply_u16/u8` (SPEC-020); `Layout::{Rgb, Rgba, Bgra}`, `Apply`, `Strength::{Uniform, PerPixel}`, `ApplyError` | DEC-006 |
 | GPU | `to_rgba_f32`, `to_rgba_f16_bits` (errors on overflow), `to_rgba_f16_bits_saturating` | DEC-008 |
 
 ## Table types (shipped by SPEC-003)
@@ -390,11 +390,69 @@ three in CI, in debug and release on the native legs.
 - **Against OpenColorIO.** Within DEC-009's per-sample rule on all 50 accepted corpus files
   (`oracle/per_sample.sh --interp tetrahedral`; see `oracle/FINDINGS.md`).
 
+## Apply (SPEC-019)
+
+```rust
+impl Cube {
+    pub fn apply_f32(&self, px: &mut [f32], layout: Layout, opts: &Apply) -> Result<(), ApplyError>;
+}
+#[non_exhaustive] pub enum Layout { Rgb, Rgba, Bgra }
+pub struct Apply<'m> { pub interp: Interp, pub strength: Strength<'m> }
+#[non_exhaustive] pub enum Strength<'m> { Uniform(f32), PerPixel(&'m [f32]) }
+#[non_exhaustive] pub enum ApplyError {
+    Length { len: usize, channels: u8 },
+    StrengthLength { pixels: usize, found: usize },
+}
+```
+
+`Apply` has public fields and no `Default`, so callers build it with a struct literal.
+`apply_f32` evaluates every pixel of an interleaved buffer in place, on `Cube::eval`
+(`interp` goes to it unchanged; a 1D table ignores it). It never panics.
+
+- **Layouts.** `Rgb` is three samples per pixel (R, G, B), `Rgba` four (R, G, B, A) and `Bgra`
+  four (B, G, R, A). A `Bgra` pixel's colour reaches `Cube::eval` as `[R, G, B]` and each result
+  is written back to the sample it came from.
+- **Alpha.** The fourth sample is never read or written, so its bits, a NaN payload included,
+  are unchanged. It is not blended and not clamped.
+- **Strength clamp, per value.** NaN and anything not above 0 (`-0.0` and `-inf` included)
+  become 0; anything at or above 1 (`+inf` included) becomes 1; everything else is kept. The
+  three channels of a pixel share one strength.
+- **The blend**, per colour channel, with `s` the clamped strength, `x` the input sample and `y`
+  the cube's output for the pixel:
+  - `s == 0`: the pixel is left untouched (not written, and the cube is not evaluated);
+  - `s == 1`: `y` is written as it is;
+  - otherwise `x + (s * (y - x))`, in that order and never fused. The output is not clamped.
+
+  So strength 0 changes no bit, for any input including `-0.0`, NaN payloads and infinities, and
+  strength 1 writes exactly `Cube::eval`'s output. A pixel the cube returns unchanged stays
+  unchanged at every strength.
+- **Checks, before any write.** `px.len()` not a multiple of the layout's channels is
+  `Length { len, channels }`. Then, with `PerPixel(m)`, `m.len()` differing from the pixel count
+  is `StrengthLength { pixels, found }`. When both fail, `Length` is returned. On either error
+  the buffer is unchanged. An empty buffer is `Ok(())`, with `Uniform` or an empty slice; a
+  slice the length of `px` rather than the pixel count is refused. `Display` is one line.
+- **Non-finite input inside (0, 1).** The formula is not special-cased. A NaN or infinite
+  colour sample gives NaN at a strength inside (0, 1), although the cube maps such a sample to
+  a finite value (the identity table maps NaN, `+inf` and `-inf` to 0, 1 and 0), which `s == 1`
+  writes. Which NaN is produced is not specified (DEC-006 relies on no NaN payload); at `s == 0`
+  and `s == 1` the result is exact.
+- **Overflow of `y - x`.** For finite samples of opposite sign near `f32::MAX` (for example
+  `x = 3e38`, `y = -3e38`) `y - x` overflows, and a strength inside (0, 1) gives an infinite
+  result. The two ends are still exact.
+- **Why the exact ends.** The literal formula alone is not the cube's output at `s = 1` on about
+  44% of wide-range inputs, and it changes a non-finite pixel at `s = 0`. The lerp form
+  `(x * (1 - s)) + (y * s)` is exact at both ends, but moves a pixel the cube leaves unchanged
+  on about 18% of inputs and can overshoot. The chosen form keeps the literal formula's bounds
+  inside (0, 1) and is exact at both ends; its branches are on `s` only, which a shader can
+  match.
+- **Pinned by** `tests/apply_f32.rs`, including `APPLY_F32_DIGEST` (one literal on x86_64,
+  aarch64 and wasm32; a NaN colour sample is hashed as one value).
+
 ## Errors
 
 `ParseError { line, column, kind }` with a `#[non_exhaustive]` `kind`; warnings carry the
 same position and a `WarningKind`. `Display` is one line suitable for a CLI. Constructors
-return `SizeError` / `TableError`; `apply_*` returns `ApplyError` on a length mismatch;
+return `SizeError` / `TableError`; `apply_*` returns `ApplyError` on a length mismatch (`#[non_exhaustive]`, one-line `Display`; see "Apply");
 `write` returns `WriteError` (`#[non_exhaustive]`, `Send + Sync`, one-line `Display`; see "Writing"). No public function panics on any input (DEC-003).
 
 ### Position rules, for every kind (SPEC-010)
