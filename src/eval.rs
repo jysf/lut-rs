@@ -119,9 +119,65 @@ pub(crate) fn trilinear(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
     ]
 }
 
+/// The tetrahedral step (DEC-006): the six tetrahedra of ACES CLF Appendix A, in the weighted-sum
+/// form.
+///
+/// `corners` and `f` are those of [`trilinear`]. The tetrahedron is picked by ordering the three
+/// fractions, largest first, with non-strict comparisons and red before green before blue at a
+/// tie. Write `a >= b >= c` for the fractions in that order and `c000`, `c1`, `c2`, `c111` for
+/// the corners along the path (`c1` steps the first axis, `c2` the first two). Each output
+/// channel is
+///
+/// `(((1 - a) * c000) + ((a - b) * c1)) + ((b - c) * c2)) + (c * c111)`
+///
+/// The four weights `1 - a`, `a - b`, `b - c` and `c` are formed first, and the products are
+/// summed left to right, never fused and never reordered. The result is never clamped.
+///
+/// CLF writes its tests strictly, so that a tie falls to its last case, which for some ties
+/// lies outside the point's tetrahedron; the comparisons here are non-strict. At a tie either
+/// adjacent tetrahedron gives the same bits, because the weight `a - b` (or `b - c`) is zero
+/// and the extra corner's term is a zero. On the neutral axis (`fr = fg = fb`) the weights are
+/// `1 - f`, 0, 0 and `f`, which is [`lerp`] between `c000` and `c111`.
+pub(crate) fn tetrahedral(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
+    let [fr, fg, fb] = f;
+    let [v000, v100, v010, v110, v001, v101, v011, v111] = *corners;
+    // The fractions in order, and the two middle corners of the path.
+    let (a, b, c, c1, c2) = if fr >= fg {
+        if fg >= fb {
+            (fr, fg, fb, v100, v110)
+        } else if fr >= fb {
+            (fr, fb, fg, v100, v101)
+        } else {
+            (fb, fr, fg, v001, v101)
+        }
+    } else if fr >= fb {
+        (fg, fr, fb, v010, v110)
+    } else if fg >= fb {
+        (fg, fb, fr, v010, v011)
+    } else {
+        (fb, fg, fr, v001, v011)
+    };
+    // The weights are formed before any product.
+    let w0 = 1.0 - a;
+    let w1 = a - b;
+    let w2 = b - c;
+    let w3 = c;
+    let channel =
+        |p0: f32, p1: f32, p2: f32, p3: f32| (((w0 * p0) + (w1 * p1)) + (w2 * p2)) + (w3 * p3);
+    let [r000, g000, b000] = v000;
+    let [r1, g1, b1] = c1;
+    let [r2, g2, b2] = c2;
+    let [r111, g111, b111] = v111;
+    [
+        channel(r000, r1, r2, r111),
+        channel(g000, g1, g2, g111),
+        channel(b000, b1, b2, b111),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{cell, lerp, map, trilinear};
+    use super::{cell, lerp, map, tetrahedral, trilinear};
 
     #[test]
     fn map_in_range() {
