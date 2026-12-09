@@ -93,12 +93,12 @@ Ordered. IDs are assigned by `just frame-stage STAGE-003` once you confirm the l
 - [x] SPEC-014 (shipped on 2026-12-07) [M] STAGE-002 carry-over patch: run the Linux aarch64 native oracle once, pin the corpus expected outcomes to the brief's cells and DEC-005, verify provenance rows P-01, P-02, P-08 and P-09, and the three SPEC-013 tidy-ups
 - [x] SPEC-015 (shipped on 2026-12-07) [M] Domain mapping, cell selection and 1D evaluation: `Lut1d::eval` under DEC-006, NaN and out-of-domain input, the node-exactness bound measured and stated, and the cross-platform output digest (x86_64, aarch64, wasm32)
 - [x] SPEC-016 (shipped on 2026-12-08) [L] Trilinear 3D and `Cube::eval`: red, green, blue order, shaper then main, affine exactness and the identity bound, `Interp`, and the `eval` fuzz target
-- [ ] SPEC-017 (design) [M] OCIO per-sample oracle: sample-set generator (nodes, cell centres, edges, out-of-domain), comparison script printing max and p99, about 500 samples per accepted corpus file including the Resolve shaper files, shown red; DEC-009's OCIO row amended from measurement (needs trilinear)
+- [x] SPEC-017 (shipped on 2026-12-08) [M] OCIO per-sample oracle: 512 samples per accepted corpus file (50 files) against OCIO 2.6.0, relative above magnitude 1 at 1e-6 with a 2 ULP shaper slack, every rule shown red; DEC-009's OCIO row amended from measurement. Follow-up: pin a negative-shaper file's slack in `persample_run_golden`
 - [ ] SPEC-018 (frame) [L] Tetrahedral: the CLF Appendix A case table and operation order, one tie rule shown to give the same result on every tie, neutral-axis and affine exactness, OCIO per-sample agreement through the harness
 - [ ] SPEC-019 (frame) [M] `apply_f32`: RGB, RGBA and BGRA layouts with alpha untouched, uniform and per-pixel strength (clamped, NaN as 0), `ApplyError` on a length mismatch, strength 0 and 1 properties
 - [ ] SPEC-020 (frame) [L] Integer paths and ffmpeg: `apply_u16` and `apply_u8` bit-equal to `apply_f32` then quantise (half up, saturating), ffmpeg whole-image comparison at `u16` for both interpolations with DEC-009's ffmpeg row amended from measurement, and the `apply_*` fuzz target
 
-**Count:** 3 shipped / 4 active / 0 pending
+**Count:** 4 shipped / 3 active / 0 pending
 
 ## Design Notes
 

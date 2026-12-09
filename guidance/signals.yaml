@@ -380,7 +380,7 @@ signals:
   - id: equivalence-needs-two-faults
     type: lesson
     summary: "Before calling a pre-check redundant (an equivalent mutant), try inputs that also carry a fault a later check reports: the pre-check often decides which error is reported, not whether one is."
-    evidence: "SPEC-011 round 1: the builder called the `_`, `#` and LF pre-checks in key_reason equivalent; keys such as F#Ö and _Ö turn NotUnknownKeyword into NonAscii when they are removed; SPEC-012: applied by the builder (N6, two two-fault inputs listed) and the verifier (three pairings); the claim held; SPEC-015: applied by the builder and the verifier to the four lerp and map survivors (NaN, ±inf, -0.0, subnormal and f32::MAX second faults); the claims held; SPEC-016: the verifier made the unreachable fallback arm reachable with a second fault (fetch(2,1,1)) and 11 tests killed it whichever value the arm returned; the claim held"
+    evidence: "SPEC-011 round 1: the builder called the `_`, `#` and LF pre-checks in key_reason equivalent; keys such as F#Ö and _Ö turn NotUnknownKeyword into NonAscii when they are removed; SPEC-012: applied by the builder (N6, two two-fault inputs listed) and the verifier (three pairings); the claim held; SPEC-015: applied by the builder and the verifier to the four lerp and map survivors (NaN, ±inf, -0.0, subnormal and f32::MAX second faults); the claims held; SPEC-016: the verifier made the unreachable fallback arm reachable with a second fault (fetch(2,1,1)) and 11 tests killed it whichever value the arm returned; the claim held; SPEC-017: ex_assert_removed (with a wrong base, and with a wrong-stage slack) and drv_slack_always (with a nonzero non-shaped slack) were both killed as two-fault pairs; the claims held"
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
@@ -391,7 +391,7 @@ signals:
   - id: estimate-low-by-half
     type: process-debt
     summary: "tokens_estimate at design has come in about half the actual for two specs running; the design estimate should count the oracle scripts, fuzz targets and gate cases as separate work."
-    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012); SPEC-014: 55M estimated, 57.66M actual (about 5% over); SPEC-015: 50M estimated, 26.70M actual (about half, the first over-estimate; no oracle work and one verify round); SPEC-016: 45M estimated, 43.29M actual (about 4% under, one verify round)"
+    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012); SPEC-014: 55M estimated, 57.66M actual (about 5% over); SPEC-015: 50M estimated, 26.70M actual (about half, the first over-estimate; no oracle work and one verify round); SPEC-016: 45M estimated, 43.29M actual (about 4% under, one verify round); SPEC-017: 50M estimated, 50.16M actual (on estimate, one verify round)"
     bar: null
     status: open
     disposition_at: project-close
@@ -424,7 +424,7 @@ signals:
   - id: commutative-mutant-not-a-kill
     type: lesson
     summary: "A spec's Nearest wrong behaviour list should not claim that reordering a commutative IEEE operation (addition or multiplication of non-NaN operands) changes a result; such mutants are equivalent by construction, and a verifier following the list literally would punch-list them."
-    evidence: "SPEC-015: item 3 said the lerp with its terms added in the other order fails the digest; the builder and the verifier both showed it is bit-identical (400 million random inputs plus an edge grid); SPEC-016: the spec made no such claim, and the verifier recorded the reordered lerp terms as equivalent by construction"
+    evidence: "SPEC-015: item 3 said the lerp with its terms added in the other order fails the digest; the builder and the verifier both showed it is bit-identical (400 million random inputs plus an edge grid); SPEC-016: the spec made no such claim, and the verifier recorded the reordered lerp terms as equivalent by construction; SPEC-017: the same holds end to end, green before red passes the OCIO per-sample oracle on all 50 files because only the rounding moves, and SPEC-016's digests pin the order"
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
@@ -443,3 +443,14 @@ signals:
     last_touched: 2026-12-08
     raised_by: claude
     notes: "Candidate line for guidance/toolchain-brief.md. N=1 (one spec, two agents)."
+  - id: tolerance-text-from-grep
+    type: process-debt
+    summary: "A spec that edits a stated figure (a tolerance, a bound) should list every place it appears from a grep for the figure, not from a reading of the documents."
+    evidence: "SPEC-017: fact 11 named brief lines 435 and 492 in projects/.../brief.md; they are in docs/brief/lut-rs-technical-brief.md, and line 488 (LUT-002) also stated the old 1e-5. The builder found the file, the verifier found line 488."
+    bar: null
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-08
+    last_touched: 2026-12-08
+    raised_by: claude
+    notes: "Candidate addition to the spec template's design-probe guidance. N=1."
