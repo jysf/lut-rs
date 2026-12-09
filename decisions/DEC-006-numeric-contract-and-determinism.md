@@ -46,7 +46,7 @@ Evaluation, apply and bake paths follow the numeric contract in the technical br
 - **Integer paths.** `v / max` to `f32`, evaluate, blend, clamp to [0, max], then round half up (`(x + 0.5) as u32` on a non-negative value, which equals half away from zero). The `u8` and `u16` results equal `apply_f32` followed by the same quantisation, bit for bit.
 - **`bake` node coordinates.** Node `k` of `N` is `lo + (hi - lo) * (k as f32 / (N - 1) as f32)`, with the first and last nodes set exactly to `lo` and `hi`.
 - **Node exactness.** Results at exact grid nodes are exact only when `s` computes to an integer; otherwise they are within a bound measured by the evaluation specs.
-- **Determinism.** Only IEEE-754 basic operations (`+ - * /`), comparisons and conversions on evaluation, writing and conversion paths. No transcendental functions, no `mul_add`, no reliance on NaN payloads, and no `f32::floor`/`round`/`trunc` (unavailable in `core`). Output is bit-identical on x86_64, aarch64 and wasm32.
+- **Determinism.** Only IEEE-754 basic operations (`+ - * /`), comparisons and conversions on evaluation, writing and conversion paths. No transcendental functions, no `mul_add`, no reliance on NaN payloads, and no `f32::floor`/`round`/`trunc` (unavailable in `core`). Output is bit-identical on x86_64, aarch64 and wasm32, except the bits of a NaN result. A NaN result arises only from non-finite input, for example `inf - inf` in a strength blend, and which NaN the hardware produces is not specified (decided 2026-12-09, SPEC-019).
 
 ## Context
 

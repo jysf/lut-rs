@@ -105,6 +105,8 @@ The design probe (facts 1 and 2) showed why:
 
 DEC-006's strength line is amended in this design PR, with the user's approval (see "Decision edit").
 
+**NaN bits (2026-12-09, after the build).** An infinite colour sample at a strength inside (0, 1) computes `inf - inf`, a NaN whose bits differ between x86_64 and aarch64. The user kept the formula as it is, with no canonicalising branch, and DEC-006's determinism line now reads "bit-identical on x86_64, aarch64 and wasm32, except the bits of a NaN result". The digest hashes a NaN colour sample as one value, and the tests check such a sample with `is_nan()`. Every other comparison stays on bits.
+
 ## Verified at design time (AGENTS.md section 15 probe)
 
 Each fact was checked on `main` at `fe44422`, on macOS arm64. The probe crate is not committed. STOP if any fact has moved or differs.
