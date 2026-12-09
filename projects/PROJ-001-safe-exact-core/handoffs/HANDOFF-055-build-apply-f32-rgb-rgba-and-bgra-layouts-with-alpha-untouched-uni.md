@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 11144656               # REAL combined count — what cost-audit reads
+  tokens_total: 17492414               # REAL combined count — what cost-audit reads
   estimated_usd: null              # no list rate for this model in docs/cost-tracking.md, so not priced
   duration_minutes: null
   branch: feat/spec-019-apply-f32
   pr: 95
   completed_at: 2026-12-09
-  notes: "Measured from this agent's own transcript (subagents/agent-aeae04752ec0edc2a.jsonl), each message.id once, largest output_tokens, taken before the final handback commit: a floor. Re-sum with just handback-sync."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-aeae04752ec0edc2a, 98 messages, each message.id once with its largest output_tokens): 17,492,414, including the CI wait after the handback. The builder reported a floor of 11,144,656. estimated_usd is null because the per-model rates were not looked up."
+  synced_at: 2026-12-09
 ---
 
 # HANDOFF-055: `apply_f32`
