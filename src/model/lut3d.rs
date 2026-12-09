@@ -113,6 +113,8 @@ impl Lut3d {
         // No wildcard arm: a new variant must be handled here before the crate builds.
         match interp {
             Interp::Trilinear => self.eval_trilinear(rgb),
+            // STUB (tests-first commit): returns the input.
+            Interp::Tetrahedral => rgb,
         }
     }
 

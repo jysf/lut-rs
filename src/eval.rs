@@ -35,6 +35,8 @@
 pub enum Interp {
     /// Linear along red, then green, then blue (DEC-006).
     Trilinear,
+    /// The six tetrahedra of ACES CLF Appendix A (DEC-006).
+    Tetrahedral,
 }
 
 /// Maps one input channel into [0, 1] (DEC-006).

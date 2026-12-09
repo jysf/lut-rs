@@ -298,7 +298,7 @@ run_selftest() {
         }
         END { printf "worst=%s worst_file=%s slack_used=%d\n", worst_text, worst_file, used }
     ' "$T/out" >"$T/want-summary"
-    grep -q "^PERSAMPLE files=50 pass=50 $(cat "$T/want-summary")\$" "$T/out" ||
+    grep -q "^PERSAMPLE files=50 pass=50 $(cat "$T/want-summary") interp=trilinear\$" "$T/out" ||
         fail "persample_control: the summary is not $(cat "$T/want-summary"): $(tail -n 1 "$T/out")"
 
     # bump:2e-6 raises the first finite output component by 2e-6 * max(1, |v|), over the bound of 1e-6.
@@ -330,6 +330,32 @@ run_selftest() {
     # neither separable nor affine.
     case_run persample_wrong_interp_control 0 ok PERSAMPLE_ONLY=tier2/iridas_acescg_to_srgb_17.cube --
     case_run persample_wrong_interp 1 max_rel PERSAMPLE_ONLY=tier2/iridas_acescg_to_srgb_17.cube PERSAMPLE_OCIO_INTERP=tetrahedral --
+
+    # SPEC-018: tetrahedral. OCIO is asked for tetrahedral on files with a 3D table and for linear on
+    # 1D files (which have one interpolation), and lut-rs runs the same interpolation, in the result
+    # and in the slack. Each fault below sits next to a control that passes.
+    case_run persample_tetra_control 0 ok -- --interp tetrahedral
+    grep -q '^PERSAMPLE files=50 pass=50 .* interp=tetrahedral$' "$T/out" ||
+        fail "persample_tetra_control: no PERSAMPLE summary of 50 passing files with interp=tetrahedral: $(tail -n 1 "$T/out")"
+    IRIDAS=tier2/iridas_acescg_to_srgb_17.cube
+    case_run persample_tetra_lutrs_trilinear_control 0 ok PERSAMPLE_ONLY=$IRIDAS -- --interp tetrahedral
+    # lut-rs trilinear against OCIO tetrahedral: the nearest wrong run of a tetrahedral check.
+    case_run persample_tetra_lutrs_trilinear 1 max_rel PERSAMPLE_ONLY=$IRIDAS PERSAMPLE_LUTRS_INTERP=trilinear -- --interp tetrahedral
+    case_run persample_tetra_slack_wrong_interp_control 0 ok PERSAMPLE_ONLY=$SHAPER -- --interp tetrahedral
+    # The slack worked out with trilinear during a tetrahedral run is the wrong slack for this file.
+    case_run persample_tetra_slack_wrong_interp 1 max_rel PERSAMPLE_ONLY=$SHAPER LUT_RS_ORACLE_FAULT=slack-trilinear -- --interp tetrahedral
+    # A 1D file in a tetrahedral run reaches OCIO as linear (the driver reads the selection back
+    # from the transform and exits 2 on a mismatch); asking OCIO for tetrahedral there is refused.
+    case_run persample_tetra_d1_linear 0 ok PERSAMPLE_ONLY=tier1/identity_1d_17.cube -- --interp tetrahedral
+    case_run persample_tetra_d1_asked_tetrahedral 2 harness PERSAMPLE_ONLY=tier1/identity_1d_17.cube PERSAMPLE_OCIO_INTERP=tetrahedral -- --interp tetrahedral
+    grep -q "tetrahedral' for a 1D LUT" "$T/out" || fail "persample_tetra_d1_asked_tetrahedral: ocio-eval's refusal is not in the output: $(tail -n 3 "$T/out")"
+    # A file whose size keywords come in the other order (3D before 1D) is a 3D file for OCIO too.
+    case_run persample_header_order 0 ok PERSAMPLE_ONLY=tier1/shaper_3d_reversed.cube -- --interp tetrahedral
+    # The summary names the interpolation of the run.
+    case_run persample_interp_in_summary_tetrahedral 0 ok PERSAMPLE_ONLY=tier1/identity_2.cube -- --interp tetrahedral
+    grep -q '^PERSAMPLE .* interp=tetrahedral$' "$T/out" || fail "persample_interp_in_summary: the tetrahedral summary has no interp=tetrahedral: $(tail -n 1 "$T/out")"
+    case_run persample_interp_in_summary_trilinear 0 ok PERSAMPLE_ONLY=tier1/identity_2.cube -- --interp trilinear
+    grep -q '^PERSAMPLE .* interp=trilinear$' "$T/out" || fail "persample_interp_in_summary: the trilinear summary has no interp=trilinear: $(tail -n 1 "$T/out")"
 
     # A class missing from the sample set.
     case_run persample_missing_class 1 sample_classes PERSAMPLE_ONLY=tier1/identity_2.cube LUT_RS_ORACLE_FAULT=drop-class:node --
