@@ -388,10 +388,14 @@ open(out, "wb").write(data)'
     floor_case compare_floor_middle 0 ok 0.5 32768
     # A one-sided check would pass the case on the other side of each pair above.
     floor_case compare_floor_both_sides 1 floor_low "$HIGH_EDGE dn:$LOW_EDGE" "40000 40000"
+    # Both ends violated at once: low is reported first, and both are counted.
+    floor_case compare_floor_both_violated 1 floor_low "up:$HIGH_EDGE dn:$LOW_EDGE" "40000 40000"
+    [ "$(kind_field "$T/out" floor outside)" = 2 ] || fail "compare_floor_both_violated: outside is $(kind_field "$T/out" floor outside), wanted 2"
     # The clamp to [0, scale]: an output above 1 or below 0 is compared as 65536 and 0.
     floor_case compare_floor_clamp_high 0 ok 2.0 65535
     floor_case compare_floor_clamp_low 0 ok -0.5 0
     floor_case compare_floor_nonfinite 1 nonfinite "0.5 nan" "32768 32768"
+    [ "$(kind_field "$T/out" floor outside)" = 1 ] || fail "compare_floor_nonfinite: outside is $(kind_field "$T/out" floor outside), wanted 1 (the NaN)"
     floor_case compare_floor_length 2 length "0.5 0.5" 32768
     floor_case compare_floor_n_counts 0 ok "0.25 0.5 0.75" "16384 32768 49152"
     # The extremes it reports are the smallest and the largest x - b (both at the edges here).
@@ -461,6 +465,9 @@ open(out, "wb").write(data)'
     case_run perimage_floor_low 1 floor_low PERIMAGE_ONLY=$IRIDAS LUT_RS_ORACLE_FAULT=floor_down --
     grep -q 'reason=ok' "$T/out" || fail "perimage_floor_low: the u16 check should still pass: $(tail -n 3 "$T/out")"
     if grep -q 'reason=floor_high' "$T/out"; then fail "perimage_floor_low: the fault also tripped floor_high"; fi
+    case_run perimage_codes_zero 0 ok PERIMAGE_ONLY=$IRIDAS LUT_RS_ORACLE_FAULT=codes_up:0 --
+    # One code more than the baseline's own worst sample is already over the bound of 1.
+    case_run perimage_codes_one 1 max_codes PERIMAGE_ONLY=$IRIDAS LUT_RS_ORACLE_FAULT=codes_up:1 --
     case_run perimage_codes 1 max_codes PERIMAGE_ONLY=$IRIDAS LUT_RS_ORACLE_FAULT=codes_up --
     grep -q 'reason=floor' "$T/out" && fail "perimage_codes: the fault also tripped the floor check: $(tail -n 3 "$T/out")"
 
@@ -479,6 +486,9 @@ open(out, "wb").write(data)'
     # A file that ffmpeg refuses, listed as `differs`.
     awk -F'\t' -v OFS='\t' '$1 == "tier1/input_range_only.cube" { $2 = "differs" } { print }' \
         "$here/ffmpeg_exclusions.tsv" >"$T/excl-refused-as-differs.tsv"
+    # input_range_only (ffmpeg refuses it) kept, with identity_17 listed in its place.
+    awk -F'\t' -v OFS='\t' '$1 == "tier1/input_range_only.cube" { $1 = "tier1/identity_17.cube"; $2 = "differs" } { print }' \
+        "$here/ffmpeg_exclusions.tsv" >"$T/excl-kept-refused.tsv"
     # An 11th row.
     { cat "$here/ffmpeg_exclusions.tsv"; printf 'tier1/identity_2.cube\tdiffers\tnot a real reason\n'; } >"$T/excl-eleven.tsv"
     for f in excl-moved excl-refused excl-refused-as-differs excl-eleven; do
@@ -490,6 +500,9 @@ open(out, "wb").write(data)'
     grep -q 'exclusion_moved tier1/domain_only.cube' "$T/out" || fail "perimage_exclusion_refused: the file is not named: $(tail -n 2 "$T/out")"
     case_run perimage_exclusion_refused_as_differs 1 exclusion_moved PERIMAGE_ONLY=tier1/input_range_only.cube "PERIMAGE_EXCLUSIONS=$T/excl-refused-as-differs.tsv" --
     case_run perimage_exclusion_control 0 ok PERIMAGE_ONLY=tier1/domain_only.cube --
+    # A file in the 40 that ffmpeg refuses fails the run (and does not count as a pass).
+    case_run perimage_ffmpeg_refused 1 ffmpeg_refused PERIMAGE_ONLY=tier1/input_range_only.cube "PERIMAGE_EXCLUSIONS=$T/excl-kept-refused.tsv" --
+    grep -q 'pass=0' "$T/out" || fail "perimage_ffmpeg_refused: a refused file counted as a pass: $(tail -n 1 "$T/out")"
     # The file count: the exclusion list has an 11th row.
     case_run perimage_file_count 1 file_count PERIMAGE_ONLY=$IRIDAS "PERIMAGE_EXCLUSIONS=$T/excl-eleven.tsv" --
     grep -q 'got 11 excluded files' "$T/out" || fail "perimage_file_count: the message does not give the count: $(tail -n 2 "$T/out")"

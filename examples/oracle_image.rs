@@ -16,7 +16,7 @@
 //!
 //! - `floor_up`: every `f32` output has 0.1 code (`0.1 / 65535`) added;
 //! - `floor_down`: every `f32` output has 0.1 code subtracted;
-//! - `codes_up`: every `u16` output sample has 2 codes added, saturating.
+//! - `codes_up`: every `u16` output sample has 2 codes added, saturating (`codes_up:<n>` adds `n`).
 //!
 //! Exit codes: 0 done, 2 a usage, input or fault error (message on stderr), the same code
 //! `examples/oracle_samples.rs` uses, which no real run of the comparison produces.
@@ -41,7 +41,8 @@ enum Fault {
     None,
     FloorUp,
     FloorDown,
-    CodesUp,
+    /// Adds this many codes (2 for the bare `codes_up`).
+    CodesUp(u16),
 }
 
 fn fail(message: &str) -> ! {
@@ -55,7 +56,11 @@ fn parse_fault() -> Fault {
         "" => Fault::None,
         "floor_up" => Fault::FloorUp,
         "floor_down" => Fault::FloorDown,
-        "codes_up" => Fault::CodesUp,
+        "codes_up" => Fault::CodesUp(2),
+        _ if raw.starts_with("codes_up:") => match raw["codes_up:".len()..].parse::<u16>() {
+            Ok(n) => Fault::CodesUp(n),
+            Err(_) => fail(&format!("bad code count in LUT_RS_ORACLE_FAULT={raw}")),
+        },
         _ => fail(&format!("unknown LUT_RS_ORACLE_FAULT={raw}")),
     }
 }
@@ -108,9 +113,9 @@ fn main() {
     if let Err(e) = cube.apply_u16(&mut ints, Layout::Rgb, &opts) {
         fail(&format!("apply_u16 failed: {e}"));
     }
-    if fault == Fault::CodesUp {
+    if let Fault::CodesUp(n) = fault {
         for v in &mut ints {
-            *v = v.saturating_add(2);
+            *v = v.saturating_add(n);
         }
     }
     write_file(
@@ -129,7 +134,7 @@ fn main() {
     match fault {
         Fault::FloorUp => floats.iter_mut().for_each(|y| *y += tenth_of_a_code),
         Fault::FloorDown => floats.iter_mut().for_each(|y| *y -= tenth_of_a_code),
-        Fault::None | Fault::CodesUp => {}
+        Fault::None | Fault::CodesUp(_) => {}
     }
     write_file(
         out_f32,

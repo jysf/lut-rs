@@ -346,3 +346,20 @@ Other runners of the same run (same bound, same 50 files, all pass):
   differs from lut-rs by one rounding on those platforms. Every difference is at most 1.79e-7 (the
   worst non-shaped file, `tier1/out_of_range.cube`), and the shaper file has max e 1.27e-4 with
   `slack_used` 51.
+
+## Per-image agreement with ffmpeg (SPEC-020)
+
+`oracle/per_image.sh` runs `apply_u16` on a generated 256x256 image against ffmpeg's `lut3d` or `lut1d`
+(40 files; 10 are excluded and re-checked each run, see `oracle/ffmpeg_exclusions.tsv`). A file passes when
+the u16 codes are within 1 of ffmpeg's and `x - b` lies in [-0.05, 1.05] (x is the f32 output times 65535,
+clamped to [0, 65535]; b is ffmpeg's code). ffmpeg rounds down and lut-rs rounds half up.
+
+Local run (macOS arm64, ffmpeg from the oracle cache):
+
+```
+PERIMAGE files=40 pass=40 worst_low=-0.021232 worst_high=1.017063 worst_file=tier1/out_of_range.cube excluded=10 interp=trilinear
+PERIMAGE files=40 pass=40 worst_low=-0.036797 worst_high=1.024241 worst_file=tier1/out_of_range.cube excluded=10 interp=tetrahedral
+```
+
+`tier1/whitespace_padding.cube` and `tier1/keyword_case.cube` are 3D files of size 2, not 1D: ffmpeg's
+`lut3d` refuses them ("3D LUT is empty") and `lut1d` says "1D LUT is empty". They stay excluded as `refused`.
