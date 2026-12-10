@@ -1,0 +1,235 @@
+---
+# Maps to ContextCore task.* semantic conventions.
+# Build and verify run as separate agents (usually fresh Claude sessions
+# or subagents) — context for them lives in handoffs/HANDOFF-*.md, not in
+# the spec itself.
+
+task:
+  id: SPEC-021
+  type: story                      # epic | story | task | bug | chore
+  cycle: design                    # frame | design | build | verify | ship
+  blocked: false
+  priority: medium                 # critical | high | medium | low
+  complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
+                                   #   (XL/XXL almost certainly means it's a stage, not a spec)
+  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+                                   #   Expected-vs-actual drift is what `just calibration` reads.
+  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+                                   #   cycle, stamped by `just advance-cycle` when the spec leaves
+                                   #   verify (same three verdicts Prompt 4 already returns).
+                                   #   Recorded in front-matter, not just prose, so "verify never
+                                   #   rejects anything" stops being a hunch and becomes a number.
+  verify_rounds: []                # every verify outcome, oldest first, appended by
+                                   #   `just advance-cycle` each time the spec leaves verify.
+                                   #   verify_verdict keeps only the LAST one, so a spec sent
+                                   #   back and then approved read as "approved": irradiance's
+                                   #   field showed 1 pushback where its handoffs showed 5.
+
+project:
+  id: PROJ-001
+  stage: STAGE-004
+repo:
+  id: lut-rs
+
+handoff:
+  from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
+  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
+  created_at: null
+
+references:
+  decisions: [DEC-009, DEC-011, DEC-012]
+  constraints: [test-before-implementation, public-friendly-content, zero-runtime-dependencies]
+  related_specs: [SPEC-017, SPEC-020]
+
+# Blocking dependencies: specs that must SHIP before this one can start.
+# Distinct from references.related_specs (informational). Feeds the ready-set
+# (`just ready`) and safe fan-out. Optional; [] = no blockers.
+depends_on: []                     # e.g. [SPEC-002]
+
+# Fan-out lease — who/what holds this spec now (`just claim` / `just unclaim`).
+# Advisory; null = free. The hard lock for parallel agents is the worktree/branch.
+claimed_by: null
+
+# One sentence on what this spec contributes to its stage's
+# value_contribution. For plumbing: "infrastructure enabling
+# STAGE-004's <capability>". Optional; null is acceptable.
+value_link: "Closes the two oracle-harness gaps STAGE-003 left, so the v0.1 release can cite oracle checks whose thresholds are each pinned by a red case."
+
+# Self-reported AI cost per cycle. Each cycle (design, build, verify,
+# ship) appends one entry to sessions[]. Totals are computed at ship.
+# Record a REAL tokens_total for metered cycles (build/verify) — the agent
+# that runs the cycle writes it from its own interface (/cost, the API
+# usage object, or its tool's report). Only un-metered main-loop cycles
+# (design/ship) may be null-with-note. `just cost-audit` enforces this on
+# shipped specs. See AGENTS.md §4 and docs/cost-tracking.md. interface:
+# claude-code | claude-ai | api | ollama | other.
+cost:
+  # Optional PREDICTION of the total tokens this spec will take, set at
+  # design. Never a gate — its only job is to be compared with the actual
+  # below (`just calibration`), so you learn whether you systematically
+  # under- or over-estimate. null = didn't predict.
+  tokens_estimate: 20000000
+  sessions: []
+  totals:
+    tokens_total: 0
+    estimated_usd: 0
+    session_count: 0
+---
+
+# SPEC-021: STAGE-003 carry-over patch: pin the ffmpeg harness's `DIFFERS_MIN_OUTSIDE`, `FLOOR_HIGH` and `FLOOR_LOW` to their exact values, and pin a negative-shaper file's slack in `persample_run_golden`
+
+## Context
+
+STAGE-004's first spec, a patch like SPEC-014 was for STAGE-003. Two verify rounds left oracle-harness constants that no case pins exactly. None of them lets a wrong result pass on today's corpus, but the v0.1 release (SPEC-026) cites these checks as evidence, so each threshold should have a red case on both sides.
+
+- **SPEC-020, `oracle/per_image.sh`** (HANDOFF-058, residue H7, H8 and H15):
+  - `DIFFERS_MIN_OUTSIDE=1000`: changing it to 0, or `-gt` to `-ge`, survives, because no file has between 1 and 1000 samples outside the bound. Every `differs` file has 108,925 or more.
+  - `FLOOR_HIGH=1.05`: changing it to 1.06 survives, because the self-test's `floor_up` fault moves the output by 0.1 code, so it pins the constant only to about ±0.1. `FLOOR_LOW` is pinned only to -0.06 (H16).
+- **SPEC-017, `oracle/per_sample.sh`** (HANDOFF-052, survivors `ex_step_sign` and `ex_step_neg_rebuild`, and dropping either ±1 ULP step): the shaper slack's negative branch in `examples/oracle_samples.rs` (`ordered` and `step_ulp`) is never reached, because no corpus shaper output is negative. HANDOFF-052's verifier showed that on a crafted shaped file (shaper outputs in [-1, 1], a ×1000 table), either sign mutant raises the slack to 1000, which would hide any fault. The shipped code matched an independent `next_up`/`next_down` slack bit for bit (max 1.2e-4).
+
+`H1` (`SKIP_AT` 2^31 - 1) stays accepted residue: `f32` values near 2^31 are multiples of 128, so no output times 65535 lies in [2^31 - 1, 2^31).
+
+## Goal
+
+Each of `DIFFERS_MIN_OUTSIDE`, `FLOOR_HIGH` and `FLOOR_LOW` in `per_image.sh` has self-test cases on both sides of its exact value. `persample_run_golden` pins the slack and output of a crafted shaped file with negative shaper outputs, so the mutants listed above go red.
+
+## Verified at design time
+
+- **The hooks exist.**
+  - `examples/oracle_image.rs` reads `LUT_RS_ORACLE_FAULT`, which offers `floor_up` (adds 0.1 code to every `f32` output), `codes_up` and `codes_up:<n>`.
+  - `per_image.sh` has the self-test-only `PERIMAGE_EXTRA_DIR`. SPEC-020 used it to compare constant tables on both sides of `SKIP_AT` (`perimage_skip_threshold_below` and `_above`).
+  - `per_sample.sh`'s `persample_run_golden` pins `out.f32` and `slack.f32` checksums for the Resolve shaper file under both interpolations.
+- **Where the exclusion check counts samples.** It reads `outside=` from `compare-floor` (`per_image.sh` around line 262), and treats a `differs` row as held only when `rc_floor == 1` and `outside > DIFFERS_MIN_OUTSIDE`.
+- **The corpus is not touched.** The 50, 10 and 40 counts are pinned, so the crafted files are written to the self-test's temporary directory.
+
+## Inputs
+
+- `oracle/per_image.sh` (constants, the exclusion re-check, `--selftest`), `oracle/oracle.py` (`compare-floor`), `examples/oracle_image.rs` (the faults).
+- `oracle/per_sample.sh` (`persample_run_golden`), `examples/oracle_samples.rs` (`ordered`, `step_ulp`, `shaped_eval`).
+- HANDOFF-052 (its `ex_step_*` survivors and the crafted-file measurement) and HANDOFF-058 (H7, H8, H15 and H16).
+
+## Outputs
+
+- **`examples/oracle_image.rs`:**
+  - `floor_up:<codes>` adds a given number of codes, an `f32`, possibly negative, to every `f32` output. Bare `floor_up` stays 0.1 code.
+  - `floor_out:<n>` adds 2 codes to the first `n` `f32` output samples, in buffer order, and leaves the rest alone. `n` is a `u32`. A value that does not parse exits with the existing usage failure.
+  - The module doc lists both new faults.
+- **`oracle/per_image.sh --selftest`:** the new cases below, and the comment on each constant naming the cases that pin it.
+- **`oracle/per_sample.sh` self-test:**
+  - a crafted shaped file written to the temporary directory: a 1D shaper whose outputs span [-1, 1], including negative values, and a 3D table scaled by 1000;
+  - its `out.f32` and `slack.f32` checksums pinned in `persample_run_golden`, for trilinear and tetrahedral.
+- **`oracle/FINDINGS.md`:** a short SPEC-021 note recording the measured values the cases rest on.
+- **No library change.** `src/` is untouched, and every digest stays the same.
+
+## Behaviour
+
+**`FLOOR_HIGH` and `FLOOR_LOW` cases.** Use a constant table through `PERIMAGE_EXTRA_DIR`. Choose the constant `c` so that lut-rs's `c * 65535` sits just above an integer `k`, and confirm by measurement on every oracle job that ffmpeg's code is `k`. With `floor_up:<d>`, `x - b` is then `frac + d` on every sample, the same on every platform. Four cases, each with a margin of 0.001 or less:
+
+| case | `x - b` | expected |
+|---|---|---|
+| `perimage_floor_high_inside` | at most 1.05, within 0.001 of it | `reason=ok` |
+| `perimage_floor_high_outside` | above 1.05, within 0.001 of it | `reason=floor_high` |
+| `perimage_floor_low_inside` | at least -0.05, within 0.001 of it | `reason=ok` |
+| `perimage_floor_low_outside` | below -0.05, within 0.001 of it | `reason=floor_low` |
+
+Each case also asserts the `max_d` or `min_d` it printed, so a case cannot pass because of some other sample.
+
+**`DIFFERS_MIN_OUTSIDE` cases.** Take a kept file that agrees, and list it as `differs` in a doctored exclusions file (as `perimage_exclusion_moved` does). Run it with `floor_out:<n>`:
+
+| case | `n` | expected |
+|---|---|---|
+| `perimage_differs_at_threshold` | 1000 | `reason=exclusion_moved` |
+| `perimage_differs_above_threshold` | 1001 | the exclusion holds, `reason=ok` |
+
+Each case asserts `outside=<n>` exactly, so the fault is shown to move exactly `n` samples.
+
+**Negative shaper.** The crafted file's shaper outputs are reached by the sample set; the build confirms at least one sample's shaper output is negative and non-zero. The handback records:
+- its slack compared once with an independent slack built from `next_up` and `next_down` (or an equivalent bit-level construction), bit for bit;
+- the pinned checksums.
+
+The checksums are the same on every oracle job.
+
+## Acceptance Criteria
+
+- [ ] The six `per_image.sh` cases pass on every oracle job (`ubuntu-24.04`, the container, `ubuntu-24.04-arm`, `macos-15`). Each one is red under its mutant (see Nearest wrong behaviour).
+- [ ] `persample_run_golden` pins the crafted file's `out.f32` and `slack.f32` for both interpolations, with identical checksums on every oracle job. `ex_step_sign`, `ex_step_neg_rebuild` and each dropped ±1 ULP step are red.
+- [ ] The independent slack check agrees bit for bit (recorded in the handback).
+- [ ] No change under `src/`, `tests/corpus/` or the fuzz crate; every digest is unchanged; `PERIMAGE` lines on the real corpus are unchanged.
+- [ ] `just validate`, `just gates` and `cargo test --locked` pass; no CI job is renamed.
+
+## Failing Tests
+
+Written first, against stub faults that parse but change nothing (`floor_up:<d>` and `floor_out:<n>` accepted as no-ops), and before the crafted file's checksums are known (pin a placeholder of 0).
+
+- **`oracle/per_image.sh --selftest`:**
+  - `perimage_floor_high_outside`, `perimage_floor_low_outside`: red against the stubs (no movement, so `reason=ok`).
+  - `perimage_floor_high_inside`, `perimage_floor_low_inside`: red against the stubs (their `max_d`/`min_d` assertions fail).
+  - `perimage_differs_at_threshold`, `perimage_differs_above_threshold`: red against the stubs (their `outside=<n>` assertions fail).
+- **`oracle/per_sample.sh` self-test:**
+  - `persample_run_golden` crafted-file lines: red against the placeholder checksum.
+
+Self-test cases run on the host and in every oracle job; none needs the network.
+
+## Nearest wrong behaviour
+
+Each must be built as a mutant and shown red:
+
+1. `DIFFERS_MIN_OUTSIDE` 0, 999 and 1001.
+2. `-gt` changed to `-ge` in the exclusion re-check.
+3. `FLOOR_HIGH` 1.051 and 1.049.
+4. `FLOOR_LOW` -0.051 and -0.049.
+5. `floor_out:<n>` moving `n - 1` or `n + 1` samples.
+6. `ex_step_sign` (the sign dropped in `ordered`), `ex_step_neg_rebuild` (the negative branch of `step_ulp` rebuilt without the sign bit), and each ±1 ULP step removed.
+7. A crafted shaper with no negative output: the build shows the golden lines still pass under `ex_step_sign`, which is why the file needs negative outputs.
+
+## Non-Goals
+
+- Any change to the library, the corpus, DEC-009's bounds or the exclusions.
+- `SKIP_AT` (H1), which is accepted residue.
+- New corpus files: the crafted files live only in the self-test's temporary directory.
+
+## Notes for the Implementer
+
+- Measure first, on the host, then on every oracle job: the constant `c`, ffmpeg's code for it under both interpolations, and the resulting `x - b`. If ffmpeg's code differs from `k` on any platform, STOP and report; do not widen a margin.
+- The constant-table cases may use one interpolation, if both give the same `x - b`. State which one in the case comment.
+- Keep the existing `floor_up` and `perimage_floor_high`/`_low` cases unchanged.
+
+---
+
+## Reflection
+
+*Appended during **ship**. Three questions, short answers.*
+
+1. **What would I do differently next time?**
+   — <answer>
+
+2. **Does any template, constraint, or decision need updating?**
+   — <answer — if yes but not done this session, record it in
+   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
+   coding pattern, `type: process-debt` for tooling/process friction. A close
+   then forces the decision. See `docs/signals.md`.>
+
+3. **Is there a follow-up spec I should write now before I forget?**
+   — <answer>
+
+4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
+   the defect-escape distribution is greppable across specs:
+   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
+   `none` (clean first try).
+   — <one word>
+   *(Runtime/operational defects — the escape-prone class — only exist once the
+   artifact meets its real host. `escaped` here is a signal to strengthen the
+   §12 behavioral pre-flight for that surface.)*
+
+5. **What can a user do now that they couldn't before?** — two lines, one per
+   audience. The first is one plain sentence, before → after, that a
+   non-expert understands: no jargon, and a number only if it reads plainly.
+   Write `none` if this spec has no user-visible outcome — that is a real,
+   greppable result, not a blank. The first line is what release notes and a
+   downstream work-log's `impact` field are transcribed from. The `Technical:`
+   line is for an agent or expert: the confirming figures, tolerances,
+   platforms and caveats; it becomes the work-log's `description`. Both halves
+   are already written above (## Context is the before, ## Goal is the after):
+   confirm the prediction, don't reconstruct it from memory.
+   — <answer | none>
+     Technical: <figures, tolerances, platforms, caveats | none>

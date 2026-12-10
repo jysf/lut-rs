@@ -95,14 +95,14 @@ A framing probe (2026-12-09, Apple M4 Pro, one core, 4 MP, 33-cubed table, the c
 
 Ordered. IDs are assigned by `just frame-stage STAGE-004` once you confirm the list.
 
-- [ ] (not yet written) [S] STAGE-003 carry-over patch: a corpus case (or a doctored self-test image) that pins `DIFFERS_MIN_OUTSIDE` and `FLOOR_HIGH` in the ffmpeg harness, and a negative-shaper file's slack pinned in `persample_run_golden` (SPEC-017 follow-up)
-- [ ] (not yet written) [M] GPU export (LUT-009): `to_rgba_f32`, `to_rgba_f16_bits` with an overflow error and `to_rgba_f16_bits_saturating`; a dependency-free round-to-nearest-even binary16 conversion checked over every `f32` pattern and against IEEE vectors; addressing and the parity tolerance documented (DEC-008)
-- [ ] (not yet written) [M] Benchmarks (LUT-010): a std-only harness, the brief's four paths plus `u8`, CI jobs on x86_64 and aarch64, recorded baselines and a relative regression gate shown red; the first x86-64 measurement against the 50 MP/s target
-- [ ] (not yet written) [L] Throughput optimisation: reach 50 MP/s tetrahedral `u16` RGB on one x86-64 core with every digest, oracle and fuzz result unchanged, or bring the measurement to the user to recalibrate DEC-010
-- [ ] (not yet written) [S] 24-hour fuzz workflow: manually triggered, each target in four chained 6-hour jobs carrying the corpus as an artifact, a summary line per target, shown red on a planted crash
-- [ ] (not yet written) [M] v0.1 release: the pre-flight checklist, every project success criterion checked with evidence, docs led by the numeric contract and the encoding note, changelog, crate metadata, `cargo package` contents and `cargo publish --dry-run`; ends with the commands for the user to publish and tag
+- [ ] SPEC-021 (design) [S] STAGE-003 carry-over patch: a corpus case (or a doctored self-test image) that pins `DIFFERS_MIN_OUTSIDE` and `FLOOR_HIGH` in the ffmpeg harness, and a negative-shaper file's slack pinned in `persample_run_golden` (SPEC-017 follow-up)
+- [ ] SPEC-022 (frame) [M] GPU export (LUT-009): `to_rgba_f32`, `to_rgba_f16_bits` with an overflow error and `to_rgba_f16_bits_saturating`; a dependency-free round-to-nearest-even binary16 conversion checked over every `f32` pattern and against IEEE vectors; addressing and the parity tolerance documented (DEC-008)
+- [ ] SPEC-023 (frame) [M] Benchmarks (LUT-010): a std-only harness, the brief's four paths plus `u8`, CI jobs on x86_64 and aarch64, recorded baselines and a relative regression gate shown red; the first x86-64 measurement against the 50 MP/s target
+- [ ] SPEC-024 (frame) [L] Throughput optimisation: reach 50 MP/s tetrahedral `u16` RGB on one x86-64 core with every digest, oracle and fuzz result unchanged, or bring the measurement to the user to recalibrate DEC-010
+- [ ] SPEC-025 (frame) [S] 24-hour fuzz workflow: manually triggered, each target in four chained 6-hour jobs carrying the corpus as an artifact, a summary line per target, shown red on a planted crash
+- [ ] SPEC-026 (frame) [M] v0.1 release: the pre-flight checklist, every project success criterion checked with evidence, docs led by the numeric contract and the encoding note, changelog, crate metadata, `cargo package` contents and `cargo publish --dry-run`; ends with the commands for the user to publish and tag
 
-**Count:** 0 shipped / 0 active / 6 pending
+**Count:** 0 shipped / 6 active / 0 pending
 
 ## Design Notes
 
