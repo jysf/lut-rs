@@ -55,7 +55,7 @@ handback:
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 150
   branch: feat/spec-021-harness-pins
-  pr: PR_PLACEHOLDER
+  pr: https://github.com/jysf/lut-rs/pull/108
   completed_at: 2026-12-09               # YYYY-MM-DD
   notes: "Floor: summed from the build transcript (subagent file agent-af1743dcb0706e436, 85 messages, each message.id once with its largest output_tokens) before the final handback commit, the push of it and the PR creation, so the orchestrator re-sums after the session ends. estimated_usd is null because the per-model rates were not looked up. Duration is an estimate. Tests-first commit 6306d6d; the implementation commits are 0d8b2d1 and 53c9d7e; the FINDINGS note is aeb3058."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
@@ -137,7 +137,7 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-021-harness-pins`, PR_PLACEHOLDER
+- **Branch / PR:** `feat/spec-021-harness-pins`, https://github.com/jysf/lut-rs/pull/108
 - **Completed at:** 2026-12-09
 - **All acceptance criteria met?** yes. One deviation from the spec's Behaviour text, listed below (the crafted table is offset by 1000 as well as scaled by 1000).
 - **For `verify`:** not applicable (build).
