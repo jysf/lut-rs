@@ -121,9 +121,9 @@ Each fact was checked on `main` at `6f8e490`, on macOS arm64, with the native or
    - `tier1/domain_only.cube` and `tier1/input_range_1d.cube`: ffmpeg ignores `DOMAIN_MIN`/`DOMAIN_MAX` and `LUT_1D_INPUT_RANGE`. `x - b` is 16,383.7 to 16,384.8 codes.
    - `tier1/shaper_3d.cube` and `tier2/resolve_shaper_3d_17.cube`: ffmpeg ignores the 1D shaper. `x - b` reaches ±65,535.
    - `tier1/input_range_only.cube`, `tier1/input_range_unused.cube`, `tier1/shaper_3d_reversed.cube` and `tier1/shaper_ranges.cube`: ffmpeg refuses the file and exits 183 ("Error initializing filters").
-   - `tier1/whitespace_padding.cube` and `tier1/keyword_case.cube`: valid 1D files that ffmpeg's `lut1d` refuses, saying "1D LUT is empty".
+   - `tier1/whitespace_padding.cube` and `tier1/keyword_case.cube`: valid 3D files of size 2 (an indented and a lower-case size keyword) that ffmpeg's `lut3d` refuses. Corrected at build: the design probe mistook them for 1D files.
 
-   That leaves 40 files: 36 with a 3D table, checked with both interpolations, and 4 1D files, checked with `lut1d` linear. That makes 76 comparisons.
+   That leaves 40 files: 36 with a 3D table, checked with both interpolations, and 4 1D files, checked with `lut1d` linear.
 3. **The bound tells the interpolations apart.** With lut-rs's interpolation swapped against ffmpeg's:
    - non-separable tables fail by hundreds of codes or more: `tier2/iridas_acescg_to_srgb_17` (`x - b` -7,102 to 7,103), `tier3/green_to_white` (-934 to 935) and `tier1/out_of_range` (±65,535);
    - separable tables (identity, `gamma2_17`, `invert_17`, `swap_rb_17`, `saturation_half_17`, `tier2/iridas_srgb_to_g22_17`) still pass, because both interpolations give the same result on them.
@@ -140,6 +140,19 @@ Each fact was checked on `main` at `6f8e490`, on macOS arm64, with the native or
    - `oracle/per_sample.sh` gives the accepted-set rule (line 79) and the self-test pattern.
    - `.github/workflows/oracle.yml` runs `per_sample.sh` at lines 107 to 116 (native) and 167 to 176 (container).
    - Fuzz: the target list is `ci/gates.sh` line 139, and `fuzz/Cargo.toml` declares `eval` at line 41.
+
+## Build-time amendment (user decision, 2026-12-09)
+
+The build stopped on `tier1/number_1e37.cube`, whose table holds `1e37`. On x86_64 (`ubuntu-24.04` native and the container), ffmpeg gives codes near 0 on the red channel of about a third of the samples, where lut-rs saturates to 65535. ffmpeg on aarch64 and macOS also saturates. The likely cause is ffmpeg's float-to-integer conversion overflowing, which x86 and ARM handle differently. The per-sample `f32` check passes for this file everywhere.
+
+The user chose to skip those samples. The rule:
+- **The skipped samples.** Samples where lut-rs's **unclamped** `f32` output times 65535 is at least 2^31 (2147483648.0) in magnitude, or is non-finite, are not compared, by either `compare-floor` or the codes comparison.
+- **Counting them.** They are counted. `compare-floor` and `per_image.sh` print `skipped=<n>` on each `ORACLE` line and in the `PERIMAGE` summary.
+- **The skip count must match across platforms.** It depends only on lut-rs's output, so it must be the same on every platform. Record the counts in `oracle/FINDINGS.md`.
+- **A self-test case for the skip.** It must show a sample just below 2^31 still compared, and one at 2^31 skipped.
+- **Nothing else changes.** The 40 and 10 split, the bound and the exclusions stay as they are.
+
+DEC-009's ffmpeg row carries this sentence. It also corrects the reasons for the exclusions: ffmpeg refuses 6 files, not 4 refused and 2 "1D empty".
 
 ## Inputs
 
