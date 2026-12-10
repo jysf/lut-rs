@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 20000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-059
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 20134031
+      estimated_usd: null
+      duration_minutes: 150
+      recorded_at: 2026-12-10
+      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-af1743dcb0706e436, 106 messages, each message.id once with its largest output_tokens): 20,134,031. The builder reported a floor of 14,907,227. Tests-first commit 6306d6d; implementation 0d8b2d1 and 53c9d7e; FINDINGS note aeb3058. estimated_usd is null because the per-model rates were not looked up."
+    - cycle: verify
+      handoff: HANDOFF-060
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 11172197
+      estimated_usd: null
+      duration_minutes: 110
+      recorded_at: 2026-12-10
+      notes: "Re-summed by the orchestrator from the full verify transcript (subagent file agent-a66a7ca92f4e3038a, 80 messages, each message.id once with its largest output_tokens): 11,172,197. The verifier reported a floor of 10,373,169. APPROVED at a85d9d3. estimated_usd is null because the per-model rates were not looked up."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 31306228
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-021: STAGE-003 carry-over patch: pin the ffmpeg harness's `DIFFERS_MIN_OUTSIDE`, `FLOOR_HIGH` and `FLOOR_LOW` to their exact values, and pin a negative-shaper file's slack in `persample_run_golden`
