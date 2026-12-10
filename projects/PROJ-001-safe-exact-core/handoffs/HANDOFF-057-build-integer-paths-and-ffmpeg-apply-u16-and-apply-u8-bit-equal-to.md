@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 46961650           # REAL combined count — what cost-audit reads
+  tokens_total: 50859176           # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-020-integer-paths
   pr: 101
   completed_at: 2026-12-09         # YYYY-MM-DD
-  notes: "Measured after the last CI wait (215 deduplicated messages, 212,636 output tokens, cache reads dominate); the final docs commit that records it is not in the count, so it is a floor by a small margin. An earlier STOP-time figure of 29,318,049 under-counted. estimated_usd and duration_minutes not measured."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-a215958f8b3c50da0, 230 messages, each message.id once with its largest output_tokens): 50,859,176, including the STOP, the skip-rule resume and the CI waits. The builder reported 46,961,650 and an earlier STOP-time 29,318,049, both floors. estimated_usd and duration_minutes are null because they were not measured."
+  synced_at: 2026-12-09
 ---
 
 # HANDOFF-057: Integer paths and ffmpeg
