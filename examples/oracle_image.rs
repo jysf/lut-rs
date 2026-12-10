@@ -15,6 +15,11 @@
 //! (`oracle/per_image.sh --selftest`) and nothing else; unset or empty means none:
 //!
 //! - `floor_up`: every `f32` output has 0.1 code (`0.1 / 65535`) added;
+//! - `floor_up:<codes>`: every `f32` output has `<codes> / 65535` added, `<codes>` an `f32` that may be
+//!   negative (SPEC-021: it places `x - b` just inside or outside the floor bound);
+//! - `floor_out:<n>`: the first `n` `f32` output samples, in buffer order (`n` a `u32`), have 2 codes
+//!   (`2 / 65535`) added and the rest are left alone, so exactly `n` samples leave the floor bound
+//!   (SPEC-021: it pins `DIFFERS_MIN_OUTSIDE`);
 //! - `floor_down`: every `f32` output has 0.1 code subtracted;
 //! - `codes_up`: every `u16` output sample has 2 codes added, saturating (`codes_up:<n>` adds `n`).
 //!
@@ -39,8 +44,11 @@ use std::process::exit;
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Fault {
     None,
-    FloorUp,
+    /// Adds this many codes (0.1 for the bare `floor_up`), possibly negative.
+    FloorUp(f32),
     FloorDown,
+    /// Adds 2 codes to the first `n` samples.
+    FloorOut(u32),
     /// Adds this many codes (2 for the bare `codes_up`).
     CodesUp(u16),
 }
@@ -54,9 +62,20 @@ fn parse_fault() -> Fault {
     let raw = std::env::var("LUT_RS_ORACLE_FAULT").unwrap_or_default();
     match raw.as_str() {
         "" => Fault::None,
-        "floor_up" => Fault::FloorUp,
+        "floor_up" => Fault::FloorUp(0.1),
         "floor_down" => Fault::FloorDown,
         "codes_up" => Fault::CodesUp(2),
+        _ if raw.starts_with("floor_up:") => match raw["floor_up:".len()..].parse::<f32>() {
+            Ok(d) if d.is_finite() => Fault::FloorUp(d),
+            Ok(_) => fail(&format!(
+                "code amount is not finite in LUT_RS_ORACLE_FAULT={raw}"
+            )),
+            Err(_) => fail(&format!("bad code amount in LUT_RS_ORACLE_FAULT={raw}")),
+        },
+        _ if raw.starts_with("floor_out:") => match raw["floor_out:".len()..].parse::<u32>() {
+            Ok(n) => Fault::FloorOut(n),
+            Err(_) => fail(&format!("bad sample count in LUT_RS_ORACLE_FAULT={raw}")),
+        },
         _ if raw.starts_with("codes_up:") => match raw["codes_up:".len()..].parse::<u16>() {
             Ok(n) => Fault::CodesUp(n),
             Err(_) => fail(&format!("bad code count in LUT_RS_ORACLE_FAULT={raw}")),
@@ -132,8 +151,19 @@ fn main() {
     }
     let tenth_of_a_code = 0.1_f32 / 65535.0;
     match fault {
-        Fault::FloorUp => floats.iter_mut().for_each(|y| *y += tenth_of_a_code),
+        Fault::FloorUp(codes) => {
+            let delta = codes / 65535.0;
+            floats.iter_mut().for_each(|y| *y += delta);
+        }
         Fault::FloorDown => floats.iter_mut().for_each(|y| *y -= tenth_of_a_code),
+        Fault::FloorOut(n) => {
+            let two_codes = 2.0_f32 / 65535.0;
+            // `n` past the end of the buffer moves every sample.
+            floats
+                .iter_mut()
+                .take(n as usize)
+                .for_each(|y| *y += two_codes);
+        }
         Fault::None | Fault::CodesUp(_) => {}
     }
     write_file(
