@@ -8,6 +8,6 @@ Cycle prompts live in `prompts/SPEC-022-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-10; IEEE vectors and the exhaustive hardware digest (`0xe063384da55e2325`) measured on the design host; overflow read as IEEE overflow (magnitude 65520 or more), flagged to the user in the design PR
-- [ ] **build** — prompt `prompts/SPEC-022-build.md`, handoff HANDOFF-061, branch `feat/spec-022-gpu-export`
+- [~] **build** — prompt `prompts/SPEC-022-build.md`, handoff HANDOFF-061, branch `feat/spec-022-gpu-export`
 - [ ] **verify**
 - [ ] **ship**

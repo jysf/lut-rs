@@ -241,6 +241,14 @@ v_failing_test_nostd() {
     printf '#[cfg(not(feature = "std"))]\n#[test]\nfn deliberately_failing_without_std() {\n    assert_eq!(1, 2);\n}\n' >tests/deliberate_failure_nostd.rs
 }
 
+# The pinned hardware digest of the exhaustive binary16 test (SPEC-022) is wrong by one bit. The
+# debug runs skip that test, so only the release library run of the `test` gate can fail on it.
+v_f16_digest() {
+    sed 's/0xE063_384D_A55E_2325/0xE063_384D_A55E_2326/' src/gpu.rs >src/gpu.rs.new
+    mv src/gpu.rs.new src/gpu.rs
+    grep -q '0xE063_384D_A55E_2326' src/gpu.rs
+}
+
 # An arithmetic lint (denied; a helper fn, because #[test] fns themselves are exempt)
 # that lives only in an integration-test target: it is linted only under `clippy --all-targets`.
 v_lint_tests_target() {
@@ -300,6 +308,8 @@ run_case format fmt 'Diff in' v_format
 run_case test-fails test 'deliberately_failing' v_failing_test
 run_case test-fails-std test 'deliberately_failing_with_std' v_failing_test_std
 run_case test-fails-nostd test 'deliberately_failing_without_std' v_failing_test_nostd
+# The `... FAILED` suffix matters: the debug runs print `f16_exhaustive ... ignored`.
+run_case test-f16-exhaustive test 'f16_exhaustive \.\.\. FAILED' v_f16_digest
 run_case zero-deps zero-deps 'expected exactly one line' v_zero_deps
 run_case zero-deps-optional zero-deps 'expected exactly one line' v_zero_deps_optional
 run_case zero-deps-target zero-deps 'expected exactly one line' v_zero_deps_target
