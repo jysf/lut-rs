@@ -544,11 +544,75 @@ fn filtered_and_unfiltered_models_match_eval_f32() {
     eprintln!("f32 export, {tables} tables: unfiltered max {max_u:e}, filtered max {max_f:e}");
 }
 
+/// Tables whose binary16 export is known to exceed the published tolerance under a model, by
+/// the table's own values and not by a fault in either (question `f16-shaped-table-parity`,
+/// decided 2026-12-10). binary16 keeps 11 significant bits; this file's 3D table alone (the 1D
+/// shaper is not exported) holds entries from -2030 to 12, and an output near zero comes from
+/// cancelling large corners, so the 0.1 floor of the metric does not absorb the rounding. Each
+/// entry must still exceed 0.002 (checked in `filtered_and_unfiltered_models_within_tolerance_f16`), so one that stops
+/// being needed fails the test.
+#[cfg(not(target_os = "wasi"))]
+const F16_TOLERANCE_EXCLUSIONS: [&str; 1] = ["tier2/resolve_shaper_3d_17.cube"];
+
+/// Binary16's relative rounding error, 2^-11.
+#[cfg(not(target_os = "wasi"))]
+const F16_PRECISION: f64 = 1.0 / 2048.0;
+
+/// The largest magnitude among the eight `f32` corners of the cell `x` falls in.
+#[cfg(not(target_os = "wasi"))]
+fn max_corner(l: &Lut3d, x: [f32; 3]) -> f64 {
+    let n = usize::from(l.size());
+    let mut lo = [0; 3];
+    for c in 0..3 {
+        let t = map_f64(x[c], l.domain().lo()[c], l.domain().hi()[c]);
+        lo[c] = ((t * (n - 1) as f64) as usize).min(n - 2);
+    }
+    let mut m = 0.0_f64;
+    for db in 0..2 {
+        for dg in 0..2 {
+            for dr in 0..2 {
+                let at = (lo[0] + dr) + n * (lo[1] + dg) + n * n * (lo[2] + db);
+                for v in l.table()[at] {
+                    m = m.max(f64::from(v).abs());
+                }
+            }
+        }
+    }
+    m
+}
+
+/// For both models on a binary16 buffer, the worst `|a - b|` as a fraction of the derived
+/// bound `2^-11 * max|corner| + 2^-24 + 1e-5 * max(|b|, 0.1)`. At most 1 is within the bound.
+#[cfg(not(target_os = "wasi"))]
+fn derived_ratio(buf: &Buffer, l: &Lut3d, inputs: &[[f32; 3]]) -> f64 {
+    let mut worst_ratio = 0.0_f64;
+    for &x in inputs {
+        let want = l.eval(x, lut_rs::Interp::Trilinear);
+        let corner = max_corner(l, x);
+        for got in [unfiltered(buf, l, x), filtered(buf, l, x)] {
+            for c in 0..3 {
+                let b = f64::from(want[c]);
+                let allowed = F16_PRECISION * corner + 1.0 / 16_777_216.0 + 1e-5 * b.abs().max(0.1);
+                let diff = (got[c] - b).abs();
+                let ratio = if diff.is_finite() {
+                    diff / allowed
+                } else {
+                    f64::INFINITY
+                };
+                worst_ratio = worst_ratio.max(ratio);
+            }
+        }
+    }
+    worst_ratio
+}
+
 #[cfg(not(target_os = "wasi"))]
 #[test]
 fn filtered_and_unfiltered_models_within_tolerance_f16() {
     let mut rng = XorShift(0x2545_F491_4F6C_DD1D);
-    let (mut max_u, mut max_f, mut tables, mut skipped) = (0.0_f64, 0.0_f64, 0, 0);
+    let (mut max_u, mut max_f, mut max_ratio) = (0.0_f64, 0.0_f64, 0.0_f64);
+    let (mut tables, mut skipped) = (0, 0);
+    let mut seen_exclusions = Vec::new();
     for (name, l) in corpus_tables() {
         let Ok(bits) = l.to_rgba_f16_bits() else {
             // Overflows binary16 (number_1e37.cube): the erroring export is the right answer.
@@ -560,17 +624,42 @@ fn filtered_and_unfiltered_models_within_tolerance_f16() {
             n,
             values: bits.iter().map(|&h| decode_f16(h)).collect(),
         };
-        let (u, f) = worst(&buf, &l, &model_inputs(&l, &mut rng));
+        let inputs = model_inputs(&l, &mut rng);
+        let (u, f) = worst(&buf, &l, &inputs);
+        // Every table, excluded or not, is within what binary16's rounding allows.
+        let ratio = derived_ratio(&buf, &l, &inputs);
+        assert!(
+            ratio <= 1.0,
+            "{name}: derived bound exceeded, ratio {ratio}"
+        );
+        max_ratio = max_ratio.max(ratio);
+        if F16_TOLERANCE_EXCLUSIONS.contains(&name.as_str()) {
+            assert!(
+                u > 0.002 || f > 0.002,
+                "{name} is excluded but meets 0.002 (unfiltered {u:e}, filtered {f:e}): remove it from the list"
+            );
+            eprintln!("excluded {name}: unfiltered {u:e}, filtered {f:e}");
+            seen_exclusions.push(name);
+            continue;
+        }
         assert!(u <= 0.002, "{name}: unfiltered model off by {u:e}");
         assert!(f <= 0.002, "{name}: filtered model off by {f:e}");
         max_u = max_u.max(u);
         max_f = max_f.max(f);
         tables += 1;
     }
+    // Every listed exclusion was found, exported and checked.
+    assert_eq!(
+        seen_exclusions.len(),
+        F16_TOLERANCE_EXCLUSIONS.len(),
+        "{seen_exclusions:?}"
+    );
     assert!(tables >= 20, "only {tables} 3D tables found");
     assert!(skipped >= 1, "number_1e37.cube should overflow");
     eprintln!(
-        "binary16 export, {tables} tables ({skipped} skipped): unfiltered max {max_u:e}, filtered max {max_f:e}"
+        "binary16 export, {tables} tables within 0.002 ({skipped} overflow, {} excluded): unfiltered max {max_u:e}, filtered max {max_f:e}; derived-bound worst ratio {max_ratio} (headroom {}x)",
+        seen_exclusions.len(),
+        1.0 / max_ratio
     );
 }
 
@@ -677,10 +766,10 @@ const DIGEST_FILES: [(&str, &[u8]); 13] = [
 
 /// FNV-1a over the little-endian bytes of the `f32` export of every table in
 /// `DIGEST_FILES`, each preceded by its size as a `u16`. One literal for every platform.
-const EXPORT_F32_DIGEST: u64 = 0;
+const EXPORT_F32_DIGEST: u64 = 0xCE2F_49D9_64F6_B749;
 
 /// The same over the saturating binary16 export (little-endian `u16`s).
-const EXPORT_F16_DIGEST: u64 = 0;
+const EXPORT_F16_DIGEST: u64 = 0xCFC4_F182_AE51_E8A6;
 
 #[test]
 fn export_digests_pinned() {

@@ -74,8 +74,12 @@ impl Lut3d {
     /// result that never fails, see
     /// [`to_rgba_f16_bits_saturating`](Lut3d::to_rgba_f16_bits_saturating).
     ///
-    /// The parity tolerance, 0.002, is wide enough for binary16's own rounding (relative error
-    /// at most 2^-11 for values of 2^-14 and above).
+    /// binary16 keeps 11 significant bits (relative rounding error at most 2^-11 for values of
+    /// 2^-14 and above). That suits ordinary tables, but a table with large entries, where an
+    /// output near zero comes from cancelling large corners, can exceed the 0.002 tolerance:
+    /// the 3D table of the Resolve shaper corpus file, with entries from -2030 to 12, reaches
+    /// 1.26e-2. Use [`to_rgba_f32`](Lut3d::to_rgba_f32) for such tables. The error is bounded by
+    /// `2^-11 * max|corner|` of the sampled cell, plus `2^-24`.
     pub fn to_rgba_f16_bits(&self) -> Result<Vec<u16>, F16Overflow> {
         let table = self.table();
         let mut out = Vec::with_capacity(table.len().saturating_mul(4));

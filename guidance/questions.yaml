@@ -348,7 +348,7 @@ questions:
   - id: f16-shaped-table-parity
     question: "SPEC-022's binary16 sampling claim ('every 3D table in the corpus that exports without overflow, shaped files: the 3D table alone, within 0.002') fails for tests/corpus/tier2/resolve_shaper_3d_17.cube; should the claim exclude shaped files, or change how they are measured?"
     priority: high
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-10
     assigned_to: null
@@ -360,3 +360,8 @@ questions:
       absolute error near 1e-3 where the metric's floor is 0.1. The other 51 tables that export
       without overflow are at most 1.04e-3 (tier2/iridas_acescg_to_srgb_17.cube); number_1e37.cube
       overflows. On the f32 export all 53 tables are within 3.2e-6 (bound 1e-5). Build stopped here.
+      Answered 2026-12-10 (architect, with the user's approval): keep the 0.002 claim for every other
+      table and pin one exclusion, `F16_TOLERANCE_EXCLUSIONS` in tests/gpu_export.rs, today exactly
+      tier2/resolve_shaper_3d_17.cube. An excluded table must still exceed 0.002 under a model, and
+      every table must meet the derived bound `2^-11 * max|corner| + 2^-24 + 1e-5 * max(|b|, 0.1)`.
+      The docs tell callers to use the f32 export for tables with large cancelling entries.

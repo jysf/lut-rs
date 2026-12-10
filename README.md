@@ -8,7 +8,7 @@ WebAssembly, and other crates. It does one thing — `.cube` tables — and aims
 small, safe and exact rather than broad.
 
 > **Status: pre-release.** The crate is not yet on crates.io. The reader, writer, table
-> types and evaluation are in place; applying LUTs to pixel buffers, GPU table export and
+> types, evaluation, applying LUTs to pixel buffers and GPU table export are in place;
 > benchmarks are still in progress for v0.1. The API may change until then.
 
 ## Why lut-rs
@@ -40,9 +40,10 @@ small, safe and exact rather than broad.
 - **Thread-friendly.** Public types are `Send + Sync`, and output depends only on each
   input, so callers can split work across threads and get identical results.
 
-Planned for v0.1: `apply_*` over `f32`, `u16` and `u8` pixel buffers (RGB, RGBA and BGRA,
-with a strength blend), GPU table export (RGBA `f32` / `f16`) with a published interpolation
-specification, and benchmarks with stated throughput targets.
+Planned for v0.1: benchmarks with stated throughput targets. Done: `apply_*` over `f32`, `u16`
+and `u8` pixel buffers (RGB, RGBA and BGRA, with a strength blend), and GPU table export
+(`Lut3d::to_rgba_f32`, `to_rgba_f16_bits`, `to_rgba_f16_bits_saturating`) with the addressing
+formulas and the parity tolerance documented.
 
 ## Usage
 
