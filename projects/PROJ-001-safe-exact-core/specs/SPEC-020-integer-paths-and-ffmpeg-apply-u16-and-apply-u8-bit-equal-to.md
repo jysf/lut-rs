@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 60000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-057
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 50859176
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-09
+      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-a215958f8b3c50da0, 230 messages, each message.id once with its largest output_tokens): 50,859,176, including the STOP, the skip-rule resume and the CI waits. The builder reported 46,961,650 and an earlier STOP-time 29,318,049, both floors. estimated_usd and duration_minutes are null because they were not measured."
+    - cycle: verify
+      handoff: HANDOFF-058
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 24209618
+      estimated_usd: null
+      duration_minutes: 120
+      recorded_at: 2026-12-09
+      notes: "Re-summed by the orchestrator from the full verify transcript (subagent file agent-aef3951800c700798, 109 messages, each message.id once with its largest output_tokens): 24,209,618. The verifier reported a floor of 22,347,881. APPROVED at 7296ae6. The contract correction (skip rule missing from 'Against ffmpeg') is a ship step. estimated_usd is null because the per-model rates were not looked up."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 75068794
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-020: Integer paths and ffmpeg: `apply_u16` and `apply_u8` bit-equal to `apply_f32` then quantise (half up, saturating), ffmpeg whole-image comparison at `u16` for both interpolations with DEC-009's ffmpeg row amended from measurement, and the `apply_*` fuzz target
