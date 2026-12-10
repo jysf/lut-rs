@@ -448,6 +448,75 @@ pub struct Apply<'m> { pub interp: Interp, pub strength: Strength<'m> }
 - **Pinned by** `tests/apply_f32.rs`, including `APPLY_F32_DIGEST` (one literal on x86_64,
   aarch64 and wasm32; a NaN colour sample is hashed as one value).
 
+## Integer apply (SPEC-020)
+
+```rust
+impl Cube {
+    pub fn apply_u16(&self, px: &mut [u16], layout: Layout, opts: &Apply) -> Result<(), ApplyError>;
+    pub fn apply_u8(&self, px: &mut [u8], layout: Layout, opts: &Apply) -> Result<(), ApplyError>;
+}
+```
+
+`Layout`, `Apply`, `Strength` and `ApplyError` are the ones of "Apply (SPEC-019)", unchanged, and
+there is no new error variant. Both methods work in place on an interleaved buffer, convert and
+quantise one pixel at a time (no allocation, no copy of the buffer) and never panic. They share
+the per-pixel step with `apply_f32`: the layouts, the strength clamp, the exact ends and the
+literal blend are those of "Apply".
+
+- **The definition.** With `max` = 65535.0 (`u16`) or 255.0 (`u8`), the result is, bit for bit,
+  `apply_f32` on the converted buffer followed by the quantiser, for every input:
+  1. each colour sample `v` becomes `x = v as f32 / max`, a division, never a multiply by a
+     reciprocal;
+  2. the three `x` of a pixel go through `apply_f32`'s per-pixel rule, with the same strength,
+     interpolation and layout;
+  3. each result `y` becomes `q = y * max`: NaN gives 0; `q <= 0` gives 0 (`-0.0` and `-inf`
+     included); `q >= max` gives `max` (`+inf` included); anything else gives `(q + 0.5) as u32`.
+- **Rounding.** Halves round up (`k + 0.5` gives `k + 1`; the `f32` just below it gives `k`),
+  so the quantiser is neither round-half-even nor truncation. ffmpeg rounds down, so the two
+  differ by up to one code on real tables (DEC-009's ffmpeg row, "Against ffmpeg" below). The
+  `+ 0.5` is an `f32` addition: for `q` below 1 the sum can round up to 1, so the `f32` just below
+  0.5 gives 1, not 0; the rule is the one written above, applied as written.
+- **Saturation.** Output below 0 or above 1 gives 0 or `max`, never a wrap. A non-finite result
+  cannot come from integer input through a finite table (the design probe found none), and the
+  quantiser's rule for one is pinned by a unit test: NaN gives 0, `+inf` gives `max`, `-inf`
+  gives 0.
+- **The strength ends.** At strength 0 the pixel is not written and the table is not evaluated.
+  The round trip `v -> v / max -> * max -> quantise` returns `v` for every `u8` and `u16` value
+  (checked exhaustively), so this equals the definition. At strength 1 the quantised table
+  output is written, which is the quantised `Cube::eval` of `v / max`. The blend happens on
+  `f32` before quantising, never on integers and never after.
+- **Alpha.** The fourth sample of `Rgba` and `Bgra` is never read or written.
+- **Checks, before any write.** The two checks of `apply_f32`, in the same order: `Length`, then
+  `StrengthLength`. The buffer is unchanged on an error, and an empty buffer is `Ok(())`.
+- **Pinned by** `tests/apply_int.rs`: the equality with `apply_f32` then the test's own
+  quantiser on every `u8` value in every channel position, 200,000 random `u16` pixels and every
+  `u16` red value (three layouts, both interpolations, the three bodies, strengths 0, 0.37, 1 and
+  per pixel including NaN, -1 and 2); the rounding and saturation cases; strength 0 and 1; alpha;
+  BGRA order; the errors; and `APPLY_INT_DIGEST`, one literal on x86_64, aarch64 and wasm32 in
+  debug and release (integer output has no NaN, so it has no exception). The quantiser's
+  non-finite rule is the unit test `quantise_non_finite` in `src/apply.rs`. The `apply` fuzz
+  target checks the same equality, alpha and the error rule on arbitrary tables, buffers and
+  strengths.
+
+### Against ffmpeg (SPEC-020)
+
+`oracle/per_image.sh` runs `apply_u16` and ffmpeg 9.0.2 on one 256 by 256 `rgb48le` image
+(`oracle.py gen-image --seed 20`), for both interpolations, in both oracle jobs. It covers the 40 of
+the 50 accepted corpus files that ffmpeg reads the way lut-rs does: 36 with a 3D table (`lut3d`
+with the interpolation written out) and 4 1D files (`lut1d`, linear). Let `x` be lut-rs's `f32`
+output times 65535, clamped to [0, 65535], and `b` ffmpeg's code. ffmpeg rounds down and lut-rs
+rounds half up, so the exact fraction is about 50% on real tables whatever the interpolation does,
+and the bound is not an exact fraction (DEC-009, decided 2026-12-09):
+
+- `x - b` lies in [-0.05, 1.05] on every sample (`oracle.py compare-floor`);
+- `apply_u16` is within 1 code of `b` (`oracle.py compare --max-codes 1`).
+
+Ten files are excluded, each with a reason in `oracle/ffmpeg_exclusions.tsv` that every run
+re-checks (ffmpeg ignores `DOMAIN_*` or `LUT_1D_INPUT_RANGE` in 2 files and the 1D shaper in 2, and
+refuses 6 valid files). If ffmpeg starts to read one the way lut-rs does, the run fails with
+`reason=exclusion_moved`. The measured figures are in `oracle/FINDINGS.md`. `u8` is not compared
+with ffmpeg: it is the same code with another `max`.
+
 ## Errors
 
 `ParseError { line, column, kind }` with a `#[non_exhaustive]` `kind`; warnings carry the

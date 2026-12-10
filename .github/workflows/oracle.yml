@@ -13,6 +13,9 @@ name: oracle
 # Both jobs also run the per-sample OpenColorIO check (oracle/per_sample.sh, SPEC-017): 512 points per
 # accepted corpus file, lut-rs from examples/oracle_samples.rs on the runner's Rust toolchain,
 # OpenColorIO from the job's mode. So `src/**`, the example and Cargo.toml are triggers too.
+# They also run the whole-image ffmpeg check (oracle/per_image.sh, SPEC-020): one 256 by 256 image
+# through lut-rs (examples/oracle_image.rs) and ffmpeg, for both interpolations, with the bound of
+# DEC-009's ffmpeg row.
 #
 # Neither job selects the host mode (a machine's own ffmpeg and OpenColorIO, for development
 # only; oracle/native-selftest.sh fails if this file ever names the variable for it). Both run
@@ -27,6 +30,7 @@ on:
       - "tests/corpus/**"
       - "src/**"
       - "examples/oracle_samples.rs"
+      - "examples/oracle_image.rs"
       - "Cargo.toml"
       - ".github/workflows/oracle.yml"
 
@@ -115,6 +119,20 @@ jobs:
         if: always()
         run: ./oracle/per_sample.sh --selftest
 
+      # lut-rs against ffmpeg, whole image (SPEC-020). Prints one line per file and the PERIMAGE
+      # summary; exits 1 if a file is outside the bound or an excluded file now behaves differently.
+      - name: Check every accepted corpus file against ffmpeg, whole image
+        run: ./oracle/per_image.sh
+
+      # The same, with tetrahedral on both sides: ffmpeg's lut3d with interp=tetrahedral against
+      # Interp::Tetrahedral, and lut1d linear on 1D files. Prints a PERIMAGE line with interp=tetrahedral.
+      - name: Check every accepted corpus file against ffmpeg tetrahedral, whole image
+        run: ./oracle/per_image.sh --interp tetrahedral
+
+      - name: Show the whole-image check red against its faults
+        if: always()
+        run: ./oracle/per_image.sh --selftest
+
   container:
     name: oracle container self-test
     runs-on: ubuntu-24.04
@@ -174,3 +192,17 @@ jobs:
       - name: Show the per-sample check red against its faults
         if: always()
         run: ./oracle/per_sample.sh --selftest
+
+      # lut-rs against ffmpeg, whole image (SPEC-020). Prints one line per file and the PERIMAGE
+      # summary; exits 1 if a file is outside the bound or an excluded file now behaves differently.
+      - name: Check every accepted corpus file against ffmpeg, whole image
+        run: ./oracle/per_image.sh
+
+      # The same, with tetrahedral on both sides: ffmpeg's lut3d with interp=tetrahedral against
+      # Interp::Tetrahedral, and lut1d linear on 1D files. Prints a PERIMAGE line with interp=tetrahedral.
+      - name: Check every accepted corpus file against ffmpeg tetrahedral, whole image
+        run: ./oracle/per_image.sh --interp tetrahedral
+
+      - name: Show the whole-image check red against its faults
+        if: always()
+        run: ./oracle/per_image.sh --selftest

@@ -1,0 +1,378 @@
+//! Fuzz target: `Cube::apply_u16` and `Cube::apply_u8` on tables from `parse` and on tables
+//! built from the bytes (SPEC-020). The properties:
+//!
+//! - **No panic**, on any bytes, layout, interpolation and strength, including buffer lengths
+//!   that are not a multiple of the channels and per-pixel slices of the wrong length.
+//! - **Determinism.** The same input twice gives the same bits (and the same result).
+//! - **On `Ok`:** each output equals `Cube::apply_f32` on `v / max`, then the quantiser written
+//!   here from the spec (not the library's), and every alpha sample is unchanged.
+//! - **On `Err`:** the buffer is unchanged, and `apply_f32` refuses the same lengths with the
+//!   same error.
+//!
+//! The cube is built as in the `eval` target: the first byte picks the mode (A, even: the bytes
+//! go to `parse` in lenient mode; B, odd: a `Lut3d` of size 2 to 5, with an optional `Lut1d`
+//! shaper, is built from them). The apply options come from the last bytes:
+//!
+//! - the last byte: bit 3 the interpolation, bits 4 and 5 (mod 3) the layout;
+//! - the four bytes before it: a strength, from any `f32` bit pattern;
+//! - the byte before those: bit 0 picks a per-pixel slice;
+//! - the one before: the slice length is off by one when it is 0 or 1 (mod 8);
+//! - the one before: the buffer is one sample too long when it is 0 (mod 8).
+//!
+//! The samples come from the bytes, `u8` and `u16` alike, with the two ends over-represented.
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+use lut_rs::{
+    Apply, ApplyError, Body, Cube, Domain, Interp, Layout, Lut1d, Lut3d, ParseOptions, Strength,
+    parse,
+};
+use std::sync::OnceLock;
+
+/// The gate's test-only hook (`ci/gates-selftest.sh`), read once from `LUT_RS_FUZZ_FAULT`:
+/// `panic` panics, `alloc` allocates and keeps 4 MiB, `apply` flips a bit of one `u16` output
+/// before the properties are checked, anything else does nothing. It exists only in the
+/// targets.
+fn fault_name() -> &'static str {
+    static FAULT: OnceLock<String> = OnceLock::new();
+    FAULT.get_or_init(|| std::env::var("LUT_RS_FUZZ_FAULT").unwrap_or_default())
+}
+
+fn fault() {
+    match fault_name() {
+        "panic" => panic!("LUT_RS_FUZZ_FAULT=panic"),
+        "alloc" => {
+            // Kept (leaked), so the allocation is not optimised away.
+            let kept: &'static mut [u8] = Vec::<u8>::with_capacity(4 * 1024 * 1024).leak();
+            std::hint::black_box(kept);
+        }
+        _ => {}
+    }
+}
+
+/// Reads bytes in order; past the end it reads zeros, so decoding never fails.
+struct Reader<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn byte(&mut self) -> u8 {
+        let b = self.data.get(self.at).copied().unwrap_or(0);
+        self.at += 1;
+        b
+    }
+
+    fn bits(&mut self) -> u32 {
+        u32::from_le_bytes([self.byte(), self.byte(), self.byte(), self.byte()])
+    }
+
+    /// Any finite float: the pattern is read as is unless its exponent is all ones, when one
+    /// exponent bit is flipped.
+    fn finite(&mut self) -> f32 {
+        let bits = self.bits();
+        if bits & 0x7F80_0000 == 0x7F80_0000 {
+            f32::from_bits(bits ^ 0x4000_0000)
+        } else {
+            f32::from_bits(bits)
+        }
+    }
+
+    /// A domain: the unit domain, or per channel two finite values in order. `None` if the
+    /// constructor refuses it.
+    fn domain(&mut self) -> Option<Domain> {
+        if self.byte() & 1 == 0 {
+            return Some(Domain::UNIT);
+        }
+        let mut lo = [0.0f32; 3];
+        let mut hi = [0.0f32; 3];
+        for c in 0..3 {
+            let (a, b) = (self.finite(), self.finite());
+            lo[c] = a.min(b);
+            hi[c] = a.max(b);
+        }
+        Domain::new(lo, hi).ok()
+    }
+}
+
+/// Mode B: a 3D table of size 2 to 5, optionally with a shaper, from the bytes.
+fn build(data: &[u8]) -> Option<Cube> {
+    let mut r = Reader { data, at: 1 };
+    let flags = r.byte();
+    let size = 2 + u16::from(r.byte() % 4);
+    let dom = r.domain()?;
+    let n = usize::from(size);
+    let mut table = Vec::with_capacity(n * n * n);
+    for _ in 0..n * n * n {
+        table.push([r.finite(), r.finite(), r.finite()]);
+    }
+    let lut = Lut3d::from_table(size, dom, table.into_boxed_slice()).ok()?;
+    if flags & 1 == 0 {
+        return Some(Cube::new(Body::D3(lut)));
+    }
+    let shaper_size = 2 + u32::from(r.byte() % 4);
+    let shaper_domain = r.domain()?;
+    let mut shaper_table = Vec::new();
+    for _ in 0..shaper_size {
+        shaper_table.push([r.finite(), r.finite(), r.finite()]);
+    }
+    let shaper =
+        Lut1d::from_table(shaper_size, shaper_domain, shaper_table.into_boxed_slice()).ok()?;
+    Some(Cube::new(Body::Shaped { shaper, lut }))
+}
+
+/// The byte `back` places from the end (1 is the last), or 0 if there are fewer.
+fn from_end(data: &[u8], back: usize) -> u8 {
+    data.len()
+        .checked_sub(back)
+        .and_then(|i| data.get(i))
+        .copied()
+        .unwrap_or(0)
+}
+
+/// The spec's quantiser: `q = y * max`; NaN gives 0; `q <= 0` gives 0 (`-0.0` and `-inf`
+/// too); `q >= max` gives `max` (`+inf` too); otherwise `(q + 0.5) as u32`.
+fn quantise(y: f32, max: f32) -> u32 {
+    let q = y * max;
+    if q.is_nan() || q <= 0.0 {
+        0
+    } else if q >= max {
+        max as u32
+    } else {
+        (q + 0.5) as u32
+    }
+}
+
+/// An integer sample type under test.
+trait Int: Copy + PartialEq + std::fmt::Debug {
+    const MAX: f32;
+    /// Sample `i` of the buffer, from the bytes, with the two ends over-represented.
+    fn sample(data: &[u8], i: usize) -> Self;
+    fn widen(self) -> u32;
+    /// The sample with its lowest bit flipped (the gate self-test's `apply` fault).
+    fn flipped(self) -> Self;
+    fn apply(
+        cube: &Cube,
+        px: &mut [Self],
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError>;
+}
+
+fn byte_at(data: &[u8], i: usize) -> u8 {
+    data.get(i % data.len().max(1)).copied().unwrap_or(0)
+}
+
+impl Int for u8 {
+    const MAX: f32 = 255.0;
+
+    fn sample(data: &[u8], i: usize) -> u8 {
+        let b = byte_at(data, i);
+        match i % 7 {
+            0 if b & 1 == 0 => 0,
+            0 => 255,
+            _ => b,
+        }
+    }
+
+    fn widen(self) -> u32 {
+        u32::from(self)
+    }
+
+    fn flipped(self) -> u8 {
+        self ^ 1
+    }
+
+    fn apply(
+        cube: &Cube,
+        px: &mut [u8],
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        cube.apply_u8(px, layout, opts)
+    }
+}
+
+impl Int for u16 {
+    const MAX: f32 = 65535.0;
+
+    fn sample(data: &[u8], i: usize) -> u16 {
+        let b = byte_at(data, i);
+        match i % 7 {
+            0 if b & 1 == 0 => 0,
+            0 => 65535,
+            _ => u16::from_le_bytes([b, byte_at(data, i.wrapping_mul(3).wrapping_add(1))]),
+        }
+    }
+
+    fn widen(self) -> u32 {
+        u32::from(self)
+    }
+
+    fn flipped(self) -> u16 {
+        self ^ 1
+    }
+
+    fn apply(
+        cube: &Cube,
+        px: &mut [u16],
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        cube.apply_u16(px, layout, opts)
+    }
+}
+
+/// The properties for one sample type.
+fn check_type<T: Int>(cube: &Cube, layout: Layout, opts: &Apply<'_>, input: &[T]) {
+    let step = match layout {
+        Layout::Rgb => 3,
+        _ => 4,
+    };
+    let is_alpha = |j: usize| step == 4 && j % 4 == 3;
+
+    let mut first = input.to_vec();
+    let first_result = T::apply(cube, &mut first, layout, opts);
+    let mut again = input.to_vec();
+    let again_result = T::apply(cube, &mut again, layout, opts);
+    assert!(
+        first_result == again_result && first == again,
+        "apply property failed: the same input gave different results"
+    );
+
+    // The hook of the gate self-test: one flipped output bit, which the properties must see.
+    if fault_name() == "apply"
+        && first_result.is_ok()
+        && let Some(v) = first.first_mut()
+    {
+        *v = v.flipped();
+    }
+
+    match first_result {
+        Err(e) => {
+            assert!(
+                first == input,
+                "apply property failed: the buffer changed on an error"
+            );
+            // The f32 path refuses the same lengths with the same error.
+            let mut f = vec![0.0f32; input.len()];
+            assert_eq!(
+                cube.apply_f32(&mut f, layout, opts),
+                Err(e),
+                "apply property failed: apply_f32 gave another error"
+            );
+        }
+        Ok(()) => {
+            let mut f: Vec<f32> = input
+                .iter()
+                .enumerate()
+                .map(|(j, v)| {
+                    if is_alpha(j) {
+                        0.0
+                    } else {
+                        v.widen() as f32 / T::MAX
+                    }
+                })
+                .collect();
+            cube.apply_f32(&mut f, layout, opts)
+                .expect("the integer path accepted a buffer apply_f32 refuses");
+            for (j, (&y, (&before, &after))) in f.iter().zip(input.iter().zip(&first)).enumerate() {
+                if is_alpha(j) {
+                    assert!(
+                        after == before,
+                        "apply property failed: alpha sample {j} changed"
+                    );
+                } else {
+                    let want = quantise(y, T::MAX);
+                    assert!(
+                        after.widen() == want,
+                        "apply property failed: sample {j} is {} but apply_f32 then quantise gives {want}",
+                        after.widen()
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The apply options and buffers from the last bytes and the middle ones, then the properties.
+fn check_cube(cube: &Cube, data: &[u8]) {
+    let last = from_end(data, 1);
+    let interp = if (last >> 3) & 1 == 0 {
+        Interp::Trilinear
+    } else {
+        Interp::Tetrahedral
+    };
+    let layout = match (last >> 4) % 3 {
+        0 => Layout::Rgb,
+        1 => Layout::Rgba,
+        _ => Layout::Bgra,
+    };
+    let strength_bits = u32::from_le_bytes([
+        from_end(data, 5),
+        from_end(data, 4),
+        from_end(data, 3),
+        from_end(data, 2),
+    ]);
+    let per_pixel = from_end(data, 6) & 1 == 1;
+    let slice_delta = from_end(data, 7) % 8;
+    let long_by_one = from_end(data, 8) % 8 == 0;
+
+    let step = match layout {
+        Layout::Rgb => 3,
+        _ => 4,
+    };
+    let pixels = (data.len().min(3072) / step).max(1);
+    let len = pixels * step + usize::from(long_by_one);
+
+    let slice: Vec<f32> = {
+        let count = match slice_delta {
+            0 => pixels + 1,
+            1 => pixels.saturating_sub(1),
+            _ => pixels,
+        };
+        (0..count)
+            .map(|i| {
+                let b = byte_at(data, i * 4 + 11);
+                if i % 3 == 0 {
+                    f32::from(b) / 255.0
+                } else {
+                    f32::from_bits(u32::from_le_bytes([
+                        b,
+                        byte_at(data, i * 4 + 12),
+                        byte_at(data, i * 4 + 13),
+                        byte_at(data, i * 4 + 14),
+                    ]))
+                }
+            })
+            .collect()
+    };
+    let strength = if per_pixel {
+        Strength::PerPixel(&slice)
+    } else {
+        Strength::Uniform(f32::from_bits(strength_bits))
+    };
+    let opts = Apply { interp, strength };
+
+    let in16: Vec<u16> = (0..len).map(|i| u16::sample(data, i)).collect();
+    check_type::<u16>(cube, layout, &opts, &in16);
+    let in8: Vec<u8> = (0..len).map(|i| u8::sample(data, i)).collect();
+    check_type::<u8>(cube, layout, &opts, &in8);
+}
+
+fuzz_target!(|data: &[u8]| {
+    fault();
+    match data.first() {
+        None => {}
+        Some(first) if first % 2 == 0 => {
+            if let Ok(parsed) = parse(data, &ParseOptions::default()) {
+                check_cube(&parsed.cube, data);
+            }
+        }
+        Some(_) => {
+            if let Some(cube) = build(data) {
+                check_cube(&cube, data);
+            }
+        }
+    }
+});

@@ -92,6 +92,29 @@ fn blend(x: f32, y: f32, s: f32) -> f32 {
     if s == 1.0 { y } else { x + (s * (y - x)) }
 }
 
+/// The two checks of every `apply_*` (DEC-006), in this order and before any write: the
+/// buffer length (`Length`), then the per-pixel slice length (`StrengthLength`).
+fn check<T>(px: &[T], layout: Layout, opts: &Apply<'_>) -> Result<(), ApplyError> {
+    let channels = layout.channels();
+    let whole = px.chunks_exact(usize::from(channels));
+    if !whole.remainder().is_empty() {
+        return Err(ApplyError::Length {
+            len: px.len(),
+            channels,
+        });
+    }
+    let pixels = whole.len();
+    if let Strength::PerPixel(m) = opts.strength
+        && m.len() != pixels
+    {
+        return Err(ApplyError::StrengthLength {
+            pixels,
+            found: m.len(),
+        });
+    }
+    Ok(())
+}
+
 impl Cube {
     /// Applies the cube to an interleaved `f32` pixel buffer in place (DEC-006).
     ///
@@ -128,25 +151,18 @@ impl Cube {
         layout: Layout,
         opts: &Apply<'_>,
     ) -> Result<(), ApplyError> {
-        let channels = layout.channels();
-        let step = usize::from(channels);
-        let whole = px.chunks_exact(step);
-        if !whole.remainder().is_empty() {
-            return Err(ApplyError::Length {
-                len: px.len(),
-                channels,
-            });
-        }
-        let pixels = whole.len();
-        if let Strength::PerPixel(m) = opts.strength
-            && m.len() != pixels
-        {
-            return Err(ApplyError::StrengthLength {
-                pixels,
-                found: m.len(),
-            });
-        }
+        self.apply_samples(px, layout, opts)
+    }
 
+    /// The loop of every `apply_*`: the checks, then each pixel through [`Cube::apply_pixel`].
+    fn apply_samples<T: Sample>(
+        &self,
+        px: &mut [T],
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        check(px, layout, opts)?;
+        let step = usize::from(layout.channels());
         let bgr = layout.is_bgr();
         let chunks = px.chunks_exact_mut(step);
         match opts.strength {
@@ -166,8 +182,10 @@ impl Cube {
     }
 
     /// One pixel's first three samples, with `s` clamped. Samples past the third are not
-    /// touched.
-    fn apply_pixel(&self, chunk: &mut [f32], bgr: bool, s: f32, interp: Interp) {
+    /// read or written. Each sample is loaded as an `f32`, the cube and the blend work on
+    /// `f32`, and each result is stored back (a no-op for `f32`, the quantiser for the
+    /// integer types).
+    fn apply_pixel<T: Sample>(&self, chunk: &mut [T], bgr: bool, s: f32, interp: Interp) {
         if s == 0.0 {
             return;
         }
@@ -175,10 +193,178 @@ impl Cube {
             return;
         };
         let (r, b) = if bgr { (c2, c0) } else { (c0, c2) };
-        let x = [*r, *c1, *b];
+        let x = [r.load(), c1.load(), b.load()];
         let y = self.eval(x, interp);
-        *r = blend(x[0], y[0], s);
-        *c1 = blend(x[1], y[1], s);
-        *b = blend(x[2], y[2], s);
+        *r = T::store(blend(x[0], y[0], s));
+        *c1 = T::store(blend(x[1], y[1], s));
+        *b = T::store(blend(x[2], y[2], s));
+    }
+
+    /// Applies the cube to an interleaved `u16` pixel buffer in place (SPEC-020).
+    ///
+    /// The result is, bit for bit, [`Cube::apply_f32`] on the buffer converted to `f32`,
+    /// followed by the quantiser, for every input:
+    ///
+    /// - **Convert.** Each colour sample `v` becomes `x = v as f32 / 65535.0`, a division
+    ///   (never a multiply by a reciprocal).
+    /// - **Apply.** The pixel goes through `apply_f32`'s per-pixel rule with the same
+    ///   interpolation, strength and layout: the strength clamp, the exact ends and the literal
+    ///   blend `x + (s * (y - x))` (see [`Cube::apply_f32`]). Layouts and alpha are as there:
+    ///   the fourth sample of [`Layout::Rgba`] and [`Layout::Bgra`] is never read or written.
+    /// - **Quantise.** Each result `y` becomes `q = y * 65535.0`. NaN gives 0. `q <= 0` gives 0
+    ///   (`-0.0` and `-inf` too). `q >= 65535.0` gives 65535 (`+inf` too). Anything else gives
+    ///   `(q + 0.5) as u32`: halves round up, and nothing wraps. This is not ffmpeg's rule,
+    ///   which rounds down (DEC-009).
+    /// - **Strength.** At strength 0 the pixel is not written and the table is not evaluated;
+    ///   converting and quantising a `u16` gives it back, so this equals the definition. At
+    ///   strength 1 the quantised table output is written.
+    ///
+    /// No allocation: pixels are converted one at a time.
+    ///
+    /// # Errors
+    ///
+    /// The same two checks as [`Cube::apply_f32`], in the same order, before any write:
+    /// [`ApplyError::Length`], then [`ApplyError::StrengthLength`]. The buffer is unchanged
+    /// on an error, and an empty buffer is `Ok(())`. The function never panics.
+    ///
+    /// ```
+    /// use lut_rs::{Apply, Body, Cube, Interp, Layout, Lut3d, Strength};
+    ///
+    /// let cube = Cube::new(Body::D3(Lut3d::identity(2).unwrap()));
+    /// let mut px = [0_u16, 32768, 65535, 7];
+    /// let opts = Apply { interp: Interp::Trilinear, strength: Strength::Uniform(1.0) };
+    /// cube.apply_u16(&mut px, Layout::Rgba, &opts).unwrap();
+    /// assert_eq!(px, [0, 32768, 65535, 7]); // alpha (the last sample) is never touched
+    /// ```
+    pub fn apply_u16(
+        &self,
+        px: &mut [u16],
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        self.apply_samples(px, layout, opts)
+    }
+
+    /// Applies the cube to an interleaved `u8` pixel buffer in place (SPEC-020).
+    ///
+    /// The same as [`Cube::apply_u16`] with `max` = 255.0 in place of 65535.0: each colour
+    /// sample `v` becomes `v as f32 / 255.0`, the pixel goes through `apply_f32`'s per-pixel
+    /// rule, and each result `y` becomes `q = y * 255.0` (NaN gives 0, `q <= 0` gives 0,
+    /// `q >= 255.0` gives 255, otherwise `(q + 0.5) as u32`). Alpha is never read or written.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplyError::Length`], then [`ApplyError::StrengthLength`], before any write, as for
+    /// [`Cube::apply_f32`]. The function never panics.
+    pub fn apply_u8(
+        &self,
+        px: &mut [u8],
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        self.apply_samples(px, layout, opts)
+    }
+}
+
+/// A sample type of an interleaved buffer: `f32`, `u16` or `u8`. Private: the public surface
+/// is the three `apply_*` methods.
+trait Sample: Copy {
+    /// The sample as the `f32` the cube is evaluated on.
+    fn load(self) -> f32;
+    /// The result of the blend, as a sample.
+    fn store(y: f32) -> Self;
+}
+
+impl Sample for f32 {
+    fn load(self) -> f32 {
+        self
+    }
+
+    fn store(y: f32) -> f32 {
+        y
+    }
+}
+
+impl Sample for u16 {
+    fn load(self) -> f32 {
+        f32::from(self) / 65535.0
+    }
+
+    fn store(y: f32) -> u16 {
+        u16::try_from(quantise(y, 65535.0)).unwrap_or(u16::MAX)
+    }
+}
+
+impl Sample for u8 {
+    fn load(self) -> f32 {
+        f32::from(self) / 255.0
+    }
+
+    fn store(y: f32) -> u8 {
+        u8::try_from(quantise(y, 255.0)).unwrap_or(u8::MAX)
+    }
+}
+
+/// The quantiser (SPEC-020): `q = y * max`; NaN gives 0, `q <= 0` gives 0 (`-0.0` and `-inf`
+/// too), `q >= max` gives `max` (`+inf` too), otherwise `(q + 0.5) as u32`. `max` is 65535.0 or
+/// 255.0. Only `*`, `+`, comparisons and the cast, which is in range there.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "`max` is 65535.0 or 255.0, and q + 0.5 lies in (0.5, max + 0.5), so each cast is in range"
+)]
+fn quantise(y: f32, max: f32) -> u32 {
+    let q = y * max;
+    if q.is_nan() || q <= 0.0 {
+        0
+    } else if q >= max {
+        max as u32
+    } else {
+        (q + 0.5) as u32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quantise;
+
+    /// The quantiser's rule (SPEC-020): `q = y * max`; NaN, `q <= 0` (`-0.0` and `-inf`
+    /// included) give 0, `q >= max` (`+inf` included) gives `max`, else `(q + 0.5) as u32`.
+    #[test]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "test values"
+    )]
+    fn quantise_non_finite() {
+        for max in [255.0_f32, 65535.0] {
+            let top = max as u32;
+            assert_eq!(quantise(f32::NAN, max), 0);
+            assert_eq!(quantise(f32::from_bits(0xFFC0_0001), max), 0);
+            assert_eq!(quantise(f32::INFINITY, max), top);
+            assert_eq!(quantise(f32::NEG_INFINITY, max), 0);
+            assert_eq!(quantise(-0.0, max), 0);
+            assert_eq!(quantise(0.0, max), 0);
+            assert_eq!(quantise(f32::MAX, max), top);
+            assert_eq!(quantise(-f32::MAX, max), 0);
+            // Finite controls: the stub's constant 0 cannot pass these.
+            assert_eq!(quantise(1.0, max), top);
+            assert_eq!(quantise(1.5, max), top);
+            assert_eq!(quantise(-0.25, max), 0);
+            assert_eq!(quantise(0.5, max), (max * 0.5 + 0.5) as u32);
+        }
+    }
+
+    /// The rule is `(q + 0.5) as u32` in `f32`: just below 0.5 the sum rounds up to 1.0. A
+    /// `max` of 1024 (a power of two) keeps `y * max` exact, so `q` is chosen directly.
+    #[test]
+    fn quantise_adds_in_f32() {
+        let max = 1024.0;
+        let below_half = f32::from_bits(0x3EFF_FFFF);
+        assert!(below_half < 0.5);
+        assert_eq!(quantise(below_half / max, max), 1);
+        // From 1 up the sum is exact, so the f32 just below k + 0.5 gives k.
+        assert_eq!(quantise(1.5 / max, max), 2);
+        assert_eq!(quantise(f32::from_bits(0x3FBF_FFFF) / max, max), 1);
     }
 }

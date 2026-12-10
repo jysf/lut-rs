@@ -11,6 +11,8 @@
 #                    still insists the compiler reports exactly rustc 1.90.0.
 #   FUZZ_TOOLCHAIN   toolchain the `fuzz` gate runs on (default nightly-2026-07-11, DEC-014).
 #   FUZZ_SECONDS     seconds each fuzz target runs (default 600, DEC-010).
+#   FUZZ_TARGETS     the fuzz targets to run (default: parse parse_structured parse_write_parse eval
+#                    apply); the gate self-test narrows it to show one target red.
 #   LUT_RS_SINGLE_ALLOC_LIMIT  bytes for memory_bound's single-allocation ceiling; unset, the
 #                    gate derives it from FUZZ_MALLOC_LIMIT_MB (the gate self-test sets it lower).
 #
@@ -81,12 +83,12 @@ gate_wasm_test() {
     export CARGO_TARGET_WASM32_WASIP1_RUNNER
     printf 'runner: wasmtime %s\n' "$(wasmtime --version)"
     run cargo test --locked --target wasm32-wasip1
-    # The apply digest also covers optimised wasm code (SPEC-019).
-    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32
+    # The apply digests also cover optimised wasm code (SPEC-019, SPEC-020).
+    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int
 }
 
-# The fuzz targets (DEC-010, DEC-014): `parse`, `parse_structured` and, since SPEC-011,
-# `parse_write_parse`. Each runs for FUZZ_SECONDS under the limits
+# The fuzz targets (DEC-010, DEC-014): `parse`, `parse_structured`, `parse_write_parse` (SPEC-011),
+# `eval` (SPEC-016) and `apply` (SPEC-020). Each runs for FUZZ_SECONDS under the limits
 # DEC-014 records, seeded from the tier-1 corpus, then the memory bound is measured, and last
 # fuzz/Cargo.lock must be byte-identical to what it was before the gate ran.
 # The names and bytes of the read-only seed corpus, as one checksum line.
@@ -136,7 +138,8 @@ gate_fuzz() {
             return 1
             ;;
     esac
-    for target in parse parse_structured parse_write_parse eval; do
+    # FUZZ_TARGETS narrows the list (the gate self-test uses it to reach one target).
+    for target in ${FUZZ_TARGETS:-parse parse_structured parse_write_parse eval apply}; do
         # The first corpus directory is where libFuzzer writes new inputs; the tier-1
         # corpus after it is read-only seed material.
         mkdir -p "fuzz/corpus/$target"
@@ -168,8 +171,8 @@ run_gate() {
             run cargo test --locked
             run cargo test --locked --no-default-features
             run cargo test --locked --features std
-            # The evaluation and apply digests also cover optimised code (SPEC-016, SPEC-018, SPEC-019).
-            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra --test apply_f32
+            # The evaluation and apply digests also cover optimised code (SPEC-016, SPEC-018, SPEC-019, SPEC-020).
+            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra --test apply_f32 --test apply_int
             ;;
         msrv) gate_msrv ;;
         nostd) run cargo check --locked --no-default-features --target thumbv7m-none-eabi ;;
