@@ -313,7 +313,7 @@ run_selftest() {
             printf "%.6f %.6f %.6f\n", 1000 * (u * u + 0.5 * v), 1000 * (v * v - 0.5 * w), 1000 * (w * w + 0.5 * u * v)
         }
     }' >"$CRAFT"
-    [ "$(cksum <"$CRAFT" | awk '{ print $1 }')" = 0 ] || fail "persample_crafted_file: the crafted file has checksum $(cksum <"$CRAFT" | awk '{ print $1 }')"
+    [ "$(cksum <"$CRAFT" | awk '{ print $1 }')" = 2355419974 ] || fail "persample_crafted_file: the crafted file has checksum $(cksum <"$CRAFT" | awk '{ print $1 }')"
     [ "$(slack_nonzero "$CRAFT")" -gt 0 ] || fail "persample_crafted_file: the crafted file has no slack"
     check_run $SHAPER out.f32 "" 2253536397
     check_run $SHAPER slack.f32 "" 3238835723
@@ -324,11 +324,11 @@ run_selftest() {
     check_run tier1/identity_2.cube out.f32 nan-out 325131430
     check_run $SHAPER out.f32 "" 3992569863 tetrahedral
     check_run $SHAPER slack.f32 "" 3062016179 tetrahedral
-    # The crafted file, under both interpolations (placeholders until measured).
-    check_run "$CRAFT" out.f32 "" 0
-    check_run "$CRAFT" slack.f32 "" 0
-    check_run "$CRAFT" out.f32 "" 0 tetrahedral
-    check_run "$CRAFT" slack.f32 "" 0 tetrahedral
+    # The crafted file, under both interpolations.
+    check_run "$CRAFT" out.f32 "" 3427371591
+    check_run "$CRAFT" slack.f32 "" 2729609035
+    check_run "$CRAFT" out.f32 "" 3083413016 tetrahedral
+    check_run "$CRAFT" slack.f32 "" 2529456555 tetrahedral
     printf 'ok   persample_run_golden\n'
     for bogus in drop-class:bogus bump:x shaper-ulp:x; do
         rc=0
