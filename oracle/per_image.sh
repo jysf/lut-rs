@@ -582,6 +582,8 @@ open(out, "wb").write(data)'
         in_range "$1 floor min_d" "$(kind_field "$T/out" floor min_d)" "$5" "$6"
         in_range "$1 floor max_d" "$(kind_field "$T/out" floor max_d)" "$5" "$6"
         [ "$(kind_field "$T/out" u16 max)" = 0 ] || fail "$1: the u16 check should still agree exactly: $(tail -n 3 "$T/out")"
+        # The measured values go to the log, so each job's figures can be read there.
+        printf '     %s: min_d=%s max_d=%s outside=%s\n' "$1" "$(kind_field "$T/out" floor min_d)" "$(kind_field "$T/out" floor max_d)" "$(kind_field "$T/out" floor outside)"
     }
     floor_pin perimage_floor_control 0 ok 0 0.099 0.1
     floor_pin perimage_floor_high_inside 0 ok 0.949823 1.049 1.05
@@ -619,15 +621,22 @@ open(out, "wb").write(data)'
     done
     case_run perimage_exclusion_moved 1 exclusion_moved PERIMAGE_ONLY=tier1/identity_17.cube "PERIMAGE_EXCLUSIONS=$T/excl-moved.tsv" --
     grep -q 'exclusion_moved tier1/identity_17.cube' "$T/out" || fail "perimage_exclusion_moved: the file is not named: $(tail -n 2 "$T/out")"
+    # show_excl NAME: the exclusion line the case produced, without the filter graph, for the log.
+    show_excl() {
+        grep -E ' excluded | reason=exclusion_moved ' "$T/out" | head -n 1 | sed -e 's/ ffmpeg-graph=.*//' -e "s/^/     $1: /"
+    }
     # SPEC-021: DIFFERS_MIN_OUTSIDE. identity_17 agrees with ffmpeg, so listing it as `differs`
     # (excl-moved.tsv) is a moved row, until `floor_out:<n>` pushes exactly n samples 2 codes up,
     # out of the bound. The row holds only with MORE than 1000 samples outside.
     case_run perimage_differs_none 1 exclusion_moved PERIMAGE_ONLY=tier1/identity_17.cube "PERIMAGE_EXCLUSIONS=$T/excl-moved.tsv" LUT_RS_ORACLE_FAULT=floor_out:0 --
     grep -q 'expected differs, got agrees (outside=0)' "$T/out" || fail "perimage_differs_none: not outside=0: $(tail -n 2 "$T/out")"
+    show_excl perimage_differs_none
     case_run perimage_differs_at_threshold 1 exclusion_moved PERIMAGE_ONLY=tier1/identity_17.cube "PERIMAGE_EXCLUSIONS=$T/excl-moved.tsv" LUT_RS_ORACLE_FAULT=floor_out:1000 --
     grep -q 'expected differs, got agrees (outside=1000)' "$T/out" || fail "perimage_differs_at_threshold: not outside=1000: $(tail -n 2 "$T/out")"
+    show_excl perimage_differs_at_threshold
     case_run perimage_differs_above_threshold 0 ok PERIMAGE_ONLY=tier1/identity_17.cube "PERIMAGE_EXCLUSIONS=$T/excl-moved.tsv" LUT_RS_ORACLE_FAULT=floor_out:1001 --
     grep -q 'tier1/identity_17.cube excluded expect=differs got=differs outside=1001 reason=ok' "$T/out" || fail "perimage_differs_above_threshold: not outside=1001: $(tail -n 2 "$T/out")"
+    show_excl perimage_differs_above_threshold
     case_run perimage_exclusion_refused 1 exclusion_moved PERIMAGE_ONLY=tier1/domain_only.cube "PERIMAGE_EXCLUSIONS=$T/excl-refused.tsv" --
     grep -q 'exclusion_moved tier1/domain_only.cube' "$T/out" || fail "perimage_exclusion_refused: the file is not named: $(tail -n 2 "$T/out")"
     case_run perimage_exclusion_refused_as_differs 1 exclusion_moved PERIMAGE_ONLY=tier1/input_range_only.cube "PERIMAGE_EXCLUSIONS=$T/excl-refused-as-differs.tsv" --

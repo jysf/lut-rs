@@ -382,3 +382,55 @@ CI (head `62670a3`, oracle run 48444124504): every job passes. `ubuntu-24.04` (n
 `ubuntu-24.04-arm` give `worst_low=-0.023212 worst_high=1.026481` (trilinear) and `worst_low=-0.047389
 worst_high=1.024241` (tetrahedral); `macos-15` gives the local figures above. All four print `skipped=65535`
 (trilinear) and `skipped=21882` (tetrahedral), so the skip count is the same on every platform.
+
+## Harness pins (SPEC-021)
+
+Two gaps of SPEC-020 and SPEC-017 are closed, so each threshold the v0.1 release cites has a red case on both sides.
+
+**`FLOOR_HIGH` and `FLOOR_LOW`, within 0.001.** `examples/oracle_image.rs` has `floor_up:<codes>` (an `f32`
+number of codes added to every `f32` output, possibly negative; bare `floor_up` stays 0.1) and
+`floor_out:<n>` (2 codes added to the first `n` `f32` outputs, in buffer order). The cases run a constant
+table of `0.00001678` per channel through `PERIMAGE_EXTRA_DIR`. Measured on the host (macOS arm64, ffmpeg
+from Homebrew), for both interpolations:
+
+| quantity | value |
+|---|---|
+| `c` as read by lut-rs (`f32`) | 1.6780000806e-5 |
+| lut-rs output times 65535 (`x`) | 1.0996773528 |
+| ffmpeg's code `b` | 1, under trilinear and tetrahedral |
+| `x - b` with no fault (`min_d`, `max_d`) | 0.099677, 0.099678 (trilinear); 0.099677, 0.099677 (tetrahedral) |
+
+The two ends of `min_d` and `max_d` differ by 1e-6 at most (rounding inside lut-rs's `lerp`), and the
+cases give each a window, not a value. A table with a larger `c` does not work: at `c = 0.0003` and `0.3`
+ffmpeg's code moves from sample to sample (`min_d` 0.660497, `max_d` 0.660507 at 0.0003; 0.494922 and
+0.506641 at 0.3), so `x - b` is not the same on every sample. `c` is small on purpose: the `f32` grid
+there is 1e-7 codes, so `floor_up:<d>` can place `x - b` within 1e-6 of any target.
+
+| case | `floor_up` | `x - b` printed | reason |
+|---|---|---|---|
+| `perimage_floor_high_inside` | 0.949823 | 1.049500 | `ok` |
+| `perimage_floor_high_outside` | 0.950823 | 1.050500 | `floor_high` |
+| `perimage_floor_low_inside` | -0.149177 | -0.049500 | `ok` |
+| `perimage_floor_low_outside` | -0.150177 | -0.050500 | `floor_low` |
+
+Each constant is therefore pinned to 0.0005 on each side (the cases fail for 1.049 and 1.051, and for -0.049
+and -0.051). The cases use trilinear; tetrahedral prints the same `x - b` (to 1e-6) on a constant table.
+
+**`DIFFERS_MIN_OUTSIDE`, exactly.** `tier1/identity_17.cube` agrees with ffmpeg (`outside=0`), so listing
+it as `differs` is a moved row. With `floor_out:<n>` exactly `n` samples are 2 codes high, which is over
+the bound: `n = 1000` gives `got=agrees (outside=1000)` and the row is moved; `n = 1001` gives
+`got=differs outside=1001` and the row holds. The threshold is 1000 and the comparison is `-gt`.
+
+**The negative shaper.** `oracle/per_sample.sh --selftest` writes a shaped file to its temporary directory
+(`crafted_negative_shaper.cube`): a 17-entry shaper whose outputs span [-1, 1] (red and blue linear, green
+the sign-keeping square), and a 5 by 5 by 5 table over [-1, 1] that is 1000 plus 1000 times a quadratic.
+446 of the 512 sample points have a negative shaper output. The slack is bit for bit the one built
+independently with `f32::next_up` and `f32::next_down` on the shaper's output (a throwaway program, not
+committed): max slack 6.1e-4 (trilinear) and 4.9e-4 (tetrahedral), against the 1000 a sign slip gives. The
+checksums are pinned in `persample_run_golden`: file 1409842056; trilinear `out.f32` 3924650486 and
+`slack.f32` 1321941849; tetrahedral `out.f32` 3544694894 and `slack.f32` 1480592579. The offset of 1000 is
+needed: on a table that is only scaled by 1000, the 2 ULP steps always give the largest change, so
+dropping either 1 ULP step survived; at magnitudes of 1000 to 2250 the output moves in whole `f32` steps,
+rounding is not monotone in the shaper step, and the 1 ULP step is the largest at 7 (-1) and 5 (+1)
+components of the 1536 (trilinear), 3 and 8 (tetrahedral). A shaper with no negative output leaves
+`ex_step_sign` and `ex_step_neg_rebuild` unseen (the slack checksums are equal with and without them).
