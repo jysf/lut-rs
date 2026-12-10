@@ -7,7 +7,7 @@
 task:
   id: SPEC-022
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: design                    # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -32,14 +32,14 @@ repo:
   id: lut-rs
 
 handoff:
-  from_agent: claude-opus-4-7  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
-  created_at: null
+  from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
+  to_agent: claude-sonnet-5-5      # filled when HANDOFF is created (any agent — see docs/porting.md)
+  created_at: 2026-12-10
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-003, DEC-004, DEC-006, DEC-008, DEC-011, DEC-012]                    # [DEC-NNN, DEC-MMM]
+  constraints: [no-unsafe-no-panics, zero-runtime-dependencies, test-before-implementation, numeric-contract-operations, provenance-and-clean-room, public-friendly-content]                  # [constraint-id-1, constraint-id-2]
+  related_specs: [SPEC-003, SPEC-016, SPEC-018]                # [SPEC-NNN]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -53,7 +53,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-004's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "GPU table export (RGBA f32 and binary16 bits) with the addressing and parity tolerance a shader needs, STAGE-004's GPU deliverable (LUT-009, DEC-008)"
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -68,7 +68,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 45000000
   sessions: []
   totals:
     tokens_total: 0
@@ -78,79 +78,251 @@ cost:
 
 # SPEC-022: GPU export (LUT-009): `to_rgba_f32`, `to_rgba_f16_bits` with an overflow error and `to_rgba_f16_bits_saturating`; a dependency-free round-to-nearest-even binary16 conversion checked over every `f32` pattern and against IEEE vectors; addressing and the parity tolerance documented (DEC-008)
 
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-022]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
-
 ## Context
 
-Why does this spec exist? What problem does it solve? Link to:
-- The parent `STAGE-004` and this spec's place in its backlog
-- The project `PROJ-001`
-- Any related discussions, issues, or prior decisions
+This is STAGE-004's GPU deliverable (LUT-009), and it doesn't depend on the other STAGE-004 specs. DEC-008 fixes the shape:
+
+- a 3D table exports as RGBA `f32` or RGBA binary16 bits, red fastest, alpha 1.0;
+- `to_rgba_f16_bits` returns an error when a value is outside the binary16 range, and `to_rgba_f16_bits_saturating` clamps to ±65504;
+- the documented coordinate for hardware-filtered sampling is `t * (N - 1) / N + 1 / (2N)`;
+- the parity tolerance is `|a - b| / max(|b|, 0.1) <= 0.002`, with no NaN or infinity.
+
+The brief (`docs/brief/lut-rs-technical-brief.md`, "GPU parity" and the `Lut3d` signatures) says the same. A `Lut3d` holds only finite entries, up to 1e37 in magnitude (`tests/corpus/tier1/number_1e37.cube`), and binary16 tops out at 65504, so overflow can be reached from a parsed file.
+
+The conversion is written by hand: `[dependencies]` stays empty, and the `f16` primitive is not stable at the MSRV (1.90).
 
 ## Goal
 
-1–2 sentences. Unambiguous. If you can't write the goal in two
-sentences, split the spec.
+`Lut3d` gains the three export methods and the `F16Overflow` error. The binary16 conversion rounds to nearest even, including subnormals, and matches an independent reference and the hardware conversion on every `f32` bit pattern. The addressing and parity tolerance a shader needs are documented and exercised by a CPU model of both sampling methods.
+
+## Verified at design time
+
+- **The IEEE vectors.** The table in "Behaviour" was confirmed on the design host (Apple M4 Pro) with clang's `_Float16`, which compiles to the hardware `FCVT` instruction. Every expected value below is that hardware's output.
+- **The hardware digest over every pattern.**
+  - The hash is FNV-1a 64 over the little-endian bytes of the binary16 result of every `f32` bit pattern, `0x00000000` to `0xFFFFFFFF` in order.
+  - On the same host it is `0xe063384da55e2325`. The C program ran in 8 seconds.
+  - NaN results are included. They follow `sign | 0x7E00 | (mantissa >> 13)`: the quiet bit is set and the payload's top bits are kept. Intel's `VCVTPS2PH` documents the same rule.
+- **The range.** `65519.99609375` (`0x477FEFFF`, the largest `f32` below 65520) converts to `0x7BFF` (65504), and `65520.0` converts to infinity. So by IEEE 754's rounding, the binary16 range ends at 65520, exclusive.
+- **The corpus.** `number_1e37.cube` is the one tier-1 file with 3D entries above 65520.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- `src/model/lut3d.rs` (the type, `table()`, red fastest), `src/error.rs` (the error style), `src/lib.rs` (re-exports, the crate doc).
+- `src/eval.rs` and `Lut3d::eval`: the CPU reference that the sampling model is compared with.
+- DEC-006 (domain mapping, cell selection) and DEC-008.
+- `docs/api-contract.md`, `docs/provenance.md` and `README.md`.
+- `tests/corpus.rs` and `tests/support/`: how the tests load the corpus, and the FNV-1a digest helpers in `tests/eval_3d.rs`.
+- `ci/gates.sh` (the `test` gate's release line) and `ci/gates-selftest.sh`.
 
 ## Outputs
 
-What the implementer will produce.
+- **`src/gpu.rs` (new):** a second `impl Lut3d` block with:
+  - `pub fn to_rgba_f32(&self) -> Vec<f32>`;
+  - `pub fn to_rgba_f16_bits(&self) -> Result<Vec<u16>, F16Overflow>`;
+  - `pub fn to_rgba_f16_bits_saturating(&self) -> Vec<u16>`.
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+  It also holds the private conversion `f32_to_f16_bits(x: f32) -> u16` and its unit tests.
+- **`src/error.rs`:**
+
+  ```rust
+  #[derive(Debug, Clone, Copy, PartialEq)]
+  #[non_exhaustive]
+  pub struct F16Overflow {
+      pub index: usize,   // entry index, as TableError::NonFinite
+      pub channel: u8,    // 0, 1 or 2
+      pub value: f32,     // the entry's value
+  }
+  ```
+
+  It gets `Display` (one line) and `core::error::Error`, and is re-exported from the crate root.
+- **`tests/gpu_export.rs` (new):** the integration tests below.
+- **`ci/gates.sh`:** the `test` gate's release line also runs `cargo test --locked --release --lib`, so the exhaustive test runs on x86_64 and aarch64.
+- **`ci/gates-selftest.sh`:** one red case for the exhaustive test.
+- **Docs:**
+  - rustdoc on the three methods and `F16Overflow`, covering the layout, alpha, rounding, the overflow rule, addressing and the tolerance;
+  - a new "GPU export (SPEC-022)" section in `docs/api-contract.md`;
+  - the crate doc's status paragraph in `src/lib.rs`;
+  - the binary16 conversion's sources in `docs/provenance.md`;
+  - README's status line, if it says the export is still to come.
+- **No new flags or options.** No change to `eval`, `apply_*`, the reader or the writer, and every existing digest stays the same.
+
+## Behaviour
+
+**Layout.**
+- Both exports hold `4 * N^3` values. Entry `i` of `table()` becomes values `4i` to `4i + 3`: red, green, blue, then alpha 1.0 (`0x3C00` in binary16).
+- So texel `(r, g, b)` starts at `4 * (r + N*g + N*N*b)`.
+- The `f32` export copies the bits unchanged, including -0.0 and subnormals.
+
+**Conversion (`f32_to_f16_bits`).** IEEE 754 binary16, rounding to nearest with ties to even:
+- `f32` values below the binary16 subnormal range round to ±0 or the smallest subnormal by that same rule. The sign is kept, including -0.0.
+- A value whose magnitude is 65520 or more becomes ±infinity (`0x7C00` or `0xFC00`), as does ±infinity.
+- NaN becomes `sign | 0x7E00 | (mantissa >> 13)`.
+- It uses integer operations on `to_bits()` only: no float arithmetic, no `as` cast between float types, and no `f16` type. The result is then the same on every target by construction.
+
+**Overflow.**
+- `to_rgba_f16_bits` returns `F16Overflow` for the first entry, in table order (lowest index, then lowest channel), whose magnitude is 65520 or more: exactly the entries the conversion would turn into infinity. Values in (65504, 65520) round to 65504 and are not an error.
+- `to_rgba_f16_bits_saturating` gives the same bits as `to_rgba_f16_bits` wherever that succeeds, and `0x7BFF` or `0xFBFF` (±65504) for an entry that would overflow.
+- Table entries are always finite, so neither export sees NaN or infinity as input.
+
+**IEEE vectors** (the expected values are the hardware's, above):
+
+| input | `f32` bits | binary16 |
+|---|---|---|
+| +0, -0 | `00000000`, `80000000` | `0000`, `8000` |
+| 1, -2 | `3F800000`, `C0000000` | `3C00`, `C000` |
+| 65504 | `477FE000` | `7BFF` |
+| 65519.99609375 | `477FEFFF` | `7BFF` |
+| 65520, -65520 | `477FF000`, `C77FF000` | `7C00`, `FC00` |
+| 2^-14 (smallest normal) | `38800000` | `0400` |
+| 2^-14 - 2^-25 (tie) | `387FE000` | `0400` |
+| 1023 * 2^-24 (largest subnormal) | `387FC000` | `03FF` |
+| 2^-24 (smallest subnormal) | `33800000` | `0001` |
+| 2^-25 (tie with 0) | `33000000` | `0000` |
+| next `f32` above 2^-25 | `33000001` | `0001` |
+| 3 * 2^-25 (tie) | `33C00000` | `0002` |
+| smallest `f32` subnormal, and negative | `00000001`, `80000001` | `0000`, `8000` |
+| 1 + 2^-11 (tie) | `3F801000` | `3C00` |
+| 1 + 2^-11 + 2^-23 (above the tie) | `3F801001` | `3C01` |
+| 1 + 3 * 2^-11 (tie) | `3F803000` | `3C02` |
+| 2047.5 (tie, carries into the exponent) | `44FFF000` | `6800` |
+| 2049, 2051 (ties) | `45001000`, `45003000` | `6800`, `6802` |
+| 1/3, 0.1 | `3EAAAAAB`, `3DCCCCCD` | `3555`, `2E66` |
+| +inf, -inf | `7F800000`, `FF800000` | `7C00`, `FC00` |
+| quiet NaN, -quiet NaN | `7FC00000`, `FFC00000` | `7E00`, `FE00` |
+| signalling NaN, low payload | `7F800001` | `7E00` |
+| signalling NaN, high payload | `7FA00000` | `7F00` |
+| NaN, all payload bits set | `7FFFFFFF` | `7FFF` |
+
+**The independent reference.** A test-only function, sharing no code with `f32_to_f16_bits`:
+- It computes the binary16 result arithmetically. It decodes binary16 values to `f64`, finds the two finite binary16 values nearest `x`, compares the exact `f64` distances, and takes the even one at a tie.
+- Magnitudes of 65520 or more give infinity.
+- NaN follows the rule above. It is the only part that uses the bits.
+
+A sweep that walks the `f32` patterns in order, advancing a binary16 cursor, keeps the exhaustive run fast. The reference is itself checked against the IEEE vectors.
+
+**Addressing and the sampling model** (`tests/gpu_export.rs`). Each model is an `f64` CPU emulation of a shader reading the exported buffer. It is not a GPU and not a software GPU adapter.
+- **Unfiltered fetch** (the recommended path):
+  1. Map `x` to `t = clamp((x - lo) / (hi - lo), 0, 1)` per channel.
+  2. Take the cell `i = min(floor(t * (N - 1)), N - 2)` and the fraction `t * (N - 1) - i`.
+  3. Fetch the eight texels by integer index.
+  4. Interpolate them trilinearly.
+- **Filtered sampling:**
+  1. Compute `coord = t * (N - 1) / N + 1 / (2N)`.
+  2. Emulate an exact (unquantised) hardware trilinear filter: texel space `u = coord * N - 0.5`, clamp-to-edge.
+  3. Read the exported buffer.
+- **Two claims rest on the models:**
+  1. Both models, on the `f32` export, match `Lut3d::eval(.., Interp::Trilinear)` with a CLF metric of at most 1e-5. Record the measured maximum.
+  2. Both models, on the binary16 export decoded to `f64`, match it within the published tolerance, 0.002, with no NaN or infinity. This holds for every 3D table in the corpus that exports without overflow (shaped files: the 3D table alone). Record the measured maximum and the number of tables.
+- **The input set:** every node, every cell centre, and 4096 seeded pseudo-random points per table.
+
+**Docs.** The rustdoc and the contract section say:
+- the layout and the overflow rule;
+- that a shaped cube's 1D shaper is not exported. A shader applies it first, and v0.1 has no export for it;
+- that hardware-filtered sampling can't meet the tolerance on common GPUs (weights quantised to about 8 bits), so the unfiltered path is the one that can.
+
+They also give both addressing formulas and the tolerance, with DEC-008 cited.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] `to_rgba_f32`, `to_rgba_f16_bits` and `to_rgba_f16_bits_saturating` exist with the brief's signatures, and `F16Overflow` is re-exported from the crate root.
+- [ ] The layout is red fastest with alpha last at 1.0 and length `4 * N^3`, checked on a table whose entries all differ.
+- [ ] Every IEEE vector converts as listed.
+- [ ] The exhaustive test runs in `ci/gates.sh test`'s release line on x86_64 and aarch64:
+  - every `f32` pattern equals the independent reference;
+  - the FNV-1a digest equals `0xe063384da55e2325`.
+- [ ] A sampled version (every 4099th pattern, plus every vector) runs in the debug and wasm test runs.
+- [ ] The overflow error reports the first offending entry's index, channel and value. `65519.99609375` exports and `65520` does not, with both signs. Saturation gives `0x7BFF`/`0xFBFF` and matches the erroring export everywhere else. `number_1e37.cube` errors, and its saturating export succeeds.
+- [ ] Both sampling models meet their bounds on the `f32` and binary16 exports. The measured maxima and the table count are in the handback.
+- [ ] Each export has an FNV-1a digest over a fixed set of corpus tables, pinned and identical on x86_64, aarch64 and wasm32-wasip1.
+- [ ] The gate self-test shows the `test` gate red when the pinned exhaustive digest is wrong.
+- [ ] The docs listed in Outputs are updated, and a grep for each changed claim (`to_rgba`, `F16Overflow`, `65504`, `0.002`, `1/(2N)`, "GPU export") finds no stale wording (AGENTS.md section 15, item 9).
+- [ ] `[dependencies]` stays empty and nothing uses `unsafe`. Every existing digest is unchanged. `just gates`, `just validate` and `cargo test --locked` pass, and no CI job is renamed.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Write these first, against stubs:
+- the three methods return an empty `Vec` (or `Ok` of one);
+- `f32_to_f16_bits` returns 0;
+- the pinned digests are 0.
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+**In `src/gpu.rs` unit tests:**
+- `f16_ieee_vectors`: every row of the table, through `f32_to_f16_bits` and through the reference.
+- `f16_reference_matches_vectors`: the reference alone, so a wrong reference can't pass with a matching wrong conversion.
+- `f16_sampled_patterns`: every 4099th `f32` pattern, against the reference.
+- `f16_exhaustive`: every pattern against the reference, plus the hardware digest. It is `#[cfg_attr(debug_assertions, ignore = "release only: ci/gates.sh test runs it")]`.
+- `f16_decode_roundtrip`: every one of the 65536 binary16 patterns, decoded by the test helper and converted back, gives the same bits (NaN stays NaN with its sign).
 
-Before the handoff, walk the design checklist in AGENTS.md §15 ("During
-design"). In this section that means: each rule's nearest wrong behaviour has
-a test that tells them apart; a token rule names its start, end delimiter and
-owning layer; a new checker or gate lists its own red cases, each with its own
-named cause; and each case says whether only the container, CI or the network
-can show it.
+**In `tests/gpu_export.rs`:**
+- `rgba_f32_layout_red_fastest_alpha_one`: N = 3, all entries distinct, including -0.0 and an `f32` subnormal, bits compared.
+- `rgba_f16_layout_matches_f32_layout`.
+- `f16_overflow_boundary_both_signs`: `65519.99609375` and `-65519.99609375` export; `65520` and `-65520` give `F16Overflow`.
+- `f16_overflow_reports_first_entry`: two overflowing entries, the later one in a lower channel; the error names the earlier entry, its channel and its value.
+- `f16_saturating_matches_and_clamps`.
+- `f16_overflow_corpus_1e37`.
+- `filtered_and_unfiltered_models_match_eval_f32`.
+- `filtered_and_unfiltered_models_within_tolerance_f16`.
+- `export_digests_pinned`.
+
+**In `ci/gates-selftest.sh`:** `test-f16-exhaustive` changes the pinned hardware digest. The `test` gate goes red, naming `f16_exhaustive`.
+
+## Nearest wrong behaviour
+
+Each must be built as a mutant and shown red, by name. Pair any survivor with a second fault before calling it equivalent (signal `equivalence-needs-two-faults`).
+
+1. **Rounding:**
+   - truncation;
+   - ties away from zero;
+   - ties to odd;
+   - sticky bits ignored (only the first dropped bit used).
+2. **Subnormals:**
+   - flushed to zero;
+   - the shift off by one;
+   - no rounding below 2^-14.
+3. **Carry:** the mantissa round-up doesn't carry into the exponent (2047.5).
+4. **Overflow threshold:**
+   - `> 65504` (wrongly errors on 65519.99);
+   - `> 65520` (wrongly accepts 65520);
+   - the sign dropped on overflow.
+5. **NaN:**
+   - the quiet bit not set (a low-payload signalling NaN becomes infinity);
+   - the sign dropped;
+   - the payload dropped.
+6. **Sign:** lost on ±0 and on underflow to zero.
+7. **Layout:**
+   - blue fastest;
+   - alpha first;
+   - alpha 0;
+   - three channels per texel.
+8. **Error reporting:**
+   - the last offending entry reported;
+   - the wrong channel;
+   - the value after rounding instead of the entry's value.
+9. **Saturation:**
+   - gives infinity;
+   - clamps the wrong sign;
+   - clamps values in (65504, 65520) differently from the erroring export.
+10. **Addressing:**
+    - `coord = t` (no texel-centre correction);
+    - `1 / (2(N - 1))` as the offset;
+    - the unfiltered cell not capped at `N - 2`.
+11. **The reference:** its tie rule changed to ties-away. `f16_reference_matches_vectors` must catch it.
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- A WGSL shader, GPU parity tests, or a software GPU adapter (v0.3).
+- Exporting the 1D shaper or a whole `Cube`.
+- Exporting a 3D texture in any other layout, bit depth or channel order.
+- A public conversion function, or the reverse (binary16 to `f32`) in the public API.
+- A new fuzz target.
+- Any change to evaluation, apply, the reader or the writer.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- **Write the conversion from the binary16 format definition** (IEEE 754-2019, section 3.6: p = 11, emax = 15). Record it, and the hardware reference, in `docs/provenance.md`. Don't read a copyleft implementation (`provenance-and-clean-room`).
+- **Before pinning `0xe063384da55e2325`,** reproduce the hardware digest on the host with a short C program using clang's `_Float16` (outside the repository; don't commit it). Record the command and the result in the handback. If your Rust digest differs, STOP and report: don't pin your own number.
+- **NaN bits are part of the exhaustive claim.** The conversion is integer-only, so they are the same on every target (signal `nan-bits-differ-by-platform`). Show that from the x86_64 and aarch64 test jobs' logs.
+- **Time.** Measure the release exhaustive test's time on the host and in both test jobs. If it is over 60 seconds on a CI runner, report it before narrowing anything.
+- **Unit tests** in `src/gpu.rs` may need `extern crate std` under `cfg(test)`. Follow whatever the existing unit tests in `src/eval.rs` do.
 
 ---
 
