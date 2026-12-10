@@ -378,4 +378,7 @@ PERIMAGE files=40 pass=40 worst_low=-0.021232 worst_high=1.017063 worst_file=tie
 PERIMAGE files=40 pass=40 worst_low=-0.036797 worst_high=1.024241 worst_file=tier1/out_of_range.cube excluded=10 skipped=21882 interp=tetrahedral
 ```
 
-CIRUNNERS
+CI (head `62670a3`, oracle run 48444124504): every job passes. `ubuntu-24.04` (native), the container and
+`ubuntu-24.04-arm` give `worst_low=-0.023212 worst_high=1.026481` (trilinear) and `worst_low=-0.047389
+worst_high=1.024241` (tetrahedral); `macos-15` gives the local figures above. All four print `skipped=65535`
+(trilinear) and `skipped=21882` (tetrahedral), so the skip count is the same on every platform.
