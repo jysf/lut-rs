@@ -7,19 +7,19 @@
 task:
   id: SPEC-020
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 120
       recorded_at: 2026-12-09
       notes: "Re-summed by the orchestrator from the full verify transcript (subagent file agent-aef3951800c700798, 109 messages, each message.id once with its largest output_tokens): 24,209,618. The verifier reported a floor of 22,347,881. APPROVED at 7296ae6. The contract correction (skip rule missing from 'Against ffmpeg') is a ship step. estimated_usd is null because the per-model rates were not looked up."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-09
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 75068794
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-09
 ---
 
 # SPEC-020: Integer paths and ffmpeg: `apply_u16` and `apply_u8` bit-equal to `apply_f32` then quantise (half up, saturating), ffmpeg whole-image comparison at `u16` for both interpolations with DEC-009's ffmpeg row amended from measurement, and the `apply_*` fuzz target
@@ -428,34 +438,25 @@ Add `apply` to the target list in `ci/gates.sh` at line 139, at 10 minutes, unde
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-057) and the verify round (HANDOFF-058); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Run the design probe for an external tool on every CI platform, and read keywords the way the parser does. The probe ran ffmpeg on macOS only, so the x86_64 overflow on `tier1/number_1e37.cube` surfaced as a build STOP and needed a second decision PR (#102). Fact 2's grep for `^LUT_3D_SIZE` missed indented and lower-case keywords, so two size-2 3D files were called 1D; the builder found it. After the skip amendment, the contract kept "on every sample"; the verifier found it. The spec came in at 75.07M against a 60M estimate, with one verify round.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **DEC-009**: the overflow skip (#102), and at ship the skip sentence names the non-finite case too. **DEC-006**: the rounding note says the `f32` just below 0.5 gives 1. **The brief**: the ffmpeg row mentions the skip. All three user-approved on 2026-12-09. `docs/api-contract.md` "Against ffmpeg" now states the skip. **Signals** in `guidance/signals.yaml`:
+   - `tolerance-text-from-grep` gains SPEC-020 evidence (N=3): the build-time skip changed the bound's scope, and the contract's "on every sample" and the brief's row were not found.
+   - `equivalence-needs-two-faults` gains SPEC-020 evidence: the quantiser's redundant comparisons are equivalent alone over all 2^32 patterns, and some mask a second fault, which the tests still kill.
+   - `estimate-low-by-half` gains SPEC-020 evidence (60M estimated, 75.07M actual).
+   - `disclose-test-edits` gains SPEC-020 evidence: the builder listed every test edited after tests-first, and the verifier confirmed the list.
+   - `nan-bits-differ-by-platform` gains SPEC-020 evidence: ffmpeg's float-to-integer overflow differs by CPU, another cross-platform difference a one-platform probe could not show.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. STAGE-003 closes next. The harness residue (`DIFFERS_MIN_OUTSIDE`, and `FLOOR_HIGH` pinned only to about 0.1 code) is recorded in HANDOFF-058 and needs a corpus file between the thresholds to pin it.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — build
 
-5. **What can a user do now that they couldn't before?** — one sentence,
-   before → after; quote the confirming number if one exists, name the outcome
-   if not. Write `none` if this spec has no user-visible outcome — that is a
-   real, greppable result, not a blank. This is the line a downstream work-log's
-   `impact` field is transcribed from, and both halves are already written above
-   (## Context is the before, ## Goal is the after): confirm the prediction,
-   don't reconstruct it from memory.
-   — <answer | none>
+5. **What can a user do now that they couldn't before?** — two lines, one per
+   audience.
+   — Before, a LUT could only be applied to floating-point images; now it can be applied to ordinary 8-bit and 16-bit images, with results that match the floating-point path exactly and stay within one code of ffmpeg on 40 corpus files.
+     Technical: `Cube::apply_u16` and `Cube::apply_u8`, bit for bit `apply_f32` on `v / max` then the quantiser (NaN and `q <= 0` give 0, `q >= max` gives `max`, otherwise `(q + 0.5) as u32` in `f32`); `APPLY_INT_DIGEST` pinned on x86_64, aarch64 and wasm32 in debug and release; ffmpeg 9.0.2 `x - b` in [-0.05, 1.05] and `apply_u16` within 1 code on 40 files under both interpolations, 10 exclusions re-checked each run, overflow samples skipped and counted; the `apply` fuzz target clean for 10 minutes. The verifier's independent reference matched on 625,287,168 samples.
