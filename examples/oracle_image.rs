@@ -41,6 +41,10 @@ enum Fault {
     None,
     FloorUp,
     FloorDown,
+    /// STUB (tests-first commit): parsed, changes nothing.
+    FloorUpBy(f32),
+    /// STUB (tests-first commit): parsed, changes nothing.
+    FloorOut(u32),
     /// Adds this many codes (2 for the bare `codes_up`).
     CodesUp(u16),
 }
@@ -57,6 +61,14 @@ fn parse_fault() -> Fault {
         "floor_up" => Fault::FloorUp,
         "floor_down" => Fault::FloorDown,
         "codes_up" => Fault::CodesUp(2),
+        _ if raw.starts_with("floor_up:") => match raw["floor_up:".len()..].parse::<f32>() {
+            Ok(d) => Fault::FloorUpBy(d),
+            Err(_) => fail(&format!("bad code amount in LUT_RS_ORACLE_FAULT={raw}")),
+        },
+        _ if raw.starts_with("floor_out:") => match raw["floor_out:".len()..].parse::<u32>() {
+            Ok(n) => Fault::FloorOut(n),
+            Err(_) => fail(&format!("bad sample count in LUT_RS_ORACLE_FAULT={raw}")),
+        },
         _ if raw.starts_with("codes_up:") => match raw["codes_up:".len()..].parse::<u16>() {
             Ok(n) => Fault::CodesUp(n),
             Err(_) => fail(&format!("bad code count in LUT_RS_ORACLE_FAULT={raw}")),
@@ -134,7 +146,7 @@ fn main() {
     match fault {
         Fault::FloorUp => floats.iter_mut().for_each(|y| *y += tenth_of_a_code),
         Fault::FloorDown => floats.iter_mut().for_each(|y| *y -= tenth_of_a_code),
-        Fault::None | Fault::CodesUp(_) => {}
+        Fault::None | Fault::CodesUp(_) | Fault::FloorUpBy(_) | Fault::FloorOut(_) => {}
     }
     write_file(
         out_f32,

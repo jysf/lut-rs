@@ -283,9 +283,38 @@ run_selftest() {
         cksum <"$T/$2" | awk '{ print $1 }'
     }
     check_run() {
-        got=$(run_sum "$root/tests/corpus/$1" "$2" "$3" "${5:-trilinear}")
+        # CUBE is a corpus-relative name, or an absolute path (the crafted file below).
+        case $1 in
+            /*) cube_path=$1 ;;
+            *) cube_path=$root/tests/corpus/$1 ;;
+        esac
+        got=$(run_sum "$cube_path" "$2" "$3" "${5:-trilinear}")
         [ "$got" = "$4" ] || fail "persample_run_golden: $1 $2 under fault '$3' has checksum $got, wanted $4"
     }
+    # SPEC-021: a crafted shaped file, written here (it is not a corpus file). Its 1D shaper has
+    # outputs in [-1, 1] on all three channels (red and blue linear, green the sign-keeping
+    # square), so the sample set reaches negative shaper outputs, where the slack's negative
+    # branch (`ordered` and `step_ulp`) runs; no corpus shaper output is negative. Its 3D table
+    # covers [-1, 1] and is scaled by 1000, so a sign slip in the slack's ULP steps lifts the slack
+    # to about 1000 and the pinned checksums change. Every value is a multiple of 1/64, exact in
+    # `f32` and in `awk`, so the file is the same on every platform (its own checksum is pinned).
+    CRAFT=$T/crafted_negative_shaper.cube
+    awk 'BEGIN {
+        print "LUT_1D_SIZE 17"
+        print "LUT_3D_SIZE 5"
+        print "LUT_3D_INPUT_RANGE -1 1"
+        for (i = 0; i < 17; i++) {
+            m = -1 + i / 8
+            a = (m < 0) ? -m : m
+            printf "%.6f %.6f %.6f\n", m, m * a, m
+        }
+        for (k = 0; k < 5; k++) for (j = 0; j < 5; j++) for (i = 0; i < 5; i++) {
+            u = (i - 2) / 2; v = (j - 2) / 2; w = (k - 2) / 2
+            printf "%.6f %.6f %.6f\n", 1000 * (u * u + 0.5 * v), 1000 * (v * v - 0.5 * w), 1000 * (w * w + 0.5 * u * v)
+        }
+    }' >"$CRAFT"
+    [ "$(cksum <"$CRAFT" | awk '{ print $1 }')" = 0 ] || fail "persample_crafted_file: the crafted file has checksum $(cksum <"$CRAFT" | awk '{ print $1 }')"
+    [ "$(slack_nonzero "$CRAFT")" -gt 0 ] || fail "persample_crafted_file: the crafted file has no slack"
     check_run $SHAPER out.f32 "" 2253536397
     check_run $SHAPER slack.f32 "" 3238835723
     check_run $SHAPER out.f32 shaper-ulp:1 153786187
@@ -295,6 +324,11 @@ run_selftest() {
     check_run tier1/identity_2.cube out.f32 nan-out 325131430
     check_run $SHAPER out.f32 "" 3992569863 tetrahedral
     check_run $SHAPER slack.f32 "" 3062016179 tetrahedral
+    # The crafted file, under both interpolations (placeholders until measured).
+    check_run "$CRAFT" out.f32 "" 0
+    check_run "$CRAFT" slack.f32 "" 0
+    check_run "$CRAFT" out.f32 "" 0 tetrahedral
+    check_run "$CRAFT" slack.f32 "" 0 tetrahedral
     printf 'ok   persample_run_golden\n'
     for bogus in drop-class:bogus bump:x shaper-ulp:x; do
         rc=0

@@ -8,4 +8,4 @@ Cycle prompts live in `prompts/SPEC-021-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-09; no user decision needed (pins existing thresholds, no bound changes)
-- [ ] **build** — prompt `prompts/SPEC-021-build.md`, handoff HANDOFF-059, branch `feat/spec-021-harness-pins`
+- [~] **build** — prompt `prompts/SPEC-021-build.md`, handoff HANDOFF-059, branch `feat/spec-021-harness-pins`

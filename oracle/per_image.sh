@@ -70,9 +70,13 @@ IMG_SEED=20
 # DEC-009's ffmpeg row, as amended on 2026-12-09.
 MAX_CODES=1
 FLOOR_SCALE=65535
+# Pinned to within 0.001 on each side by perimage_floor_high_inside/_outside and
+# perimage_floor_low_inside/_outside (SPEC-021): x - b of 1.0495, 1.0505, -0.0495 and -0.0505.
 FLOOR_LOW=-0.05
 FLOOR_HIGH=1.05
-# A `differs` exclusion needs more than this many of the 196,608 samples outside the bound.
+# A `differs` exclusion needs MORE than this many of the 196,608 samples outside the bound. Pinned
+# exactly by perimage_differs_at_threshold (1000 samples moved: the row does not hold) and
+# perimage_differs_above_threshold (1001: it holds), which also fix the `-gt` (SPEC-021).
 DIFFERS_MIN_OUTSIDE=1000
 # ffmpeg's float to integer conversion overflows from here (an output times 65535 of 2^31).
 SKIP_AT=2147483648
@@ -560,6 +564,30 @@ open(out, "wb").write(data)'
     case_run perimage_floor_low 1 floor_low PERIMAGE_ONLY=$IRIDAS LUT_RS_ORACLE_FAULT=floor_down --
     grep -q 'reason=ok' "$T/out" || fail "perimage_floor_low: the u16 check should still pass: $(tail -n 3 "$T/out")"
     if grep -q 'reason=floor_high' "$T/out"; then fail "perimage_floor_low: the fault also tripped floor_high"; fi
+    # SPEC-021: FLOOR_HIGH and FLOOR_LOW, each pinned to within 0.001 on both sides. A constant
+    # table of 1.678e-5 per channel has lut-rs's output times 65535 at 1.0996774, and ffmpeg gives
+    # it the code 1 under both interpolations (measured: x - b is 0.099677 on every sample), so
+    # with `floor_up:<d>` x - b is 0.099677 + d on every sample. The cases run trilinear
+    # (tetrahedral gives the same x - b on a constant table). d puts x - b at 1.0495, 1.0505,
+    # -0.0495 or -0.0505; the f32 grid at this magnitude is 1e-7 codes, far under the 0.0005 margin.
+    # Each case asserts the min_d and max_d it printed, so it cannot pass or fail on another sample.
+    mkdir "$T/extra-floor"
+    {
+        echo "LUT_3D_SIZE 2"
+        for _ in 1 2 3 4 5 6 7 8; do echo "0.00001678 0.00001678 0.00001678"; done
+    } >"$T/extra-floor/const_floor.cube"
+    # floor_pin NAME WANT_RC WANT_REASON D LO HI: the run with floor_up:D prints min_d and max_d in [LO, HI].
+    floor_pin() {
+        case_run "$1" "$2" "$3" "PERIMAGE_EXTRA_DIR=$T/extra-floor" "LUT_RS_ORACLE_FAULT=floor_up:$4" --
+        in_range "$1 floor min_d" "$(kind_field "$T/out" floor min_d)" "$5" "$6"
+        in_range "$1 floor max_d" "$(kind_field "$T/out" floor max_d)" "$5" "$6"
+        [ "$(kind_field "$T/out" u16 max)" = 0 ] || fail "$1: the u16 check should still agree exactly: $(tail -n 3 "$T/out")"
+    }
+    floor_pin perimage_floor_control 0 ok 0 0.099 0.1
+    floor_pin perimage_floor_high_inside 0 ok 0.949823 1.049 1.05
+    floor_pin perimage_floor_high_outside 1 floor_high 0.950823 1.050001 1.051
+    floor_pin perimage_floor_low_inside 0 ok -0.149177 -0.05 -0.049
+    floor_pin perimage_floor_low_outside 1 floor_low -0.150177 -0.051 -0.050001
     case_run perimage_codes_zero 0 ok PERIMAGE_ONLY=$IRIDAS LUT_RS_ORACLE_FAULT=codes_up:0 --
     # One code more than the baseline's own worst sample is already over the bound of 1.
     case_run perimage_codes_one 1 max_codes PERIMAGE_ONLY=$IRIDAS LUT_RS_ORACLE_FAULT=codes_up:1 --
@@ -591,6 +619,15 @@ open(out, "wb").write(data)'
     done
     case_run perimage_exclusion_moved 1 exclusion_moved PERIMAGE_ONLY=tier1/identity_17.cube "PERIMAGE_EXCLUSIONS=$T/excl-moved.tsv" --
     grep -q 'exclusion_moved tier1/identity_17.cube' "$T/out" || fail "perimage_exclusion_moved: the file is not named: $(tail -n 2 "$T/out")"
+    # SPEC-021: DIFFERS_MIN_OUTSIDE. identity_17 agrees with ffmpeg, so listing it as `differs`
+    # (excl-moved.tsv) is a moved row, until `floor_out:<n>` pushes exactly n samples 2 codes up,
+    # out of the bound. The row holds only with MORE than 1000 samples outside.
+    case_run perimage_differs_none 1 exclusion_moved PERIMAGE_ONLY=tier1/identity_17.cube "PERIMAGE_EXCLUSIONS=$T/excl-moved.tsv" LUT_RS_ORACLE_FAULT=floor_out:0 --
+    grep -q 'expected differs, got agrees (outside=0)' "$T/out" || fail "perimage_differs_none: not outside=0: $(tail -n 2 "$T/out")"
+    case_run perimage_differs_at_threshold 1 exclusion_moved PERIMAGE_ONLY=tier1/identity_17.cube "PERIMAGE_EXCLUSIONS=$T/excl-moved.tsv" LUT_RS_ORACLE_FAULT=floor_out:1000 --
+    grep -q 'expected differs, got agrees (outside=1000)' "$T/out" || fail "perimage_differs_at_threshold: not outside=1000: $(tail -n 2 "$T/out")"
+    case_run perimage_differs_above_threshold 0 ok PERIMAGE_ONLY=tier1/identity_17.cube "PERIMAGE_EXCLUSIONS=$T/excl-moved.tsv" LUT_RS_ORACLE_FAULT=floor_out:1001 --
+    grep -q 'tier1/identity_17.cube excluded expect=differs got=differs outside=1001 reason=ok' "$T/out" || fail "perimage_differs_above_threshold: not outside=1001: $(tail -n 2 "$T/out")"
     case_run perimage_exclusion_refused 1 exclusion_moved PERIMAGE_ONLY=tier1/domain_only.cube "PERIMAGE_EXCLUSIONS=$T/excl-refused.tsv" --
     grep -q 'exclusion_moved tier1/domain_only.cube' "$T/out" || fail "perimage_exclusion_refused: the file is not named: $(tail -n 2 "$T/out")"
     case_run perimage_exclusion_refused_as_differs 1 exclusion_moved PERIMAGE_ONLY=tier1/input_range_only.cube "PERIMAGE_EXCLUSIONS=$T/excl-refused-as-differs.tsv" --
