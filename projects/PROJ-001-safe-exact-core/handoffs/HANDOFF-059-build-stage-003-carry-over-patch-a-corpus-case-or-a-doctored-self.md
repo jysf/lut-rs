@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 14907227               # REAL combined count — what cost-audit reads
+  tokens_total: 20134031               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 150
   branch: feat/spec-021-harness-pins
   pr: https://github.com/jysf/lut-rs/pull/108
   completed_at: 2026-12-09               # YYYY-MM-DD
-  notes: "Floor: summed from the build transcript (subagent file agent-af1743dcb0706e436, 85 messages, each message.id once with its largest output_tokens) before the final handback commit, the push of it and the PR creation, so the orchestrator re-sums after the session ends. estimated_usd is null because the per-model rates were not looked up. Duration is an estimate. Tests-first commit 6306d6d; the implementation commits are 0d8b2d1 and 53c9d7e; the FINDINGS note is aeb3058."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-af1743dcb0706e436, 106 messages, each message.id once with its largest output_tokens): 20,134,031. The builder reported a floor of 14,907,227. Tests-first commit 6306d6d; implementation 0d8b2d1 and 53c9d7e; FINDINGS note aeb3058. estimated_usd is null because the per-model rates were not looked up."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-10
 ---
 
 # HANDOFF-059: Build SPEC-021 (STAGE-003 carry-over patch: harness thresholds and negative-shaper slack)
