@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-10
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-022
@@ -46,7 +46,7 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
+  status: completed                # completed | blocked | rejected
   agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
@@ -57,7 +57,7 @@ handback:
   branch: feat/spec-022-gpu-export
   pr: null
   completed_at: 2026-12-10               # YYYY-MM-DD
-  notes: "Stopped at a STOP condition (a sampling model misses its bound). tokens_total is null: the agent has no access to its own token count; the orchestrator re-sums from the transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total is null: the agent has no access to its own token count; the orchestrator re-sums from the transcript. Build stopped once at a STOP condition and resumed on the architect's decision (question f16-shaped-table-parity). The PR and CI log reading were pending because api.github.com was unreachable."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -141,14 +141,18 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-022-gpu-export`, no PR (stopped at a STOP condition).
-- **Completed at:** 2026-12-10 (blocked)
-- **All acceptance criteria met?** no. STOPPED: the binary16 sampling model misses its 0.002 bound on one corpus table.
-- **Tests-first commit:** `33c772e14df032f758be80cdba1931de99a0e4e4` (stubs; the three export methods return empty buffers, `f32_to_f16_bits` returns 0, digests 0). Against the stubs every test failed except `f16_reference_matches_vectors` (the reference is independent of the conversion, which is the point of that test); `f16_exhaustive` was ignored in debug and failed in release.
-- **Hardware digest:** `clang -O1 -o f16digest f16digest.c && ./f16digest` (Apple clang 21, `_Float16`, FNV-1a 64 over the LE bytes of every `f32` pattern in order) gave `0xe063384da55e2325` in 8 s. The Rust digest from `f16_exhaustive` is the same, `0xe063384da55e2325`; the exhaustive test took 8.8 s on the host in release.
-- **Measured, then stopped:** `f32` export, 53 tables: unfiltered max 3.19e-6, filtered max 3.19e-6 (bound 1e-5). Binary16 export: 52 tables export without overflow; 51 are at most 1.04e-3 (`tier2/iridas_acescg_to_srgb_17.cube`), and `tier2/resolve_shaper_3d_17.cube` (its 3D table alone) gives 1.26e-2 against 0.002. That table runs from -2030.75 to 12.48 with neighbouring entries up to 958 apart (it is built for the shaper's output, which is not exported), so binary16 rounding at magnitudes near 1000 gives an absolute error near 1e-3 where the metric's floor is 0.1. `number_1e37.cube` overflows. Question `f16-shaped-table-parity` is in `guidance/questions.yaml`.
-- **State left on the branch:** the conversion and the three exports are implemented and pass every unit test, the IEEE vectors and the exhaustive test; the export digests (`EXPORT_F32_DIGEST`, `EXPORT_F16_DIGEST`) are still 0 (host values seen: f32 `0xce2f49d964f6b749`, f16 `0xcfc4f182ae51e8a6`, not yet cross-checked on other platforms); no docs, no `ci/gates.sh` change, no mutants, no CI run yet.
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-022-gpu-export`. The PR is not opened yet: `gh` could not reach api.github.com (retried over several minutes). Branch pushed.
+- **Completed at:** 2026-12-10
+- **All acceptance criteria met?** yes locally; the CI items (both test jobs, the wasm job, cross-platform digests) are not yet read.
+- **Tests-first commit:** `33c772e14df032f758be80cdba1931de99a0e4e4`. Against the stubs every new test failed except `f16_reference_matches_vectors` (the reference is independent of the conversion, by design); `f16_exhaustive` is ignored in debug and failed in release.
+- **Tests edited after `33c772e`:** only `filtered_and_unfiltered_models_within_tolerance_f16` (tests/gpu_export.rs), on the architect's decision (question `f16-shaped-table-parity`): it now takes the pinned `F16_TOLERANCE_EXCLUSIONS` (each entry must still exceed 0.002) and adds the derived precision bound for every table. The two export digest literals in `export_digests_pinned` were filled from 0 to the host values (pinning, not an edit of the test). No other test was changed.
+- **Hardware digest:** `clang -O1 -o f16digest f16digest.c && ./f16digest` (Apple clang 21, `_Float16`, FNV-1a 64 over the LE bytes of every `f32` pattern in order) gives `0xe063384da55e2325` in 8 s. The Rust digest is the same.
+- **Exhaustive test time, host (release):** 8.8 s. CI test jobs: not yet read.
+- **Sampling maxima (host):** `f32` export, 53 tables: unfiltered 3.19e-6, filtered 3.19e-6 (bound 1e-5). Binary16 export: 51 tables within 0.002, max 1.04e-3 (`tier2/iridas_acescg_to_srgb_17.cube`), unfiltered and filtered equal; 1 table excluded, `tier2/resolve_shaper_3d_17.cube`, 1.26e-2 under both models; 1 overflows (`number_1e37.cube`). Derived bound `2^-11 * max|corner| + 2^-24 + 1e-5 * max(|b|, 0.1)`: worst ratio 0.9745 over all 52 exporting tables, headroom 1.026x (so 2^-12 fails).
+- **Pinned export digests:** f32 `0xCE2F_49D9_64F6_B749`, binary16 (saturating) `0xCFC4_F182_AE51_E8A6`, over 13 corpus tables. Host only so far; the x86_64, aarch64 and wasm32 values come from CI.
+- **CI job ids read:** none yet.
+- **Mutants** (every item of "Nearest wrong behaviour" plus the three added by the architect; 44 mutants, all killed, no survivors, so no pairing was needed). Rounding: truncation (normal, subnormal, both), ties away (normal, subnormal), ties to odd (both), sticky ignored (both). Subnormals: flushed, shift +1 and -1, threshold high. Carry lost. Overflow: `> 65504`, `> 65520`, sign dropped. NaN: quiet bit, sign, payload. Sign lost on underflow. Layout: blue fastest (f32 and f16 saturating), alpha first (f32, f16), alpha 0 (f32, f16), three channels (f32, f16). Errors: last entry, wrong channel, value after rounding. Saturation: infinity, wrong sign, mid-range clamped differently. Addressing (test-side models): `coord = t`, `1/(2(N-1))` offset, uncapped cell. Reference tie rule ties-away (caught by `f16_reference_matches_vectors`). Exclusion entry removed, a non-failing table added, derived `2^-11` to `2^-12`: all red in `filtered_and_unfiltered_models_within_tolerance_f16`. Residue: my first mutant run reused stale test binaries after restoring a file (mtime), so mutants 10a to 12 were rerun with the restored file touched; the reported results are the clean runs.
+- **Checks run:** `cargo test --locked` (all pass), `cargo test --locked --release --lib` (97 pass, exhaustive 8.7 s), `just gates` (exit 0), gate self-test cases `test-fails`, `test-fails-std`, `test-fails-nostd`, `test-f16-exhaustive` and the two lint cases (6 passed; the full self-test with fuzz cases was not run), `just validate`, `just decisions-index --check`.
 
 ### Cost self-report
 
@@ -156,7 +160,7 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
+- **Tokens (total):** null (the agent cannot read its own count; the orchestrator re-sums)
 - **Estimated USD:** <number, or null>
 - **Duration (minutes):** <estimate>
 - **Source of the number:** `/cost` | API `usage` | harness report | none available
@@ -173,13 +177,13 @@ transcribes it via `just handback-sync`, it does not estimate it.
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The claim that every corpus 3D table meets 0.002 in binary16 was not probed at design time for the shaped file's 3D table, whose entries reach -2030; one probe would have shown it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — A pointer to the test-binary mtime trap when running mutants across files, and the sandbox rule on PATH plus git, both cost a few runs.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Probe every corpus table against the claim first, and touch restored files in the mutant script from the start.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -187,7 +191,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
