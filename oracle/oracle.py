@@ -336,9 +336,11 @@ def fmt_fraction(value):
     return repr(round(value, 6))
 
 
-def emit(kind, n, max_err, p99, exact, verdict, reason):
-    print("ORACLE kind=%s n=%d max=%s p99=%s exact=%s verdict=%s reason=%s"
-          % (kind, n, max_err, p99, exact, verdict, reason))
+def emit(kind, n, max_err, p99, exact, verdict, reason, skipped=None):
+    # `skipped` is printed only when a skip file was given (SPEC-020's per-image u16 comparison).
+    extra = "" if skipped is None else " skipped=%d" % skipped
+    print("ORACLE kind=%s n=%d max=%s p99=%s exact=%s%s verdict=%s reason=%s"
+          % (kind, n, max_err, p99, exact, extra, verdict, reason))
 
 
 def f32_ulp(value):
@@ -440,9 +442,28 @@ def cmd_compare_rel(args):
     return 0 if reason == "ok" else 1
 
 
+def skip_mask(raw, scale, skip_at):
+    """The samples SPEC-020 does not compare (DEC-009's ffmpeg row).
+
+    raw is a file of f32 values, lut-rs's unclamped output. A sample is skipped when it is
+    non-finite or when its magnitude times `scale` is at least `skip_at` (2^31): ffmpeg's float to
+    integer conversion overflows there, and x86 and ARM handle that differently. The test depends
+    only on lut-rs's output, so the count is the same on every platform. The product of an f32 and
+    a scale of at most 2^16 is exact in double arithmetic.
+    """
+    n = len(raw) // 4
+    values = struct.unpack("<%df" % n, raw)
+    return [not math.isfinite(x) or abs(x * scale) >= skip_at for x in values]
+
+
 def cmd_compare(args):
     if args.slack is not None and args.max_rel is None:
         die("--slack needs --max-rel")
+    skip_args = (args.skip_f32, args.skip_scale, args.skip_at)
+    if any(v is not None for v in skip_args) and not all(v is not None for v in skip_args):
+        die("--skip-f32, --skip-scale and --skip-at go together")
+    if args.skip_f32 is not None and (args.kind != "u16" or args.max_rel is not None):
+        die("--skip-f32 applies to --kind u16 without --max-rel")
     if args.max_rel is not None:
         return cmd_compare_rel(args)
     kind = args.kind
@@ -455,6 +476,7 @@ def cmd_compare(args):
     try:
         raw_a = read_bytes(args.a)
         raw_b = read_bytes(args.b)
+        raw_skip = read_bytes(args.skip_f32) if args.skip_f32 is not None else None
     except HarnessError as err:
         sys.stderr.write("oracle.py: %s\n" % err)
         emit(kind, 0, "nan", "nan", "nan", "error", err.reason)
@@ -474,13 +496,28 @@ def cmd_compare(args):
     if kind == "f32" and not all(math.isfinite(v) for v in a + b):
         emit(kind, n, "nan", "nan", "nan", "fail", "nonfinite")
         return 1
-    errors = sorted(abs(x - y) for x, y in zip(a, b))
-    max_err = errors[-1]
-    # Nearest rank: element ceil(0.99 n) - 1, in integer arithmetic so the
-    # definition does not rest on floating-point rounding of 0.99 * n (0.99 is not exactly
-    # representable; the float form happens to agree for n = 200 and the sizes used here).
-    p99 = errors[-((-99 * n) // 100) - 1]
-    exact = sum(1 for e in errors if e == 0) / n
+    skipped = None
+    pairs = list(zip(a, b))
+    if raw_skip is not None:
+        if len(raw_skip) != 4 * n:
+            sys.stderr.write("oracle.py: the skip file has %d bytes, wanted %d\n" % (len(raw_skip), 4 * n))
+            emit(kind, 0, "nan", "nan", "nan", "error", "length")
+            return 2
+        mask = skip_mask(raw_skip, args.skip_scale, args.skip_at)
+        skipped = sum(mask)
+        pairs = [pair for pair, skip in zip(pairs, mask) if not skip]
+    errors = sorted(abs(x - y) for x, y in pairs)
+    m = len(errors)
+    if m == 0:
+        max_err = p99 = 0
+        exact = 1.0
+    else:
+        max_err = errors[-1]
+        # Nearest rank: element ceil(0.99 n) - 1, in integer arithmetic so the
+        # definition does not rest on floating-point rounding of 0.99 * n (0.99 is not exactly
+        # representable; the float form happens to agree for n = 200 and the sizes used here).
+        p99 = errors[-((-99 * m) // 100) - 1]
+        exact = sum(1 for e in errors if e == 0) / m
     shown = (lambda v: fmt_float(v)) if kind == "f32" else (lambda v: "%d" % v)
     reason = "ok"
     if args.max_abs is not None and max_err > args.max_abs:
@@ -490,13 +527,13 @@ def cmd_compare(args):
     elif args.min_exact is not None and exact < args.min_exact:
         reason = "min_exact"
     emit(kind, n, shown(max_err), shown(p99), fmt_fraction(exact),
-         "pass" if reason == "ok" else "fail", reason)
+         "pass" if reason == "ok" else "fail", reason, skipped)
     return 0 if reason == "ok" else 1
 
 
-def emit_floor(n, min_d, max_d, outside, verdict, reason):
-    print("ORACLE kind=floor n=%d min_d=%s max_d=%s outside=%d verdict=%s reason=%s"
-          % (n, min_d, max_d, outside, verdict, reason))
+def emit_floor(n, min_d, max_d, outside, verdict, reason, skipped=0):
+    print("ORACLE kind=floor n=%d min_d=%s max_d=%s outside=%d skipped=%d verdict=%s reason=%s"
+          % (n, min_d, max_d, outside, skipped, verdict, reason))
 
 
 def cmd_compare_floor(args):
@@ -504,7 +541,8 @@ def cmd_compare_floor(args):
 
     a is a file of f32 values (lut-rs's output), b a file of u16 codes (ffmpeg's). Each value of
     a is multiplied by --scale and clamped to [0, scale]; with d = that - b, every d must lie in
-    [--low, --high]. NaN in a is a fail (`nonfinite`). All three bounds are required, with no
+    [--low, --high]. A value that is non-finite, or whose magnitude times --scale is at least
+    --skip-at, is not compared; it is counted in `skipped`. All four bounds are required, with no
     defaults. The products and the differences are exact in double arithmetic (an f32 times a
     scale of at most 2^16 has at most 40 significant bits), so the comparisons are exact.
     """
@@ -529,11 +567,12 @@ def cmd_compare_floor(args):
     a = struct.unpack("<%df" % n, raw_a)
     b = struct.unpack("<%dH" % n, raw_b)
     scale = args.scale
-    nonfinite = low = high = 0
+    mask = skip_mask(raw_a, scale, args.skip_at)
+    skipped = sum(mask)
+    low = high = 0
     min_d = max_d = None
-    for x, code in zip(a, b):
-        if math.isnan(x):
-            nonfinite += 1
+    for x, code, skip in zip(a, b, mask):
+        if skip:
             continue
         v = x * scale
         if v < 0.0:
@@ -549,9 +588,7 @@ def cmd_compare_floor(args):
             low += 1
         if d > args.high:
             high += 1
-    if nonfinite:
-        reason = "nonfinite"
-    elif low:
+    if low:
         reason = "floor_low"
     elif high:
         reason = "floor_high"
@@ -559,8 +596,8 @@ def cmd_compare_floor(args):
         reason = "ok"
     shown_min = "nan" if min_d is None else "%.6f" % min_d
     shown_max = "nan" if max_d is None else "%.6f" % max_d
-    emit_floor(n, shown_min, shown_max, low + high + nonfinite,
-               "pass" if reason == "ok" else "fail", reason)
+    emit_floor(n, shown_min, shown_max, low + high,
+               "pass" if reason == "ok" else "fail", reason, skipped)
     return 0 if reason == "ok" else 1
 
 
@@ -619,6 +656,9 @@ def build_parser():
     p.add_argument("--min-exact", type=float)
     p.add_argument("--max-rel", type=float)
     p.add_argument("--slack")
+    p.add_argument("--skip-f32")
+    p.add_argument("--skip-scale", type=float)
+    p.add_argument("--skip-at", type=float)
     p.set_defaults(func=cmd_compare)
 
     p = sub.add_parser("compare-floor")
@@ -627,6 +667,7 @@ def build_parser():
     p.add_argument("--scale", type=float, required=True)
     p.add_argument("--low", type=float, required=True)
     p.add_argument("--high", type=float, required=True)
+    p.add_argument("--skip-at", type=float, required=True)
     p.set_defaults(func=cmd_compare_floor)
     return parser
 

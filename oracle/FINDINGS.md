@@ -354,12 +354,28 @@ Other runners of the same run (same bound, same 50 files, all pass):
 the u16 codes are within 1 of ffmpeg's and `x - b` lies in [-0.05, 1.05] (x is the f32 output times 65535,
 clamped to [0, 65535]; b is ffmpeg's code). ffmpeg rounds down and lut-rs rounds half up.
 
-Local run (macOS arm64, ffmpeg from the oracle cache):
+**Skipped samples.** The first CI run failed on `tier1/number_1e37.cube` on x86_64 only (`ubuntu-24.04` and
+the container): ffmpeg gave codes near 0 on the red channel where lut-rs saturates to 65535, while ffmpeg on
+aarch64 Linux and macOS saturates too. The likely cause is ffmpeg's float to integer conversion overflowing,
+which x86 and ARM handle differently. By the user's decision of 2026-12-09, samples where lut-rs's
+unclamped f32 output times 65535 is non-finite, or at least 2^31 in magnitude, are skipped by both
+comparisons and counted (`skipped=<n>` on each ORACLE line and in the PERIMAGE line). The count depends
+only on lut-rs's output, so it is the same on every platform; the self-test pins it.
+
+| file | trilinear | tetrahedral |
+|---|---|---|
+| `tier1/number_1e37.cube` | 65535 | 21882 |
+| the other 39 files | 0 | 0 |
+
+`tier1/whitespace_padding.cube` and `tier1/keyword_case.cube` are valid 3D files of size 2, not 1D:
+ffmpeg's `lut3d` refuses them ("3D LUT is empty") and `lut1d` says "1D LUT is empty". They stay excluded as
+`refused`.
+
+PERIMAGE lines (macOS arm64 local run; the CI runners are listed below):
 
 ```
-PERIMAGE files=40 pass=40 worst_low=-0.021232 worst_high=1.017063 worst_file=tier1/out_of_range.cube excluded=10 interp=trilinear
-PERIMAGE files=40 pass=40 worst_low=-0.036797 worst_high=1.024241 worst_file=tier1/out_of_range.cube excluded=10 interp=tetrahedral
+PERIMAGE files=40 pass=40 worst_low=-0.021232 worst_high=1.017063 worst_file=tier1/out_of_range.cube excluded=10 skipped=65535 interp=trilinear
+PERIMAGE files=40 pass=40 worst_low=-0.036797 worst_high=1.024241 worst_file=tier1/out_of_range.cube excluded=10 skipped=21882 interp=tetrahedral
 ```
 
-`tier1/whitespace_padding.cube` and `tier1/keyword_case.cube` are 3D files of size 2, not 1D: ffmpeg's
-`lut3d` refuses them ("3D LUT is empty") and `lut1d` says "1D LUT is empty". They stay excluded as `refused`.
+CIRUNNERS
