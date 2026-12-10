@@ -508,8 +508,14 @@ output times 65535, clamped to [0, 65535], and `b` ffmpeg's code. ffmpeg rounds 
 rounds half up, so the exact fraction is about 50% on real tables whatever the interpolation does,
 and the bound is not an exact fraction (DEC-009, decided 2026-12-09):
 
-- `x - b` lies in [-0.05, 1.05] on every sample (`oracle.py compare-floor`);
-- `apply_u16` is within 1 code of `b` (`oracle.py compare --max-codes 1`).
+- `x - b` lies in [-0.05, 1.05] on every compared sample (`oracle.py compare-floor`);
+- `apply_u16` is within 1 code of `b` on every compared sample (`oracle.py compare --max-codes 1`).
+
+A sample is not compared when lut-rs's unclamped `f32` output times 65535 is non-finite or at least
+2^31 in magnitude: there ffmpeg's float-to-integer conversion overflows, differently on x86_64 and
+aarch64. Such samples are counted (`skipped=<n>`); the count depends only on lut-rs's output and is
+the same on every platform (65535 trilinear and 21882 tetrahedral on the CI image, all from
+`tier1/number_1e37.cube`; DEC-009, decided 2026-12-09).
 
 Ten files are excluded, each with a reason in `oracle/ffmpeg_exclusions.tsv` that every run
 re-checks (ffmpeg ignores `DOMAIN_*` or `LUT_1D_INPUT_RANGE` in 2 files and the 1D shaper in 2, and
