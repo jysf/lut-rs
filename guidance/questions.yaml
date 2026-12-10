@@ -88,23 +88,32 @@ questions:
   - id: tetrahedral-tie-rule
     question: "Which tie rule does the CLF case table use when two or three fractions are equal, and does it change any result?"
     priority: medium
-    status: open
+    status: answered
     raised_by: claude
     raised_at: 2026-12-02
     assigned_to: null
     notes: |
       DEC-006 defers the exact case table to the tetrahedral spec. Check that every tie
       selection gives the same result in exact arithmetic.
+      Answered 2026-12-08 (user, SPEC-018 design; recorded at the STAGE-003 close 2026-12-09): the
+      weighted-sum form of the CLF Appendix A cases with non-strict comparisons, red before green before
+      blue at a tie (DEC-006). Both adjacent tetrahedra give the same result at a tie, bit for bit except
+      the sign of a zero result; CLF's strict comparisons are not followed literally.
 
   - id: node-exactness-bound
     question: "What bound holds for results at grid nodes and for identity LUTs when s = t*(N-1) does not compute to an integer?"
     priority: medium
-    status: open
+    status: answered
     raised_by: claude
     raised_at: 2026-12-02
     assigned_to: null
     notes: |
       Measure in the trilinear spec, then state it (DEC-006).
+      Answered by measurement (SPEC-015, SPEC-016, SPEC-018; recorded at the STAGE-003 close 2026-12-09):
+      DEC-006 keeps "exact only when s computes to an integer"; the identity bounds are measured and
+      pinned in docs/api-contract.md (trilinear: 1 ULP where N - 1 is a power of two, at most 4 ULP
+      elsewhere; tetrahedral: exact on the stated sizes, at most 2^-23 on the others) by
+      identity_bound_holds and tetra_identity_bound_holds.
 
   - id: extrapolation-setting
     question: "Should an opt-in linear extrapolation beyond the domain be offered instead of clamping?"
