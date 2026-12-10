@@ -84,6 +84,10 @@ questions:
     notes: |
       DEC-010 confidence is 0.7: the target is unmeasured. Recalibrate after the first
       benchmark; prefer a relative gate against a recorded baseline.
+      Framing probe 2026-12-09 (STAGE-004 frame, Apple M4 Pro, one core, 4 MP, 33-cubed table, main at
+      a404f74, no optimisation): tetrahedral u16 RGB 33.3 MP/s, trilinear u16 39.5 MP/s, f32 about 14%
+      faster than u16. x86-64 unmeasured. User decision: a benchmark spec, then an optimisation spec; if
+      50 MP/s is not reached with every digest unchanged, the target is recalibrated from measurement.
 
   - id: tetrahedral-tie-rule
     question: "Which tie rule does the CLF case table use when two or three fractions are equal, and does it change any result?"
