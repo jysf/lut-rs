@@ -344,3 +344,19 @@ questions:
       names an author (one header says it was exported by a photo editor's LUT plugin). The spec's
       rule is met; whether the residual doubt is acceptable is a judgement for the architect. Removing
       a file means deleting it, its NOTICE entry and its ledger row.
+
+  - id: f16-shaped-table-parity
+    question: "SPEC-022's binary16 sampling claim ('every 3D table in the corpus that exports without overflow, shaped files: the 3D table alone, within 0.002') fails for tests/corpus/tier2/resolve_shaper_3d_17.cube; should the claim exclude shaped files, or change how they are measured?"
+    priority: high
+    status: open
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-10
+    assigned_to: null
+    notes: |
+      Measured in the SPEC-022 build: the unfiltered and filtered models on the binary16 export of
+      that file's 3D table give 1.26e-2 on the DEC-008 metric (bound 0.002). Its 3D table alone runs
+      from -2030.75 to 12.48 with neighbouring entries up to 958 apart (it is built for the shaper's
+      output, which is not exported), so binary16's 0.5 to 1.0 step at 1000 and above gives an
+      absolute error near 1e-3 where the metric's floor is 0.1. The other 51 tables that export
+      without overflow are at most 1.04e-3 (tier2/iridas_acescg_to_srgb_17.cube); number_1e37.cube
+      overflows. On the f32 export all 53 tables are within 3.2e-6 (bound 1e-5). Build stopped here.

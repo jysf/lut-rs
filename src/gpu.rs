@@ -1,36 +1,200 @@
-//! GPU table export (SPEC-022, DEC-008): RGBA `f32` and binary16 buffers of a 3D table.
+//! GPU table export (SPEC-022, DEC-008): RGBA `f32` and binary16 buffers of a 3D table, and the
+//! round-to-nearest-even binary16 conversion they use.
+//!
+//! The conversion is written from the binary16 format definition (IEEE 754-2019, section 3.6:
+//! precision 11, `emax` 15) and uses integer operations on `f32::to_bits` only: no float
+//! arithmetic, no cast between float types and no `f16` type, so the bits are the same on every
+//! target by construction (the `f16` primitive is not stable at the MSRV).
 
 use crate::error::F16Overflow;
 use crate::model::Lut3d;
 use alloc::vec::Vec;
 
+/// The `f32` bits of 1.0, the alpha of every texel.
+const ALPHA_F32: f32 = 1.0;
+/// The binary16 bits of 1.0.
+const ALPHA_F16: u16 = 0x3C00;
+/// The bits of the largest finite binary16 value, 65504.
+const F16_MAX: u16 = 0x7BFF;
+/// The `f32` bits of 65520, the smallest magnitude IEEE 754 rounds to infinity in binary16:
+/// the midpoint between 65504 and the next step, 65536, which ties to the even (larger) one.
+/// Values below it, down to 65504, round to 65504 and are in range.
+const OVERFLOW_MAGNITUDE: u32 = 0x477F_F000;
+
 impl Lut3d {
-    /// Stub.
+    /// The table as RGBA `f32`, for upload as a 3D texture or a storage buffer (DEC-008).
+    ///
+    /// The buffer holds `4 * N^3` values: entry `i` of [`table`](Lut3d::table) becomes values
+    /// `4i` to `4i + 3`, which are red, green, blue and alpha 1.0. Red varies fastest, so the
+    /// texel at `(r, g, b)` starts at `4 * (r + N*g + N*N*b)`. The values are copied bit for
+    /// bit, so `-0.0` and subnormals survive. The domain is not exported: a shader maps its
+    /// input with [`domain`](Lut3d::domain).
+    ///
+    /// # Addressing
+    ///
+    /// With `t = clamp((x - lo) / (hi - lo), 0, 1)` per channel (DEC-006):
+    ///
+    /// - **Unfiltered fetch (recommended).** Take the cell `i = min(floor(t * (N - 1)), N - 2)`
+    ///   and the fraction `t * (N - 1) - i`, fetch the eight texels by integer index and
+    ///   interpolate them with linear steps, red first, then green, then blue, as
+    ///   [`Lut3d::eval`] does. A shader that does this agrees with the CPU path to
+    ///   floating-point rounding.
+    /// - **Hardware-filtered sampling.** Sample a texture of this buffer, with clamp-to-edge,
+    ///   at `coord = t * (N - 1) / N + 1 / (2N)`, per channel: the first node sits at the
+    ///   centre of the first texel and the last node at the centre of the last. Common GPUs
+    ///   quantise the filter weights to about 8 bits, so this path cannot meet the parity
+    ///   tolerance below, and only 16-bit float textures are guaranteed filterable. Use it
+    ///   only where that is acceptable.
+    ///
+    /// The published CPU/GPU parity tolerance is `|a - b| / max(|b|, 0.1) <= 0.002`, with no NaN
+    /// or infinity (DEC-008).
+    ///
+    /// A cube with a 1D shaper ([`Body::Shaped`](crate::Body)) exports its 3D table only: the
+    /// shaper is not exported, a shader must apply it first, and v0.1 has no export for it.
+    ///
+    /// The buffer is `16 * N^3` bytes, 256 MiB at the largest size ([`Lut3d::MAX_SIZE`]).
     pub fn to_rgba_f32(&self) -> Vec<f32> {
-        Vec::new()
+        let table = self.table();
+        let mut out = Vec::with_capacity(table.len().saturating_mul(4));
+        for &[r, g, b] in table {
+            out.extend_from_slice(&[r, g, b, ALPHA_F32]);
+        }
+        out
     }
 
-    /// Stub.
+    /// The table as RGBA binary16 bits (IEEE 754 half precision, each value as a `u16`), with
+    /// the layout, alpha and addressing of [`to_rgba_f32`](Lut3d::to_rgba_f32) (DEC-008).
+    ///
+    /// Each value is rounded to the nearest binary16 value, ties to even, subnormals included;
+    /// alpha is `0x3C00` (1.0). A value whose magnitude is 65520 or more would round to
+    /// infinity, which the parity tolerance does not allow, so it is an error: the result is
+    /// [`F16Overflow`] for the first such value in table order (lowest entry index, then lowest
+    /// channel). Values between 65504 and 65520 round to 65504 and are not an error. Table
+    /// entries are always finite, so NaN and infinity never reach the conversion. For a
+    /// result that never fails, see
+    /// [`to_rgba_f16_bits_saturating`](Lut3d::to_rgba_f16_bits_saturating).
+    ///
+    /// The parity tolerance, 0.002, is wide enough for binary16's own rounding (relative error
+    /// at most 2^-11 for values of 2^-14 and above).
     pub fn to_rgba_f16_bits(&self) -> Result<Vec<u16>, F16Overflow> {
-        Ok(Vec::new())
+        let table = self.table();
+        let mut out = Vec::with_capacity(table.len().saturating_mul(4));
+        for (index, entry) in table.iter().enumerate() {
+            let [r, g, b] = *entry;
+            for (channel, value) in [(0_u8, r), (1, g), (2, b)] {
+                if value.to_bits() & 0x7FFF_FFFF >= OVERFLOW_MAGNITUDE {
+                    return Err(F16Overflow {
+                        index,
+                        channel,
+                        value,
+                    });
+                }
+            }
+            out.extend_from_slice(&[
+                f32_to_f16_bits(r),
+                f32_to_f16_bits(g),
+                f32_to_f16_bits(b),
+                ALPHA_F16,
+            ]);
+        }
+        Ok(out)
     }
 
-    /// Stub.
+    /// Like [`to_rgba_f16_bits`](Lut3d::to_rgba_f16_bits), but a value that would overflow
+    /// becomes `0x7BFF` or `0xFBFF` (plus or minus 65504) instead of an error (DEC-008).
+    ///
+    /// Where the erroring export succeeds, the bits are identical. Saturation loses data
+    /// silently: choose it only when a clipped table is acceptable. The result never holds
+    /// an infinity or a NaN.
     pub fn to_rgba_f16_bits_saturating(&self) -> Vec<u16> {
-        Vec::new()
+        let table = self.table();
+        let mut out = Vec::with_capacity(table.len().saturating_mul(4));
+        for &[r, g, b] in table {
+            out.extend_from_slice(&[
+                saturate(f32_to_f16_bits(r)),
+                saturate(f32_to_f16_bits(g)),
+                saturate(f32_to_f16_bits(b)),
+                ALPHA_F16,
+            ]);
+        }
+        out
     }
 }
 
-/// Stub.
-#[allow(dead_code, reason = "stub until the exports call it")]
-pub(crate) fn f32_to_f16_bits(_x: f32) -> u16 {
-    0
+/// Turns an infinity into the largest finite value of its sign. Table entries are finite, so
+/// an infinity here can only come from overflow.
+fn saturate(bits: u16) -> u16 {
+    if bits & 0x7FFF == 0x7C00 {
+        (bits & 0x8000) | F16_MAX
+    } else {
+        bits
+    }
 }
 
-/// The FNV-1a 64 digest of the binary16 result of every `f32` bit pattern, in order,
-/// measured on hardware (clang `_Float16`, SPEC-022 design).
+/// Converts an `f32` to binary16 bits, rounding to nearest with ties to even.
+///
+/// - A magnitude below the smallest subnormal's rounding threshold (2^-25, a tie that goes to
+///   even, zero) gives a zero; one above it gives the smallest subnormal or more. The sign
+///   is kept, `-0.0` included.
+/// - A magnitude of 65520 or more, and infinity, give infinity.
+/// - NaN gives `sign | 0x7E00 | (mantissa >> 13)`: the quiet bit is set and the top ten payload
+///   bits are kept. (Intel's `VCVTPS2PH` and Arm's `FCVT` follow the same rule.)
+#[allow(
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    reason = "every operand's range is fixed by the branch it is in, noted beside each step; \
+              the casts keep at most 16 bits"
+)]
+pub(crate) fn f32_to_f16_bits(x: f32) -> u16 {
+    let bits = x.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let magnitude = bits & 0x7FFF_FFFF;
+    if magnitude > 0x7F80_0000 {
+        // NaN: quiet bit set, top ten payload bits kept (the shifted value is at most 0x3FF).
+        return sign | 0x7E00 | ((magnitude & 0x007F_FFFF) >> 13) as u16;
+    }
+    if magnitude >= OVERFLOW_MAGNITUDE {
+        // Infinity, and every finite value that rounds to it.
+        return sign | 0x7C00;
+    }
+    if magnitude >= 0x3880_0000 {
+        // A binary16 normal number: 2^-14 and above. Re-bias the exponent by 127 - 15 = 112
+        // (the subtraction cannot underflow: `magnitude` is at least 113 << 23), keep the top
+        // ten mantissa bits and round on the thirteen dropped ones. A round-up that carries out
+        // of the mantissa increments the exponent, which is the correct next value; below
+        // 65520 it cannot carry into infinity.
+        let rebased = magnitude - (112 << 23);
+        let kept = rebased >> 13;
+        let dropped = rebased & 0x1FFF;
+        let up = dropped > 0x1000 || (dropped == 0x1000 && kept & 1 == 1);
+        return sign | (kept + u32::from(up)) as u16;
+    }
+    // Below 2^-14: a binary16 subnormal (a multiple of 2^-24) or zero.
+    let exponent = magnitude >> 23;
+    if exponent < 102 {
+        // Below 2^-25, so under half of the smallest subnormal. (An `f32` subnormal has
+        // exponent field 0.)
+        return sign;
+    }
+    // The 24-bit significand, scaled so that one unit of the result is one step of 2^-24: the
+    // value is `significand * 2^(exponent - 150)`, so shift right by `126 - exponent`, which is
+    // 14 to 24 for exponent fields 112 down to 102.
+    let significand = (magnitude & 0x007F_FFFF) | 0x0080_0000;
+    let shift = 126 - exponent;
+    let kept = significand >> shift;
+    let dropped = significand & ((1 << shift) - 1);
+    let half = 1 << (shift - 1);
+    let up = dropped > half || (dropped == half && kept & 1 == 1);
+    // `kept` is at most 0x3FF; a round-up to 0x400 is the smallest normal number, also correct.
+    sign | (kept + u32::from(up)) as u16
+}
+
+/// The FNV-1a 64 digest of the binary16 result of every `f32` bit pattern, `0x00000000` to
+/// `0xFFFFFFFF` in order, as little-endian bytes. Measured on hardware at design time and
+/// reproduced on the build host with clang's `_Float16`, which compiles to the `FCVT`
+/// instruction (SPEC-022, `docs/provenance.md`).
 #[cfg(test)]
-const F16_HARDWARE_DIGEST: u64 = 0;
+const F16_HARDWARE_DIGEST: u64 = 0xE063_384D_A55E_2325;
 
 #[cfg(test)]
 #[allow(

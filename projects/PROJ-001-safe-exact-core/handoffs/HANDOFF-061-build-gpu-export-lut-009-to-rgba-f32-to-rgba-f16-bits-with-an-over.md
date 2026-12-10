@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-10
-  status: pending                  # pending | accepted | completed | rejected
+  status: rejected                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-022
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: blocked                  # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: feat/spec-022-gpu-export
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-10               # YYYY-MM-DD
+  notes: "Stopped at a STOP condition (a sampling model misses its bound). tokens_total is null: the agent has no access to its own token count; the orchestrator re-sums from the transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -141,9 +141,13 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
+- **Branch / PR:** `feat/spec-022-gpu-export`, no PR (stopped at a STOP condition).
+- **Completed at:** 2026-12-10 (blocked)
+- **All acceptance criteria met?** no. STOPPED: the binary16 sampling model misses its 0.002 bound on one corpus table.
+- **Tests-first commit:** `33c772e14df032f758be80cdba1931de99a0e4e4` (stubs; the three export methods return empty buffers, `f32_to_f16_bits` returns 0, digests 0). Against the stubs every test failed except `f16_reference_matches_vectors` (the reference is independent of the conversion, which is the point of that test); `f16_exhaustive` was ignored in debug and failed in release.
+- **Hardware digest:** `clang -O1 -o f16digest f16digest.c && ./f16digest` (Apple clang 21, `_Float16`, FNV-1a 64 over the LE bytes of every `f32` pattern in order) gave `0xe063384da55e2325` in 8 s. The Rust digest from `f16_exhaustive` is the same, `0xe063384da55e2325`; the exhaustive test took 8.8 s on the host in release.
+- **Measured, then stopped:** `f32` export, 53 tables: unfiltered max 3.19e-6, filtered max 3.19e-6 (bound 1e-5). Binary16 export: 52 tables export without overflow; 51 are at most 1.04e-3 (`tier2/iridas_acescg_to_srgb_17.cube`), and `tier2/resolve_shaper_3d_17.cube` (its 3D table alone) gives 1.26e-2 against 0.002. That table runs from -2030.75 to 12.48 with neighbouring entries up to 958 apart (it is built for the shaper's output, which is not exported), so binary16 rounding at magnitudes near 1000 gives an absolute error near 1e-3 where the metric's floor is 0.1. `number_1e37.cube` overflows. Question `f16-shaped-table-parity` is in `guidance/questions.yaml`.
+- **State left on the branch:** the conversion and the three exports are implemented and pass every unit test, the IEEE vectors and the exhaustive test; the export digests (`EXPORT_F32_DIGEST`, `EXPORT_F16_DIGEST`) are still 0 (host values seen: f32 `0xce2f49d964f6b749`, f16 `0xcfc4f182ae51e8a6`, not yet cross-checked on other platforms); no docs, no `ci/gates.sh` change, no mutants, no CI run yet.
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
 
 ### Cost self-report

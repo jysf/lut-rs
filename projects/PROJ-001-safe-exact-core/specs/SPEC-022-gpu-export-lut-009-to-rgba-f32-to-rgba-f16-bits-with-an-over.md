@@ -8,7 +8,7 @@ task:
   id: SPEC-022
   type: story                      # epic | story | task | bug | chore
   cycle: design                    # frame | design | build | verify | ship
-  blocked: false
+  blocked: true
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
