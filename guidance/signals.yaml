@@ -131,20 +131,20 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-02
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Add a manifest-copy dev-dependency check to the deny gate before the first dev-dependency lands (SPEC-004 or SPEC-005). Stage-close 2026-12-03: defer-with-trigger. Revisit when the first dev-dependency is proposed (a reader spec or a property-test dependency). Stage-close STAGE-002 2026-12-07: defer-with-trigger: still no dev-dependency in the main crate (fuzz/ is a separate crate, DEC-014). Revisit when one is proposed."
+    notes: "Add a manifest-copy dev-dependency check to the deny gate before the first dev-dependency lands (SPEC-004 or SPEC-005). Stage-close 2026-12-03: defer-with-trigger. Revisit when the first dev-dependency is proposed (a reader spec or a property-test dependency). Stage-close STAGE-002 2026-12-07: defer-with-trigger: still no dev-dependency in the main crate (fuzz/ is a separate crate, DEC-014). Revisit when one is proposed. Stage-close STAGE-003 2026-12-09: defer-with-trigger: still no dev-dependency in the main crate. Revisit when one is proposed."
   - id: dec-012-confidence
     type: process-debt
     summary: "DEC-012 confidence is 0.7; raise it now that the wasm32-wasip1 and thumbv7m jobs ran green."
     evidence: "SPEC-001 verify round 4, CI run 46944735650"
     bar: null
-    status: watch
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-02
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Also pin the cost-data checkout by SHA. Stage-close 2026-12-03: defer-with-trigger. Revisit when the first test must run under wasmtime (SPEC-005 gated its file off on WASI, so this is the first real data point: the wasm run executes no corpus tests). Stage-close STAGE-002 2026-12-07: defer-with-trigger: no STAGE-002 spec checked whether its wasm32 runs executed tests under wasmtime. Revisit at the first STAGE-003 eval test on wasm32."
+    notes: "Also pin the cost-data checkout by SHA. Stage-close 2026-12-03: defer-with-trigger. Revisit when the first test must run under wasmtime (SPEC-005 gated its file off on WASI, so this is the first real data point: the wasm run executes no corpus tests). Stage-close STAGE-002 2026-12-07: defer-with-trigger: no STAGE-002 spec checked whether its wasm32 runs executed tests under wasmtime. Revisit at the first STAGE-003 eval test on wasm32. Stage-close STAGE-003 2026-12-09: done: the trigger fired (wasm32-wasip1 has run the eval and apply digest tests under wasmtime since SPEC-015); the user raised DEC-012's confidence to 0.9."
   - id: build-prompt-cost-writer
     type: process-debt
     summary: "The build prompt says the builder appends its build session to cost.sessions; AGENTS.md says handback-sync does that. The two disagree."
@@ -294,12 +294,12 @@ signals:
     summary: "The orchestrator session should run on the tier the tier map names for design."
     evidence: "SPEC-007: .repo-context.yaml tier_map.design is claude-opus-4-7, the session ran on Sonnet 5.5; one design gap cost a rework round; SPEC-008 ran the orchestrator on Opus 5.5: one design probe found the number_nan/number_inf trap before build; SPEC-009 design on Opus 5.5 with an OCIO probe; approved in round 1"
     bar: "N=3 same-outcome"
-    status: watch
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "User decision (model picker); record the design session's real agent in cost.sessions. N=2. N=3. Stage-close STAGE-002 2026-12-07: defer: at bar, but the model choice is the user's (model picker); left as a note, not a rule, by the user's call. Every STAGE-002 design from SPEC-008 ran on Opus 5.5."
+    notes: "User decision (model picker); record the design session's real agent in cost.sessions. N=2. N=3. Stage-close STAGE-002 2026-12-07: defer: at bar, but the model choice is the user's (model picker); left as a note, not a rule, by the user's call. Every STAGE-002 design from SPEC-008 ran on Opus 5.5. Stage-close STAGE-003 2026-12-09: done by the user's call: the model picker stays the user's, and each design session's real agent is recorded in cost.sessions. Every STAGE-003 design ran on Opus 5.5. No rule."
   - id: order-mutants-first-round
     type: lesson
     summary: "For every 'X before Y' and every 'checked at A, not at B' in a spec, write an order mutant in the first verify round and a test that pins the order with the two events close together."
@@ -308,9 +308,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Candidate edit to the spec template's 'Nearest wrong behaviour' guidance: list per-line orderings, not only whole-file ones. N=2 (problem in SPEC-008, trial worked in SPEC-009). Stage-close STAGE-002 2026-12-07: watch at N=2."
+    notes: "Candidate edit to the spec template's 'Nearest wrong behaviour' guidance: list per-line orderings, not only whole-file ones. N=2 (problem in SPEC-008, trial worked in SPEC-009). Stage-close STAGE-002 2026-12-07: watch at N=2. Stage-close STAGE-003 2026-12-09: watch at N=2: no STAGE-003 spec had an order rule that survived; the check-before-write orders were killed in round 1."
   - id: red-case-both-sides
     type: lesson
     summary: "A red case for a two-sided comparison (lenient and strict columns, expected and observed) should doctor each side, or a check that compares only one side passes."
@@ -319,9 +319,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Related to harness-mutant-needs-pair. Fix for this case carried to SPEC-013 (X3c, X4). Stage-close STAGE-002 2026-12-07: watch at N=1; the SPEC-008 case was fixed in SPEC-013. N=2 (SPEC-014, also each prefix of a filter)."
+    notes: "Related to harness-mutant-needs-pair. Fix for this case carried to SPEC-013 (X3c, X4). Stage-close STAGE-002 2026-12-07: watch at N=1; the SPEC-008 case was fixed in SPEC-013. N=2 (SPEC-014, also each prefix of a filter). Stage-close STAGE-003 2026-12-09: watch at N=2: applied in SPEC-019 and SPEC-020 (compare-floor's low and high sides each have a red case); no new problem."
   - id: design-probe-corpus
     type: lesson
     summary: "Before pinning expected outcomes, run the existing layer over every corpus file at design time; a coarse manifest column can pass for the wrong reason."
@@ -350,11 +350,11 @@ signals:
     evidence: "SPEC-009: mix_domain_value_still_converted said BadNumber; strict correctly gives Strict(DialectMix) because the mix rule runs before the values. Builder and verifier both had to judge it."
     bar: "N=3 same-outcome"
     status: watch
-    disposition_at: stage-close
+    disposition_at: project-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Candidate edit to the spec template's Failing Tests guidance. Stage-close STAGE-002 2026-12-07: watch at N=1."
+    notes: "Candidate edit to the spec template's Failing Tests guidance. Stage-close STAGE-002 2026-12-07: watch at N=1. Stage-close STAGE-003 2026-12-09: defer to project close: a parser rule, and STAGE-003 wrote no parser spec."
   - id: fuzz-limits-by-arithmetic
     type: lesson
     summary: "At design, check every fuzzer resource flag (single-allocation limit, RSS limit, max input length) against the documented memory bound by arithmetic: the largest legitimate allocation within max_len must sit under the limit."
@@ -363,9 +363,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Rework 1 added a memory_bound check that ties the two (largest single allocation on the max_len worst cases under the limit). Candidate addition to the design checklist for any spec that sets fuzz or resource flags. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1; SPEC-013 tied memory_bound's ceiling to the same number as -malloc_limit_mb."
+    notes: "Rework 1 added a memory_bound check that ties the two (largest single allocation on the max_len worst cases under the limit). Candidate addition to the design checklist for any spec that sets fuzz or resource flags. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1; SPEC-013 tied memory_bound's ceiling to the same number as -malloc_limit_mb. Stage-close STAGE-003 2026-12-09: watch at N=1: the eval and apply targets kept the memory-bound check; no new problem."
   - id: harness-red-end-to-end
     type: lesson
     summary: "An oracle harness (a property checker, a comparison) needs its own end-to-end red case, not only red tests of its parts; make the decision a pure function over the results, and give the parser a test-only stand-in."
@@ -382,12 +382,12 @@ signals:
     summary: "Before calling a pre-check redundant (an equivalent mutant), try inputs that also carry a fault a later check reports: the pre-check often decides which error is reported, not whether one is."
     evidence: "SPEC-011 round 1: the builder called the `_`, `#` and LF pre-checks in key_reason equivalent; keys such as F#Ö and _Ö turn NotUnknownKeyword into NonAscii when they are removed; SPEC-012: applied by the builder (N6, two two-fault inputs listed) and the verifier (three pairings); the claim held; SPEC-015: applied by the builder and the verifier to the four lerp and map survivors (NaN, ±inf, -0.0, subnormal and f32::MAX second faults); the claims held; SPEC-016: the verifier made the unreachable fallback arm reachable with a second fault (fetch(2,1,1)) and 11 tests killed it whichever value the arm returned; the claim held; SPEC-017: ex_assert_removed (with a wrong base, and with a wrong-stage slack) and drv_slack_always (with a nonzero non-shaped slack) were both killed as two-fault pairs; the claims held; SPEC-018: the other tie precedence was not bit-equivalent (only the sign of a zero moves), and paired with the difference expansion it fails the tie test; SPEC-019: the clamp and exact-end boundary survivors (C2, C4, E1, E3) were tested with a second fault; C2 with a bit-level s == 0 check is killed, so the claims held; SPEC-020: the quantiser's redundant comparisons (Q1, Q2, Q3, Q5, Q10, N4a, N4b) are equivalent alone over all 2^32 f32 patterns for both maxima; some mask a second fault (q >= max - 0.5 masks truncation in the top half-code), which other tests still kill, so the claims held"
     bar: "N=3 same-outcome"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-05
     last_touched: 2026-12-09
     raised_by: claude
-    notes: "Related to order-mutants-first-round. Candidate addition to the verify prompt's equivalence rule: an equivalent claim lists the two-fault inputs tried. N=1. Applied in SPEC-012; the practice works. Stage-close STAGE-002 2026-12-07: watch at N=1 (one problem, one application that worked)."
+    notes: "Related to order-mutants-first-round. Candidate addition to the verify prompt's equivalence rule: an equivalent claim lists the two-fault inputs tried. N=1. Applied in SPEC-012; the practice works. Stage-close STAGE-002 2026-12-07: watch at N=1 (one problem, one application that worked). Stage-close STAGE-003 2026-12-09: codified: applied in every STAGE-003 verify (SPEC-015 to SPEC-020) and the claims held each time; AGENTS.md section 15 mutation-pass rule."
   - id: estimate-low-by-half
     type: process-debt
     summary: "tokens_estimate at design has come in about half the actual for two specs running; the design estimate should count the oracle scripts, fuzz targets and gate cases as separate work."
@@ -405,11 +405,11 @@ signals:
     evidence: "SPEC-012 round 1: both survivors widened the padding class before `lut-rs v` (the writer's refusal with trim_start, the reader's padding_len with VT); no test held a VT, FF or U+00A0 there"
     bar: "N=3 same-outcome"
     status: watch
-    disposition_at: stage-close
+    disposition_at: project-close
     first_flagged: 2026-12-06
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Related to spec-token-end-delimiter. Candidate addition to the spec template's Nearest wrong behaviour guidance and to the generators' text menus. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1."
+    notes: "Related to spec-token-end-delimiter. Candidate addition to the spec template's Nearest wrong behaviour guidance and to the generators' text menus. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1. Stage-close STAGE-003 2026-12-09: defer to project close: a parser rule, and STAGE-003 wrote no parser spec."
   - id: grep-tab-bsd-vs-gnu
     type: lesson
     summary: "BSD grep and ugrep (macOS) expand \\t in a pattern and GNU grep does not; a tab-pattern mutant in a shell self-test cannot be shown red on a Mac, only on the Linux CI legs. Write tabs through a variable."
@@ -418,42 +418,42 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-07
-    last_touched: 2026-12-07
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Related to selftest-host-cannot-show-strict-red. N=1."
+    notes: "Related to selftest-host-cannot-show-strict-red. N=1. Stage-close STAGE-003 2026-12-09: watch at N=1: no STAGE-003 recurrence."
   - id: commutative-mutant-not-a-kill
     type: lesson
     summary: "A spec's Nearest wrong behaviour list should not claim that reordering a commutative IEEE operation (addition or multiplication of non-NaN operands) changes a result; such mutants are equivalent by construction, and a verifier following the list literally would punch-list them."
     evidence: "SPEC-015: item 3 said the lerp with its terms added in the other order fails the digest; the builder and the verifier both showed it is bit-identical (400 million random inputs plus an edge grid); SPEC-016: the spec made no such claim, and the verifier recorded the reordered lerp terms as equivalent by construction; SPEC-017: the same holds end to end, green before red passes the OCIO per-sample oracle on all 50 files because only the rounding moves, and SPEC-016's digests pin the order; SPEC-018: right-to-left and pairwise sums, the other tie precedence and a fused multiply-add all pass the OCIO oracle end to end; the digest pins them, and swapping the first two summands is equivalent by construction; SPEC-019: the reordered blends x + ((y - x) * s) and (s * (y - x)) + x survive as equivalent by construction"
     bar: "N=3 same-outcome"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-07
     last_touched: 2026-12-09
     raised_by: claude
-    notes: "Related to equivalence-needs-two-faults. Candidate addition to the spec template's Nearest wrong behaviour guidance. N=1."
+    notes: "Related to equivalence-needs-two-faults. Candidate addition to the spec template's Nearest wrong behaviour guidance. N=1. Stage-close STAGE-003 2026-12-09: codified: the same outcome in SPEC-015 to SPEC-019; AGENTS.md section 15 design checklist item 10 and the mutation-pass rule."
   - id: sandbox-rejects-eval-word
     type: process-debt
     summary: "The agents' shell sandbox rejects any command line containing the word \"eval\" (and one that both exports PATH and runs git), so commands naming the eval fuzz target or eval tests must go through a script file."
     evidence: "SPEC-016: the builder and the verifier both hit it; the verifier ran the eval fuzz target through a script file"
     bar: null
-    status: open
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-08
-    last_touched: 2026-12-08
+    last_touched: 2026-12-09
     raised_by: claude
-    notes: "Candidate line for guidance/toolchain-brief.md. N=1 (one spec, two agents)."
+    notes: "Candidate line for guidance/toolchain-brief.md. N=1 (one spec, two agents). Stage-close STAGE-003 2026-12-09: done: added to guidance/toolchain-brief.md Known gotchas; every STAGE-003 prompt since SPEC-016 carried it."
   - id: tolerance-text-from-grep
     type: process-debt
     summary: "A spec that edits a stated figure (a tolerance, a bound) should list every place it appears from a grep for the figure, not from a reading of the documents."
     evidence: "SPEC-017: fact 11 named brief lines 435 and 492 in projects/.../brief.md; they are in docs/brief/lut-rs-technical-brief.md, and line 488 (LUT-002) also stated the old 1e-5. The builder found the file, the verifier found line 488. SPEC-018: the user changed the tie and neutral-axis claim to 'bit for bit except the sign of a zero result'; DEC-006, the spec and the contract were updated, but the Lut3d::eval rustdoc, the eval::tetrahedral doc and two test comments kept the old claim, which was verify round 1's whole punch list. SPEC-020: the build-time overflow skip (PR #102) narrowed the ffmpeg bound to compared samples; DEC-009, the harness and FINDINGS.md were updated, but docs/api-contract.md kept 'on every sample' and the brief's ffmpeg row omitted the skip; the verifier found both and they were fixed at ship."
     bar: null
-    status: open
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-08
     last_touched: 2026-12-09
     raised_by: claude
-    notes: "Candidate addition to the spec template's design-probe guidance, widened to any changed claim's wording (rustdoc and test comments included). N=3."
+    notes: "Candidate addition to the spec template's design-probe guidance, widened to any changed claim's wording (rustdoc and test comments included). N=3. Stage-close STAGE-003 2026-12-09: codified at N=3: AGENTS.md section 15 design checklist item 9."
   - id: signed-zero-in-exactness-claims
     type: lesson
     summary: "Before a spec claims a float result is exact or bit for bit (at ties, on an axis, against another formula), probe it on tables with -0.0 entries; a zero term of -0.0 can flip the sign of a zero sum."
@@ -464,18 +464,18 @@ signals:
     first_flagged: 2026-12-09
     last_touched: 2026-12-09
     raised_by: claude
-    notes: "Candidate addition to the spec template's design-probe guidance. N=2."
+    notes: "Candidate addition to the spec template's design-probe guidance. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-018, SPEC-019)."
   - id: disclose-test-edits
     type: process-debt
     summary: "A test changed in the implementation commit is a deviation to list in the handback, even when it was red against the stub in both forms."
     evidence: "SPEC-019: the implementation commit changed apply_difference_overflow_is_nonfinite from 1e38/-1e38 to 3e38/-3e38 (the first pair does not overflow); the fix was right but unlisted, and the verifier found it by building the tests-first commit. SPEC-020: the build prompt asked for the list; the builder listed every test edited or added after tests-first, and the verifier confirmed it by building 5d1f437."
     bar: null
-    status: open
+    status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-09
     last_touched: 2026-12-09
     raised_by: claude
-    notes: "Candidate line for the build prompt's handback list. N=1; applied in SPEC-020 and it worked."
+    notes: "Candidate line for the build prompt's handback list. N=1; applied in SPEC-020 and it worked. Stage-close STAGE-003 2026-12-09: watch: not landed in AGENTS.md (user's call); the build prompts keep asking for the list."
   - id: nan-bits-differ-by-platform
     type: lesson
     summary: "A design probe on one platform cannot show NaN bits; a spec whose outputs can be NaN states whether those bits are part of the cross-platform claim before the build."
@@ -486,4 +486,4 @@ signals:
     first_flagged: 2026-12-09
     last_touched: 2026-12-09
     raised_by: claude
-    notes: "Widened by SPEC-020 to any CPU-dependent float behaviour, in lut-rs or an oracle. N=2."
+    notes: "Widened by SPEC-020 to any CPU-dependent float behaviour, in lut-rs or an oracle. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-019 NaN bits, SPEC-020 ffmpeg overflow); STAGE-004's GPU export is the next likely case."

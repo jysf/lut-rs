@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-003                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: lut-rs
 
 created_at: 2026-12-07
-shipped_at: null
+shipped_at: 2026-12-09
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -48,7 +48,12 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 134353066
+      estimated_usd: null
+      recorded_at: 2026-12-09
+      notes: "Opus 5.5 orchestrator session, 2026-12-07 to 2026-12-09: the same transcript as STAGE-002's entry, measured at this close at 287,519,684 (each message.id once at its largest output) minus STAGE-002's 153,166,618. Covers the STAGE-003 frame, SPEC-014 to SPEC-020 design, consolidate and ship, and this close. Approximate: STAGE-002's figure was itself taken during its close."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -121,21 +126,44 @@ Ordered. IDs are assigned by `just frame-stage STAGE-003` once you confirm the l
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped. Run Prompt 1c (Stage Ship) in
-FIRST_SESSION_PROMPTS.md to draft this.*
+- **Did we deliver the outcome in "What This Stage Is"?** Yes. `eval` maps a colour through 1D, 3D and shaper plus 3D tables with trilinear and tetrahedral interpolation exactly as DEC-006 writes it. `apply_f32`, `apply_u16` and `apply_u8` run it over RGB, RGBA and BGRA buffers with a strength blend, and the integer paths equal `apply_f32` then quantisation bit for bit on every `u8` and `u16` value. Every success criterion is met, with three statements narrowed by recorded decisions:
+  - ties and the neutral axis are exact except the sign of a zero result (SPEC-018);
+  - the digests are cross-platform except the bits of a NaN result (SPEC-019, #97);
+  - the ffmpeg bound skips samples whose output overflows ffmpeg's integer conversion, counted and identical on every platform (SPEC-020, #102).
 
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m — only if this stage was
-  framed with `just frame-stage`. Counts outlines whose scope held from frame to
-  ship. A low number means framing ran ahead of what was knowable; a high one
-  means it's paying for itself.>
-- **What changed between starting and shipping?** <one sentence>
+  OCIO agrees per sample on all 50 accepted files for both interpolations. ffmpeg agrees per image on 40 files within [-0.05, 1.05] and 1 code, with 10 exclusions re-checked on every run. The `eval` and `apply` fuzz targets run 10 minutes each in CI.
+- **How many specs did it actually take?** Seven, as planned. Cost: 347.2M tokens across the specs against 350M estimated, plus about 134.4M of orchestration.
+  - Per spec: SPEC-014 57.7M, SPEC-015 26.7M, SPEC-016 43.3M, SPEC-017 50.2M, SPEC-018 66.9M, SPEC-019 27.4M, SPEC-020 75.1M.
+  - No spec changed size.
+  - Verify: five specs were approved in round 1. SPEC-014 and SPEC-018 got a punch list, then approval.
+  - Two builds stopped on a measured fact, and each stop became a user decision: SPEC-018 (signed zeros) and SPEC-020 (ffmpeg overflow on x86_64).
+- **How many outlines survived unchanged?** 5 of 7. SPEC-014, 015, 016, 019 and 020 held their outline's scope. SPEC-017 settled DEC-009's OCIO row from measurement, and SPEC-018 qualified its exactness claim.
+- **What changed between starting and shipping?** Estimates came in on target once the design probe measured each claim before it was written. The surprises came from platforms the probe did not run on: x86_64 NaN bits and ffmpeg's x86_64 overflow.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Every
-  `type: lesson` signal in `/guidance/signals.yaml` owned by this stage close
-  was walked — codified (at its bar), left `watch`, or dropped. No silent carry.
-  - <note what codified / what's still watch + its N>
+  - Landed in this close, with the user's approval:
+    - AGENTS.md section 15 design checklist items 9 (grep every changed claim) and 10 (commutative reorders are not kills);
+    - a mutation-pass rule (an equivalence claim needs a second fault);
+    - DEC-012's confidence raised to 0.9;
+    - the sandbox's `eval` rule added to `guidance/toolchain-brief.md`.
+  - Not landed (the user's call): `disclose-test-edits` stays on watch; the build prompts keep asking for the list of edited tests.
+- **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-09.
+  - Codified: `tolerance-text-from-grep` (N=3), `equivalence-needs-two-faults`, `commutative-mutant-not-a-kill`.
+  - Done: `dec-012-confidence`, `orchestrator-tier` (no rule, by the user's call), `sandbox-rejects-eval-word`.
+  - Watch: `order-mutants-first-round`, `red-case-both-sides`, `signed-zero-in-exactness-claims`, `nan-bits-differ-by-platform` (N=2 each); `fuzz-limits-by-arithmetic`, `grep-tab-bsd-vs-gnu`, `disclose-test-edits` (N=1 each).
+  - Deferred: `deny-gate-dev-dependencies` (when a dev-dependency is proposed); `spec-test-names-mode` and `char-class-complement` to project close.
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items — record below-bar ones as `watch` signals; don't codify yet>
+  - A design probe runs on one platform, and two of the three hard findings were platform-dependent. Already the `nan-bits-differ-by-platform` signal (N=2); STAGE-004's GPU export is the next likely case.
+  - Estimates held: the seven specs totalled within 1% of their 350M estimate, though individual specs ranged from 25% over to 47% under. Already `estimate-low-by-half` (project close).
+
+### Carried to STAGE-004
+
+- The harness residue from SPEC-020: `DIFFERS_MIN_OUTSIDE` and `FLOOR_HIGH` are pinned only to about 0.1 code, and need a corpus file between the thresholds to pin them.
+- The SPEC-017 follow-up: pin a negative-shaper file's slack in `persample_run_golden`.
+
+### Open for the architect (guidance/questions.yaml)
+
+- Answered at this close: `tetrahedral-tie-rule` (SPEC-018) and `node-exactness-bound` (SPEC-015, SPEC-016, SPEC-018).
+- Still open:
+  - `throughput-target`, for STAGE-004;
+  - `native-oracle-dec`, `corpus-tier3-authorship` and `corpus-identity-65-not-committed`;
+  - `resolve-official-docs` and the three provenance reading items.

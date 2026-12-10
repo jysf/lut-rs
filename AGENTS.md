@@ -665,7 +665,7 @@ expected size *actually* landed in — at which point the size you assign double
 as a token estimate, measured from this repo rather than guessed. None of this
 gates anything; the feedback loop is the whole value.
 
-**Design checklist** (codified from STAGE-001 and STAGE-002; the signal id
+**Design checklist** (codified from STAGE-001 to STAGE-003; the signal id
 that raised each line is in brackets, see `/guidance/signals.yaml`). Before
 writing the handoff:
 
@@ -698,6 +698,14 @@ writing the handoff:
 8. **Re-read before handoff.** Re-read each Failing Test against each Output and
    acceptance line for wording conflicts: a delegated builder cannot ask.
    [`corpus-spec-wording-conflicts`]
+9. **Grep every changed claim.** When a spec changes a figure (a tolerance, a
+   bound) or the wording of a claim, list every place it appears from a grep:
+   decisions, the brief, the contract, `FINDINGS.md`, rustdoc and test comments.
+   A reading of the documents misses some. [`tolerance-text-from-grep`]
+10. **Commutative reorders are not kills.** "Nearest wrong behaviour" does not
+   claim that reordering IEEE addition or multiplication of non-NaN operands
+   changes a result; such a mutant is equivalent by construction. Name an
+   order change only where the grouping changes. [`commutative-mutant-not-a-kill`]
 
 ### During **build** (implementer reads this)
 
@@ -750,7 +758,7 @@ Check:
    just the shape validated (§12 behavioral pre-flight)? This is the class that
    escapes.
 
-How to run the mutation pass (codified from STAGE-002; signal ids in brackets):
+How to run the mutation pass (codified from STAGE-002 and STAGE-003; signal ids in brackets):
 
 - **Whole families in round 1.** For each rule, write every edge as one mutant
   family in the first round (start, end delimiter, spelling, position), rather
@@ -758,6 +766,12 @@ How to run the mutation pass (codified from STAGE-002; signal ids in brackets):
 - **Stop rule.** A surviving mutant goes on the punch list only if it changes
   output on input a real file could contain. Record equivalent and exotic
   survivors as accepted residue, with the inputs you tried. [`verify-stop-rule`]
+- **An equivalence claim needs a second fault.** Before recording a survivor
+  as equivalent, pair it with a real fault a later check would report, and list
+  the pairs tried: a redundant check often decides which error is reported, or
+  masks another fault, rather than whether one is reported. A reordered
+  commutative operation is equivalent by construction and needs no pair.
+  [`equivalence-needs-two-faults`, `commutative-mutant-not-a-kill`]
 - **Harness mutants come in pairs.** A mutant of the test harness alone shows
   nothing; pair it with a real-code fault that only that harness reaches.
   [`harness-mutant-needs-pair`]

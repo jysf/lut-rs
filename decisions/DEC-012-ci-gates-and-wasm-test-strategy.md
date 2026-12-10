@@ -2,7 +2,7 @@
 insight:
   id: DEC-012
   type: decision
-  confidence: 0.7
+  confidence: 0.9
   audience:
     - developer
     - agent
@@ -66,3 +66,5 @@ The gate self-test passes in CI with `REQUIRE_ALL=1`. Confidence is 0.7 because 
 - Related specs: SPEC-001 (crate skeleton and CI gates)
 - Related decisions: DEC-002, DEC-009, DEC-010
 - Related constraints: `oracles-shown-red`
+
+**Confidence raised to 0.9 (user, 2026-12-09, STAGE-003 close).** Since SPEC-015 the `wasm-test` gate runs real tests on `wasm32-wasip1` under `wasmtime`, in debug and release: the eval digests (SPEC-015, SPEC-016, SPEC-018) and the apply digests (SPEC-019, SPEC-020) pass there on every pull request, the same values as on x86_64 and aarch64.
