@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 45000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-063
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 38892979
+      estimated_usd: null
+      duration_minutes: 220
+      recorded_at: 2026-12-11
+      notes: "tokens_total re-summed by the orchestrator from the full build transcript (160 messages, each message.id once with its largest output_tokens): 38,892,979; the builder reported a floor of 35,700,000. estimated_usd null (no rate card). The gate continues past a failed bench-crate check; see Deviations. The AGENTS.md `just bench` line was approved by the user on 2026-12-11."
+    - cycle: verify
+      handoff: HANDOFF-064
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 15190680
+      estimated_usd: null
+      duration_minutes: 75
+      recorded_at: 2026-12-11
+      notes: "Re-summed by the orchestrator from the full verify transcript (92 messages, each message.id once with its largest output_tokens): 15,190,680. The verifier reported a floor of 14,737,306. PUNCH LIST of 3: a gate self-test gap (a failed bench-crate check), and two text items (the x86_64 runner CPU varies; the spec gate-order wording). estimated_usd is null because the per-model rates were not looked up."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 54083659
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-023: Benchmarks (LUT-010): a std-only harness, the brief's four paths plus `u8`, CI jobs on x86_64 and aarch64, a same-job A/B regression gate shown red, and the first x86-64 measurement against the 50 MP/s target
