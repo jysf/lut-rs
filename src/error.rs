@@ -175,3 +175,34 @@ impl fmt::Display for ApplyError {
 }
 
 impl core::error::Error for ApplyError {}
+
+/// A table entry is outside the binary16 range, so `Lut3d::to_rgba_f16_bits` refused it
+/// (DEC-008).
+///
+/// An entry is outside the range when its magnitude is 65520 or more: exactly the values the
+/// IEEE 754 conversion would turn into infinity. Values in (65504, 65520) round to 65504 and
+/// are not an error. Where several entries overflow, this one is the first in table order
+/// (lowest index, then lowest channel).
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct F16Overflow {
+    /// Index of the entry (an entry is one `[f32; 3]`, not one float), as in
+    /// [`TableError::NonFinite`].
+    pub index: usize,
+    /// The offending channel: 0, 1 or 2.
+    pub channel: u8,
+    /// The entry's value, as stored in the table (not rounded).
+    pub value: f32,
+}
+
+impl fmt::Display for F16Overflow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "table entry {} has value {} in channel {}, outside the binary16 range",
+            self.index, self.value, self.channel
+        )
+    }
+}
+
+impl core::error::Error for F16Overflow {}

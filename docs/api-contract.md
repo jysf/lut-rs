@@ -21,7 +21,7 @@ feature adds `io::Read`/`io::Write` helpers only. Public enums and error kinds a
 | Writing | `write(&Cube, &WriteOptions) -> Result<String, WriteError>`; `WriteOptions { dialect, precision }`; `Precision::{Fixed(0..=9), RoundTrip}` (default `Fixed(6)`) (SPEC-011) | DEC-007 |
 | Evaluation | `Lut1d::eval(rgb) -> [f32; 3]` (SPEC-015); `Lut3d::eval(rgb, Interp)` and `Cube::eval(rgb, Interp)` (SPEC-016); `#[non_exhaustive] Interp`, `Trilinear` and `Tetrahedral` (SPEC-018) | DEC-006 |
 | Apply | `Cube::apply_f32` (SPEC-019); `Cube::apply_u16/u8` (SPEC-020); `Layout::{Rgb, Rgba, Bgra}`, `Apply`, `Strength::{Uniform, PerPixel}`, `ApplyError` | DEC-006 |
-| GPU | `to_rgba_f32`, `to_rgba_f16_bits` (errors on overflow), `to_rgba_f16_bits_saturating` | DEC-008 |
+| GPU | `Lut3d::to_rgba_f32`, `to_rgba_f16_bits` (`Err(F16Overflow)` on overflow), `to_rgba_f16_bits_saturating` (SPEC-022) | DEC-008 |
 
 ## Table types (shipped by SPEC-003)
 
@@ -522,6 +522,57 @@ re-checks (ffmpeg ignores `DOMAIN_*` or `LUT_1D_INPUT_RANGE` in 2 files and the 
 refuses 6 valid files). If ffmpeg starts to read one the way lut-rs does, the run fails with
 `reason=exclusion_moved`. The measured figures are in `oracle/FINDINGS.md`. `u8` is not compared
 with ffmpeg: it is the same code with another `max`.
+
+## GPU export (SPEC-022)
+
+```rust
+impl Lut3d {
+    pub fn to_rgba_f32(&self) -> Vec<f32>;
+    pub fn to_rgba_f16_bits(&self) -> Result<Vec<u16>, F16Overflow>;
+    pub fn to_rgba_f16_bits_saturating(&self) -> Vec<u16>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct F16Overflow { pub index: usize, pub channel: u8, pub value: f32 }
+```
+
+- **Layout.** Each export holds `4 * N^3` values. Entry `i` of `table()` becomes values `4i` to
+  `4i + 3`: red, green, blue, then alpha 1.0 (`0x3C00` in binary16). Red varies fastest, so
+  texel `(r, g, b)` starts at `4 * (r + N*g + N*N*b)`. The `f32` export copies the bits, so `-0.0`
+  and subnormals survive. The domain is not exported. A cube's 1D shaper is not exported either:
+  a shader applies it first, and v0.1 has no export for it (a shaped cube exports its 3D table).
+- **binary16.** IEEE 754 half precision, rounded to nearest with ties to even, subnormals
+  included, by integer operations on `f32::to_bits` only (no `f16` type, no float arithmetic),
+  so the bits are the same on every target. It matches the hardware conversion on every `f32`
+  bit pattern (FNV-1a 64 digest `0xe063384da55e2325`, checked by `f16_exhaustive`, which
+  `ci/gates.sh test` runs in a release build). NaN would become `sign | 0x7E00 | (mantissa >> 13)`;
+  table entries are never NaN or infinite.
+- **Overflow.** A value of magnitude 65520 or more would round to infinity.
+  `to_rgba_f16_bits` returns `F16Overflow { index, channel, value }` for the first such entry in
+  table order (lowest index, then lowest channel), with the entry's own value. Values in
+  (65504, 65520) round to 65504 and are not an error. `to_rgba_f16_bits_saturating` gives the
+  same bits wherever that succeeds and `0x7BFF` or `0xFBFF` (plus or minus 65504) for an entry
+  that would overflow. A parsed file can reach this: `tests/corpus/tier1/number_1e37.cube`.
+  `F16Overflow` implements `Display` (one line) and `core::error::Error`.
+- **Addressing** (DEC-008, DEC-006). With `t = clamp((x - lo) / (hi - lo), 0, 1)` per channel:
+  - *unfiltered fetch (recommended):* cell `i = min(floor(t * (N - 1)), N - 2)`, fraction
+    `t * (N - 1) - i`, the eight texels by integer index, linear steps red then green then blue;
+  - *hardware-filtered sampling:* clamp-to-edge at `coord = t * (N - 1) / N + 1 / (2N)` (the
+    texel-centre correction `1/(2N)`). Common GPUs quantise filter weights to about 8 bits, so
+    this path cannot meet the tolerance below; the unfiltered path is the one that can.
+- **Parity tolerance** (DEC-008): `|a - b| / max(|b|, 0.1) <= 0.002`, with no NaN or infinity.
+- **binary16 keeps 11 significant bits.** For a table with large entries, where an output near
+  zero comes from cancelling large corners, the rounding of those corners is not scaled down by
+  the metric's 0.1 floor, so the tolerance can be exceeded. The 3D table of the Resolve shaper
+  corpus file (`tier2/resolve_shaper_3d_17.cube`, entries from -2030 to 12) reaches 1.26e-2.
+  Use the `f32` export for such tables. Every export meets the derived bound
+  `|a - b| <= 2^-11 * max|corner| + 2^-24 + 1e-5 * max(|b|, 0.1)`, with `max|corner|` the largest
+  magnitude among the eight corners of the sampled cell.
+- **Checked by** `tests/gpu_export.rs`, with `f64` CPU models of both sampling methods (not a
+  GPU): on the `f32` export both models match `Lut3d::eval` (trilinear) within 1e-5; on the
+  binary16 export, within 0.002 on every corpus 3D table that exports, except the one listed
+  above, which must keep exceeding it.
 
 ## Errors
 

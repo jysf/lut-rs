@@ -7,7 +7,7 @@
 task:
   id: SPEC-022
   type: story                      # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -212,7 +212,7 @@ A sweep that walks the `f32` patterns in order, advancing a binary16 cursor, kee
   3. Read the exported buffer.
 - **Two claims rest on the models:**
   1. Both models, on the `f32` export, match `Lut3d::eval(.., Interp::Trilinear)` with a CLF metric of at most 1e-5. Record the measured maximum.
-  2. Both models, on the binary16 export decoded to `f64`, match it within the published tolerance, 0.002, with no NaN or infinity. This holds for every 3D table in the corpus that exports without overflow (shaped files: the 3D table alone). Record the measured maximum and the number of tables.
+  2. Both models, on the binary16 export decoded to `f64`, match it within the published tolerance, 0.002, with no NaN or infinity. This holds for every 3D table in the corpus that exports without overflow (shaped files: the 3D table alone), except those in a pinned list, `F16_TOLERANCE_EXCLUSIONS` in `tests/gpu_export.rs`, today exactly `tier2/resolve_shaper_3d_17.cube`. Each listed table must still exceed 0.002 under at least one model, so an exclusion that stops being needed fails. Every table, excluded or not, must also meet a derived precision bound at every input, for both models: `|a - b| <= 2^-11 * max|corner| + 2^-24 + 1e-5 * max(|b|, 0.1)`, with `max|corner|` the largest magnitude among the 8 `f32` corners of the sampled cell, `a` the model on the decoded binary16 and `b` `Lut3d::eval`. Record the measured maxima, the number of tables and the derived bound's headroom. *Amended at build, 2026-12-10: architect decision with the user's approval (question f16-shaped-table-parity).*
 - **The input set:** every node, every cell centre, and 4096 seeded pseudo-random points per table.
 
 **Docs.** The rustdoc and the contract section say:
@@ -232,7 +232,7 @@ They also give both addressing formulas and the tolerance, with DEC-008 cited.
   - the FNV-1a digest equals `0xe063384da55e2325`.
 - [ ] A sampled version (every 4099th pattern, plus every vector) runs in the debug and wasm test runs.
 - [ ] The overflow error reports the first offending entry's index, channel and value. `65519.99609375` exports and `65520` does not, with both signs. Saturation gives `0x7BFF`/`0xFBFF` and matches the erroring export everywhere else. `number_1e37.cube` errors, and its saturating export succeeds.
-- [ ] Both sampling models meet their bounds on the `f32` and binary16 exports. The measured maxima and the table count are in the handback.
+- [ ] Both sampling models meet their bounds on the `f32` and binary16 exports: for binary16, 0.002 on every table except the pinned exclusion list (each of which must still exceed it), and the derived precision bound on every table. The measured maxima, the table count and the headroom are in the handback. *Amended at build, 2026-12-10: architect decision with the user's approval (question f16-shaped-table-parity).*
 - [ ] Each export has an FNV-1a digest over a fixed set of corpus tables, pinned and identical on x86_64, aarch64 and wasm32-wasip1.
 - [ ] The gate self-test shows the `test` gate red when the pinned exhaustive digest is wrong.
 - [ ] The docs listed in Outputs are updated, and a grep for each changed claim (`to_rgba`, `F16Overflow`, `65504`, `0.002`, `1/(2N)`, "GPU export") finds no stale wording (AGENTS.md section 15, item 9).
@@ -260,7 +260,7 @@ Write these first, against stubs:
 - `f16_saturating_matches_and_clamps`.
 - `f16_overflow_corpus_1e37`.
 - `filtered_and_unfiltered_models_match_eval_f32`.
-- `filtered_and_unfiltered_models_within_tolerance_f16`.
+- `filtered_and_unfiltered_models_within_tolerance_f16`: 0.002 on every table that exports, except `F16_TOLERANCE_EXCLUSIONS` (each must still exceed 0.002 under a model), and the derived bound on every table. *Amended at build, 2026-12-10: architect decision with the user's approval (question f16-shaped-table-parity).*
 - `export_digests_pinned`.
 
 **In `ci/gates-selftest.sh`:** `test-f16-exhaustive` changes the pinned hardware digest. The `test` gate goes red, naming `f16_exhaustive`.

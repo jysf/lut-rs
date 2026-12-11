@@ -18,6 +18,9 @@
 //! RGBA or BGRA, alpha untouched, a uniform or per-pixel [`Strength`]). [`Cube::apply_u16`] and
 //! [`Cube::apply_u8`] do the same on integer buffers: bit for bit `apply_f32` on `v / max`, then
 //! rounding half up and saturating.
+//! A 3D table exports for the GPU as RGBA `f32` or binary16 bits ([`Lut3d::to_rgba_f32`],
+//! [`Lut3d::to_rgba_f16_bits`] with its [`F16Overflow`] error, [`Lut3d::to_rgba_f16_bits_saturating`]),
+//! with the addressing and the parity tolerance documented (DEC-008).
 //!
 //! Design constraints that already hold:
 //!
@@ -45,13 +48,14 @@ mod apply;
 mod encoding;
 mod error;
 mod eval;
+mod gpu;
 mod model;
 mod parse;
 mod write;
 
 pub use apply::{Apply, Layout, Strength};
 pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
-pub use error::{ApplyError, DomainError, SizeError, TableError};
+pub use error::{ApplyError, DomainError, F16Overflow, SizeError, TableError};
 pub use eval::Interp;
 pub use model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 pub use parse::{

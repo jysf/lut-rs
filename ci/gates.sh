@@ -172,6 +172,8 @@ run_gate() {
             run cargo test --locked --no-default-features
             run cargo test --locked --features std
             # The evaluation and apply digests also cover optimised code (SPEC-016, SPEC-018, SPEC-019, SPEC-020).
+            # The exhaustive binary16 test (SPEC-022) is ignored in debug, so it runs here, on every runner.
+            run cargo test --locked --release --lib
             run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra --test apply_f32 --test apply_int
             ;;
         msrv) gate_msrv ;;
