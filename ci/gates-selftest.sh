@@ -406,6 +406,21 @@ check_bench_bit_moved() {
     grep -Fq 'bench: FAIL (2 paths)' "$1"
 }
 
+# The bench crate's own pinned tests fail while the comparison passes: both sides run the head's
+# bench sources, so a wrong workload moves the same bits on both and only the unit tests see it.
+# The gate must still fail, after the comparison, and say why (SPEC-023 verify, punch-list item 1).
+check_bench_check_fails() {
+    if ! grep -Fq 'test workload::tests::workload_outputs_pinned ... FAILED' "$1"; then
+        echo 'the pinned-output unit test did not fail'
+        return 1
+    fi
+    if ! grep -Fq 'bench: PASS' "$1"; then
+        echo 'the comparison did not pass, so the check-failure path was not reached'
+        return 1
+    fi
+    grep -Fq "bench: the comparison passed, but the bench crate's own checks failed" "$1"
+}
+
 # Each pixel goes through apply_pixel twice, the first time on a copy whose result is passed
 # through black_box and discarded: the work doubles and no output bit moves.
 v_bench_slowdown() {
@@ -433,6 +448,14 @@ v_bench_bit_moved() {
         { print }' src/apply.rs >src/apply.rs.new
     mv src/apply.rs.new src/apply.rs
     grep -q 'if code < u16::MAX' src/apply.rs
+}
+
+# The workload applies with Layout::Rgba in place of Layout::Rgb: a wrong workload that the pinned
+# output digests catch and the A/B comparison cannot (both sides run it).
+v_bench_check_fails() {
+    sed 's/^            Layout::Rgb,$/            Layout::Rgba,/' bench/src/workload.rs >bench/src/workload.rs.new
+    mv bench/src/workload.rs.new bench/src/workload.rs
+    grep -q '^            Layout::Rgba,$' bench/src/workload.rs
 }
 
 # run_bench_case <id> <setup-function> <check-function>
@@ -491,6 +514,7 @@ run_bench_case() {
 
 run_bench_case bench-slowdown v_bench_slowdown check_bench_slowdown
 run_bench_case bench-bit-moved v_bench_bit_moved check_bench_bit_moved
+run_bench_case bench-check-fails v_bench_check_fails check_bench_check_fails
 
 echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"
 [ "$failed" -eq 0 ]
