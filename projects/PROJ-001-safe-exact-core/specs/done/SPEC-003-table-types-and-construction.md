@@ -85,39 +85,39 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 5523044
-      estimated_usd: null
+      estimated_usd: 1.36
       duration_minutes: 5
       recorded_at: 2026-12-02
-      notes: "tokens_total summed from the build subagent transcript through the final report (42 unique message ids, each counted once at its largest output); matches the verify reviewer's re-sum. estimated_usd is null because list rates for claude-sonnet-5-5 are not in the repo. duration_minutes is a 5-minute estimate of the build span."
+      notes: "tokens_total summed from the build subagent transcript through the final report (42 unique message ids, each counted once at its largest output); matches the verify reviewer's re-sum. duration_minutes is a 5-minute estimate of the build span. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-aa6f33b60597a31c8 (each message.id once): input 83, output 43,321, cache write 5m 157,223 / 1h 0, cache read 5,322,417."
     - cycle: build
       agent: claude-sonnet-5-5
       interface: other
       basis: transcript
       tokens_total: 3181158
-      estimated_usd: null
+      estimated_usd: 0.83
       duration_minutes: 3
       recorded_at: 2026-12-02
-      notes: "Rework after verify round 1. Re-summed by the round 2 reviewer from the complete builder transcript: messages 43 to 61, 19 unique ids, each counted once at its largest output, through the delivered report (about 2.5 minutes). Corrects the earlier floor of 320,622, which counted two messages."
+      notes: "Rework after verify round 1. Re-summed by the round 2 reviewer from the complete builder transcript: messages 43 to 61, 19 unique ids, each counted once at its largest output, through the delivered report (about 2.5 minutes). Corrects the earlier floor of 320,622, which counted two messages. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-aa6f33b60597a31c8 (each message.id once): input 40, output 9,925, cache write 5m 173,320 / 1h 0, cache read 2,997,873."
     - cycle: verify
       handoff: HANDOFF-010
       agent: claude-opus-5-5
       interface: other
       basis: transcript
-      tokens_total: 3063062
-      estimated_usd: null
+      tokens_total: 3652660
+      estimated_usd: 1.93
       duration_minutes: 5
       recorded_at: 2026-12-02
-      notes: "tokens_total is a FLOOR: summed from the verify subagent transcript (27 unique message ids; input 53, cache creation 141503, cache read 2900588, output 20918) before the records commit and final report. estimated_usd is null because list rates for claude-opus-5-5 are not in the repo. Build re-sum for the architect: 5523044 tokens (recorded floor 2908217)."
+      notes: "tokens_total is a FLOOR: summed from the verify subagent transcript (27 unique message ids; input 53, cache creation 141503, cache read 2900588, output 20918) before the records commit and final report. Build re-sum for the architect: 5523044 tokens (recorded floor 2908217). Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-a1c257d158ff37ce2 (each message.id once): input 61, output 24,839, cache write 5m 147,567 / 1h 0, cache read 3,480,193. tokens_total re-summed from the full transcript: was 3,063,062 (a floor)."
     - cycle: verify
       handoff: HANDOFF-011
       agent: claude-opus-5-5
       interface: other
       basis: transcript
-      tokens_total: 1815751
-      estimated_usd: null
+      tokens_total: 1921237
+      estimated_usd: 1.19
       duration_minutes: 5
       recorded_at: 2026-12-02
-      notes: "Re-summed by the orchestrator from the reviewer transcript (subagents/agent-a7b8049f1f960ba87.jsonl) after the records commit: 21 unique message ids, each counted once at its largest output. The reviewer's own figure was a 1,700,000 floor. estimated_usd is null (no list rates in the repo)."
+      notes: "Re-summed by the orchestrator from the reviewer transcript (subagents/agent-a7b8049f1f960ba87.jsonl) after the records commit: 21 unique message ids, each counted once at its largest output. The reviewer's own figure was a 1,700,000 floor. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-a7b8049f1f960ba87 (each message.id once): input 43, output 15,337, cache write 5m 103,716 / 1h 0, cache read 1,802,141. tokens_total re-summed from the full transcript: was 1,815,751 (a floor)."
     - cycle: ship
       agent: claude-sonnet-5-5
       interface: claude-code
@@ -128,8 +128,8 @@ cost:
       recorded_at: 2026-12-03
       notes: "main-loop, not separately metered"
   totals:
-    tokens_total: 13583015
-    estimated_usd: null
+    tokens_total: 14278099
+    estimated_usd: 5.31
     session_count: 6
 shipped_at: 2026-12-03
 ---

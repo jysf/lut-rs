@@ -85,39 +85,39 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 30304851
-      estimated_usd: null
+      estimated_usd: 6.54
       duration_minutes: 49
       recorded_at: 2026-12-04
-      notes: "First build turn, re-summed by the orchestrator from the complete build subagent transcript (106 messages, each message.id counted once at its largest output), replacing the 24,571,092 floor. Rework 1 is the next session. estimated_usd null: rates not applied."
+      notes: "First build turn, re-summed by the orchestrator from the complete build subagent transcript (106 messages, each message.id counted once at its largest output), replacing the 24,571,092 floor. Rework 1 is the next session. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-acb82c0b86253680b (each message.id once): input 216, output 166,543, cache write 5m 775,119 / 1h 0, cache read 29,362,973."
     - cycle: build
       agent: claude-sonnet-5-5
       interface: other
       basis: transcript
       tokens_total: 5635748
-      estimated_usd: null
+      estimated_usd: 0.76
       duration_minutes: 3
       recorded_at: 2026-12-04
-      notes: "Rework 1 after verify round 1 (14 messages in this turn, split at the SendMessage resume, from the complete builder transcript), replacing the 2,388,774 floor the builder reported. Tests only. estimated_usd null: rates not applied."
+      notes: "Rework 1 after verify round 1 (14 messages in this turn, split at the SendMessage resume, from the complete builder transcript), replacing the 2,388,774 floor the builder reported. Tests only. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-acb82c0b86253680b (each message.id once): input 32, output 14,853, cache write 5m 21,334 / 1h 0, cache read 5,599,529."
     - cycle: verify
       handoff: HANDOFF-029
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 12681206
-      estimated_usd: null
+      estimated_usd: 6.32
       duration_minutes: 18
       recorded_at: 2026-12-04
-      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (67 messages, each message.id counted once at its largest output), replacing the 10,997,622 floor. Verdict punch list at 2dc83ec: 4 missing tests; 156 mutants, 139 killed, 4 punch-listed, 13 accepted residue. estimated_usd null: rates not applied."
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (67 messages, each message.id counted once at its largest output), replacing the 10,997,622 floor. Verdict punch list at 2dc83ec: 4 missing tests; 156 mutants, 139 killed, 4 punch-listed, 13 accepted residue. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-ad8948b9715fa9a46 (each message.id once): input 176, output 72,473, cache write 5m 483,527 / 1h 0, cache read 12,125,030."
     - cycle: verify
       handoff: HANDOFF-030
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 2657901
-      estimated_usd: null
+      estimated_usd: 1.42
       duration_minutes: 5
       recorded_at: 2026-12-04
-      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (26 messages, each message.id counted once at its largest output), replacing the 2,278,670 floor. Verdict approved at f598611; X3c and X4 (test-side only) accepted residue. estimated_usd null: rates not applied."
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (26 messages, each message.id counted once at its largest output), replacing the 2,278,670 floor. Verdict approved at f598611; X3c and X4 (test-side only) accepted residue. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-a76c5daf8ba0d399b (each message.id once): input 52, output 23,496, cache write 5m 88,588 / 1h 0, cache read 2,545,765."
     - cycle: ship
       agent: claude-opus-5-5
       interface: claude-code
@@ -129,7 +129,7 @@ cost:
       notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 51279706
-    estimated_usd: null
+    estimated_usd: 15.04
     session_count: 6
 shipped_at: 2026-12-04
 ---

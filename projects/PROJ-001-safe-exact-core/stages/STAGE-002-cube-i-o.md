@@ -48,9 +48,9 @@ value_contribution:
 orchestration_cost:
   sessions:
     - tokens_total: 153166618
-      estimated_usd: null
+      estimated_usd: 68.27
       recorded_at: 2026-12-07
-      notes: "Opus 5.5 orchestrator session, 2026-12-04 to 2026-12-07, measured from its transcript (each message.id once at its largest output). Covers SPEC-008 design to this close, including the design and ship sessions the specs record as null. A floor: taken during the close. The earlier session (stage framing, SPEC-007) is not in this transcript and is not counted."
+      notes: "Opus 5.5 orchestrator session, 2026-12-04 to 2026-12-07, measured from its transcript (each message.id once at its largest output). Covers SPEC-008 design to this close, including the design and ship sessions the specs record as null. A floor: taken during the close. The earlier session (stage framing, SPEC-007) is not in this transcript and is not counted. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript 54e06e60-15f2-4ace-8963-db9f2c96e0cb, messages 1 to 443 in order (each message.id once), where the running total reaches this entry's tokens_total exactly: input 1,001, output 495,598, cache write 5m 0 / 1h 3,566,761, cache read 149,103,258."
 ---
 
 # STAGE-002: Cube I/O

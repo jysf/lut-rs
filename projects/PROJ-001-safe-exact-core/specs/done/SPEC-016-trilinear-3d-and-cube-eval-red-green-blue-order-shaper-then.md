@@ -76,20 +76,20 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 31541844
-      estimated_usd: null
+      estimated_usd: 5.83
       duration_minutes: 330
       recorded_at: 2026-12-08
-      notes: "Re-summed by the orchestrator from the build subagent's full transcript (143 messages, each message.id once at its largest output_tokens)."
+      notes: "Re-summed by the orchestrator from the build subagent's full transcript (143 messages, each message.id once at its largest output_tokens). Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-ab2e1429c2b9d145f (each message.id once): input 300, output 121,937, cache write 5m 611,741 / 1h 0, cache read 30,807,866."
     - cycle: verify
       handoff: HANDOFF-050
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 11751365
-      estimated_usd: null
+      estimated_usd: 4.61
       duration_minutes: 75
       recorded_at: 2026-12-08
-      notes: "Re-summed by the orchestrator from the verify subagent's full transcript (72 messages, each message.id once at its largest output_tokens). Verdict APPROVED at b474346."
+      notes: "Re-summed by the orchestrator from the verify subagent's full transcript (72 messages, each message.id once at its largest output_tokens). Verdict APPROVED at b474346. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-aee8f5d014794449b (each message.id once): input 148, output 60,525, cache write 5m 221,065 / 1h 0, cache read 11,469,627."
     - cycle: ship
       agent: claude-opus-5-5
       interface: claude-code
@@ -101,7 +101,7 @@ cost:
       notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 43293209
-    estimated_usd: null
+    estimated_usd: 10.44
     session_count: 3
 shipped_at: 2026-12-08
 ---
