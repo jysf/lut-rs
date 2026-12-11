@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 45000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-061
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 20515542
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-10
+      notes: "Build stopped once at a STOP condition and resumed on the architect's decision (question f16-shaped-table-parity). The orchestrator opened PR 112 and read the CI logs because api.github.com was unreachable for the builder. tokens_total re-summed by the orchestrator from the build transcript (101 messages, each message.id once with its largest output_tokens): 20,515,542."
+    - cycle: verify
+      handoff: HANDOFF-062
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 13446998
+      estimated_usd: null
+      duration_minutes: 75
+      recorded_at: 2026-12-10
+      notes: "Re-summed by the orchestrator from the full verify transcript (subagent file agent-a2e86cbc4d3db60b5, 79 messages, each message.id once with its largest output_tokens): 13,446,998. The verifier reported a floor of 12,301,023. APPROVED at ab997fa. estimated_usd is null because the per-model rates were not looked up."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 33962540
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-022: GPU export (LUT-009): `to_rgba_f32`, `to_rgba_f16_bits` with an overflow error and `to_rgba_f16_bits_saturating`; a dependency-free round-to-nearest-even binary16 conversion checked over every `f32` pattern and against IEEE vectors; addressing and the parity tolerance documented (DEC-008)
