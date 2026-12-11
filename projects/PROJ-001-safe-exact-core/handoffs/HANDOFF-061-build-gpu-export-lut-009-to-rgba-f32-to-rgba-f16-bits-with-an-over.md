@@ -57,8 +57,8 @@ handback:
   branch: feat/spec-022-gpu-export
   pr: 112
   completed_at: 2026-12-10               # YYYY-MM-DD
-  notes: "tokens_total is null: the agent has no access to its own token count; the orchestrator re-sums from the transcript. Build stopped once at a STOP condition and resumed on the architect's decision (question f16-shaped-table-parity). The orchestrator opened PR 112 and read the CI logs because api.github.com was unreachable for the builder. tokens_total re-summed by the orchestrator from the build transcript (101 messages, each message.id once with its largest output_tokens): 20,515,542."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Build stopped once at a STOP condition and resumed on the architect's decision (question f16-shaped-table-parity). The orchestrator opened PR 112 and read the CI logs because api.github.com was unreachable for the builder. tokens_total re-summed by the orchestrator from the build transcript (101 messages, each message.id once with its largest output_tokens): 20,515,542."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-10
 ---
 
 # HANDOFF-061: Build SPEC-022 (GPU export: RGBA `f32` and binary16 bits, addressing and parity tolerance)
