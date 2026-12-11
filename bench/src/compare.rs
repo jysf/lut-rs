@@ -544,6 +544,33 @@ mod tests {
     }
 
     #[test]
+    fn changed_and_slower_reports_output_changed() {
+        // Added after the tests-first commit (mutant 4e): a path that is both slower and changed is
+        // reported as changed, because the speed of code that gives other output means nothing.
+        let base = side(&[100.0; 5]);
+        let head: Vec<Run> = (0..5)
+            .map(|_| {
+                run_with(
+                    |p| if p == "trilinear_u8_rgb" { 50.0 } else { 100.0 },
+                    |p| {
+                        if p == "trilinear_u8_rgb" {
+                            "0xdeadbeefdeadbeef".to_string()
+                        } else {
+                            digest_of(p)
+                        }
+                    },
+                )
+            })
+            .collect();
+        let report = compare(&base, &head).expect("valid input");
+        assert_eq!(
+            row_of(&report, "trilinear_u8_rgb").verdict,
+            Verdict::OutputChanged
+        );
+        assert_eq!(report.failures(), 1);
+    }
+
+    #[test]
     fn digest_change_in_one_head_round_fails() {
         // Only head's fourth round differs: the first round alone would pass it.
         let base = side(&[100.0; 5]);

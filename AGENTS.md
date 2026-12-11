@@ -172,6 +172,7 @@ just typecheck     # ./ci/gates.sh nostd (thumbv7m-none-eabi), then wasm-build
 just deny          # cargo deny check licenses bans sources (DEC-001)
 just gates         # every CI gate: ./ci/gates.sh all
 just gates-selftest  # shows each gate red against a deliberate violation (DEC-012)
+just bench         # one run of the benchmark workload (bench/, SPEC-023); the A/B gate is BENCH_BASE=<commit> ./ci/gates.sh bench
 cargo test <name>  # a single test
 ```
 

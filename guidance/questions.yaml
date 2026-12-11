@@ -92,6 +92,11 @@ questions:
       65% within and between runs; two separate builds of identical apply code, run interleaved, agreed
       within 0.6%. User decision: the regression gate is same-job A/B against the base commit, failing
       over 10% slower (DEC-010 amended). The first x86-64 runner measurement lands with SPEC-023's build.
+      SPEC-023 build 2026-12-11, first CI measurements (same-job A/B gate, medians of 5 rounds, each the best
+      of 7; docs/benchmarks.md): first x86-64 measurement, tetrahedral u16 RGB 20.8 MP/s on the ubuntu-latest
+      runner (Intel Xeon 6975P-C, a shared server VM, not the brief's desktop), against the 50 MP/s target:
+      not met. The same path runs at 18.3 MP/s on the aarch64 runner (Neoverse-N2) and 30.5 MP/s on the
+      Apple M4 Pro build host. f32 is faster than u16 on all three. Still open, for SPEC-024.
 
   - id: tetrahedral-tie-rule
     question: "Which tie rule does the CLF case table use when two or three fractions are equal, and does it change any result?"
