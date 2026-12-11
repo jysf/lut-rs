@@ -101,6 +101,11 @@ questions:
       u16 measured 14.2 (AMD EPYC 7763), 19.2 (Xeon Platinum 8573C), 20.8 (Xeon 6975P-C) and 24.0 MP/s
       (AMD EPYC 9V45). SPEC-024 compares absolute figures only on the same CPU model, or uses the gate's
       ratios; every x86_64 figure seen is under 50.
+      SPEC-024 design 2026-12-11 (host probe, Apple M4 Pro, SPEC-023 workload): fetching tetrahedral's four
+      corners and choosing the tetrahedron from an 8-entry case table took tetrahedral u16 from 32.9 to
+      88.9 MP/s with every digest unchanged; x86-64 unmeasured. User decision: the target is met only if
+      every x86_64 CI bench run of SPEC-024's final commit reaches 50 MP/s, each with its CPU model;
+      otherwise the per-CPU table comes to the user to accept or recalibrate DEC-010.
 
   - id: tetrahedral-tie-rule
     question: "Which tie rule does the CLF case table use when two or three fractions are equal, and does it change any result?"
