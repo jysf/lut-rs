@@ -7,19 +7,19 @@
 task:
   id: SPEC-022
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 75
       recorded_at: 2026-12-10
       notes: "Re-summed by the orchestrator from the full verify transcript (subagent file agent-a2e86cbc4d3db60b5, 79 messages, each message.id once with its largest output_tokens): 13,446,998. The verifier reported a floor of 12,301,023. APPROVED at ab997fa. estimated_usd is null because the per-model rates were not looked up."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-10
+      notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 33962540
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-10
 ---
 
 # SPEC-022: GPU export (LUT-009): `to_rgba_f32`, `to_rgba_f16_bits` with an overflow error and `to_rgba_f16_bits_saturating`; a dependency-free round-to-nearest-even binary16 conversion checked over every `f32` pattern and against IEEE vectors; addressing and the parity tolerance documented (DEC-008)
@@ -348,38 +358,24 @@ Each must be built as a mutant and shown red, by name. Pair any survivor with a 
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-061) and the verify round (HANDOFF-062); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Run the design probe of a tolerance claim on every corpus table, the shaped ones included, and state any sampled maximum as "at least". The design measured binary16 parity on ordinary tables and claimed 0.002 for all of them; the builder measured the shaped Resolve table's 3D table at 1.26e-2 and stopped, and the user chose a pinned exclusion with a derived bound. The verifier's denser sampling then reached 1.77e-2, so the first figure was a lower bound; the docs now say so. The spec came in at 33.96M against a 45M estimate, with one verify round.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision, brief or template change. DEC-008 and the brief read "falls outside" and "exceeds" the binary16 range as IEEE overflow, and claim 0.002 for no particular table, so the exclusion contradicts neither. A one-line binary16-precision caveat in DEC-008 is optional and left to the user. Fixed here: `docs/api-contract.md` no longer says a clipping saturating export meets the derived bound, and both it and the `to_rgba_f16_bits` rustdoc give 1.77e-2 as a lower bound. **Signals** in `guidance/signals.yaml`:
+   - `design-probe-corpus` gains SPEC-022 evidence (the parity probe skipped the shaped table's 3D table).
+   - `equivalence-needs-two-faults` gains SPEC-022 evidence (the conversion's own `>=` changed to `>` at 65520 survives all 2^32 patterns alone and is red paired with a lost carry).
+   - `estimate-low-by-half` gains SPEC-022 evidence (45M estimated, 33.96M actual).
+   - New lesson `sampled-max-is-lower-bound` at N=1.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No. A WGSL or GLSL shader that samples the export is v0.3 work (DEC-008). The accepted residue (one equivalent overflow comparison, four mutants that only tighten the derived bound's slack) lets no wrong result pass.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — build
 
 5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+   audience.
+   — Before, a colour table could not be handed to a GPU; now it can be exported as a ready-to-upload buffer in full or half precision, with the sampling rules a shader needs written down.
+     Technical: RGBA `f32` and binary16 bits, red fastest, alpha 1.0; integer-only round-to-nearest-even conversion equal to the hardware on all 2^32 `f32` patterns (digest `0xe063384da55e2325`, x86_64 and aarch64), `F16Overflow` at magnitude 65520 or more, `to_rgba_f16_bits_saturating` clamps to ±65504; `f64` models of unfiltered and filtered sampling within 3.2e-6 of `eval` on the `f32` export (53 tables) and within 0.002 on 51 binary16 tables (max 1.04e-3); one pinned exclusion (`resolve_shaper_3d_17`, 1.26e-2 at the test's points, at least 1.77e-2 under denser sampling), every table inside `2^-11 * max|corner| + 2^-24 + 1e-5 * max(|b|, 0.1)`; no shader yet (v0.3).

@@ -78,7 +78,8 @@ impl Lut3d {
     /// 2^-14 and above). That suits ordinary tables, but a table with large entries, where an
     /// output near zero comes from cancelling large corners, can exceed the 0.002 tolerance:
     /// the 3D table of the Resolve shaper corpus file, with entries from -2030 to 12, reaches
-    /// 1.26e-2. Use [`to_rgba_f32`](Lut3d::to_rgba_f32) for such tables. The error is bounded by
+    /// 1.26e-2 at the test's sample points and at least 1.77e-2 under denser sampling. Use
+    /// [`to_rgba_f32`](Lut3d::to_rgba_f32) for such tables. The error is bounded by
     /// `2^-11 * max|corner|` of the sampled cell, plus `2^-24`.
     pub fn to_rgba_f16_bits(&self) -> Result<Vec<u16>, F16Overflow> {
         let table = self.table();
