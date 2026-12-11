@@ -1,6 +1,6 @@
 #!/bin/sh
-# Decides whether a pull request needs the two slow CI jobs, `fuzz` and
-# `gates-selftest` (DEC-010, as amended 2026-12-08). Prints `slow=true` or
+# Decides whether a pull request needs the three slow CI jobs, `fuzz`,
+# `bench` and `gates-selftest` (DEC-010, as amended 2026-12-11). Prints `slow=true` or
 # `slow=false`, and appends the same line to $GITHUB_OUTPUT when that is set.
 #
 #   ci/slow-gates-needed.sh <base-sha> <head-sha>

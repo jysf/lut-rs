@@ -7,6 +7,8 @@
 mod compare;
 mod workload;
 
+use std::fs;
+use std::path::Path;
 use std::process::ExitCode;
 
 /// Exit code of a pass.
@@ -30,15 +32,68 @@ fn main() -> ExitCode {
     ExitCode::from(code)
 }
 
-/// Runs the workload once and prints the result lines.
+/// Runs the workload once and prints the result lines, and nothing else, to stdout.
 fn run() -> u8 {
-    EXIT_PASS
+    let result = workload::inputs().and_then(|inputs| workload::measure(&inputs, workload::REPS));
+    match result {
+        Ok(lines) => {
+            for line in lines {
+                println!("{}", line.format());
+            }
+            EXIT_PASS
+        }
+        Err(message) => {
+            eprintln!("lut-rs-bench: {message}");
+            // A failed run is not a comparison, but exit 1 is still not 0.
+            EXIT_FAIL
+        }
+    }
+}
+
+/// The runs in `dir` whose file names start with `prefix` and end in `.tsv`, in name order.
+fn read_runs(dir: &str, prefix: &str) -> Result<Vec<compare::Run>, String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("cannot read {dir}: {e}"))?;
+    let mut names: Vec<String> = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("cannot read {dir}: {e}"))?;
+        if let Some(name) = entry.file_name().to_str()
+            && name.starts_with(prefix)
+            && name.ends_with(".tsv")
+        {
+            names.push(name.to_string());
+        }
+    }
+    names.sort();
+    names
+        .iter()
+        .map(|name| {
+            let path = Path::new(dir).join(name);
+            let text = fs::read_to_string(&path).map_err(|e| format!("cannot read {name}: {e}"))?;
+            compare::parse_run(&text).map_err(|e| format!("{name}: {e}"))
+        })
+        .collect()
 }
 
 /// Reads the runs in `dir`, prints the report and returns the exit code.
 fn compare_dir(dir: &str) -> u8 {
-    let _ = (dir, EXIT_FAIL);
-    EXIT_PASS
+    let report = read_runs(dir, "base-").and_then(|base| {
+        let head = read_runs(dir, "head-")?;
+        compare::compare(&base, &head)
+    });
+    match report {
+        Ok(report) => {
+            print!("{}", report.render());
+            if report.passed() {
+                EXIT_PASS
+            } else {
+                EXIT_FAIL
+            }
+        }
+        Err(message) => {
+            eprintln!("lut-rs-bench: malformed input: {message}");
+            EXIT_INVALID
+        }
+    }
 }
 
 #[cfg(test)]

@@ -194,10 +194,13 @@ gate_bench() {
     fi
     printf 'bench: base commit %s\n' "$base"
 
-    # The bench crate's own checks first: its unit tests pin the workload digests.
-    run cargo fmt --check --manifest-path bench/Cargo.toml
-    run cargo clippy --locked --all-targets --manifest-path bench/Cargo.toml -- -D warnings
-    run cargo test --locked --release --manifest-path bench/Cargo.toml
+    # The bench crate's own checks first: its unit tests pin the workload digests. A failure here
+    # fails the gate but does not stop it, so a change that moves an output bit is also reported by
+    # the comparison below, which names the paths (the unit tests only say that a digest moved).
+    checks=0
+    run cargo fmt --check --manifest-path bench/Cargo.toml || checks=1
+    run cargo clippy --locked --all-targets --manifest-path bench/Cargo.toml -- -D warnings || checks=1
+    run cargo test --locked --release --manifest-path bench/Cargo.toml || checks=1
 
     # The head binary, from the checkout as it is (working-tree changes included).
     run cargo build --locked --release --manifest-path bench/Cargo.toml
@@ -244,7 +247,13 @@ gate_bench() {
     done
 
     # The comparison's exit code is the gate's: 0 pass, 1 fail, 2 malformed input.
-    run "$head_bin" compare "$BENCH_RESULTS"
+    status=0
+    run "$head_bin" compare "$BENCH_RESULTS" || status=$?
+    if [ "$status" -eq 0 ] && [ "$checks" -ne 0 ]; then
+        printf "bench: the comparison passed, but the bench crate's own checks failed (above)\n" >&2
+        status=1
+    fi
+    return "$status"
 }
 
 run_gate() {

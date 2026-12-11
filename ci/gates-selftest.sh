@@ -461,6 +461,10 @@ run_bench_case() {
         return 0
     fi
 
+    # The control's ratios, so a CI log shows how steady the runner was (SPEC-023, STOP rule).
+    echo "  $id control report:"
+    grep -E '^(path|[a-z0-9_]+) +(unit|MP/s|MB/s) ' "$dir.control.log" | sed 's/^/    /'
+
     # The violation, as its own commit B on top of A.
     if ! (cd "$dir" && git reset -q --hard "$base" && "$setup" && git add -A && $commit -m b) >"$dir.git.log" 2>&1; then
         echo "FAIL $id: could not commit the violation"
@@ -479,6 +483,8 @@ run_bench_case() {
         failed=$((failed + 1))
         return 0
     fi
+    echo "  $id violation report:"
+    grep -E '^(path|[a-z0-9_]+) +(unit|MP/s|MB/s) |^bench: ' "$dir.violation.log" | sed 's/^/    /'
     echo "PASS $id"
     passed=$((passed + 1))
 }

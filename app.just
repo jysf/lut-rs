@@ -48,6 +48,11 @@ gates:
 fuzz:
     ./ci/gates.sh fuzz
 
+# Run the benchmark workload once on the working tree and print one result line per path (SPEC-023).
+# Not a gate: `BENCH_BASE=<commit> ./ci/gates.sh bench` is the same-job A/B comparison.
+bench:
+    cargo run --locked --release --manifest-path bench/Cargo.toml -- run
+
 # Show every gate red against a deliberate violation (REQUIRE_ALL=1 fails on a skip)
 gates-selftest:
     ./ci/gates-selftest.sh

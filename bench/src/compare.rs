@@ -1,6 +1,8 @@
 //! The regression gate's decision (SPEC-023, DEC-010 as amended 2026-12-11): a pure function over
 //! the parsed runs of each side, so the rules have their own red cases.
 
+use std::fmt::Write as _;
+
 /// A path fails as "slower" when head's median rate is below this fraction of base's.
 /// At exactly this value it passes.
 pub const THRESHOLD: f64 = 0.90;
@@ -27,6 +29,15 @@ pub enum Side {
     Head,
 }
 
+impl Side {
+    fn name(self) -> &'static str {
+        match self {
+            Side::Base => "base",
+            Side::Head => "head",
+        }
+    }
+}
+
 /// What one path did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -37,6 +48,32 @@ pub enum Verdict {
     OutputChanged,
     Nondeterministic(Side),
     Missing,
+}
+
+impl Verdict {
+    fn fails(self) -> bool {
+        match self {
+            Verdict::Pass | Verdict::New => false,
+            Verdict::Slower
+            | Verdict::OutputChanged
+            | Verdict::Nondeterministic(_)
+            | Verdict::Missing => true,
+        }
+    }
+
+    /// The report's last two columns: `PASS` or `FAIL`, then the reason.
+    fn text(self) -> String {
+        match self {
+            Verdict::Pass => "PASS".to_string(),
+            Verdict::New => "PASS new, no baseline".to_string(),
+            Verdict::Slower => "FAIL slower".to_string(),
+            Verdict::OutputChanged => "FAIL output changed".to_string(),
+            Verdict::Nondeterministic(side) => {
+                format!("FAIL nondeterministic ({})", side.name())
+            }
+            Verdict::Missing => "FAIL missing".to_string(),
+        }
+    }
 }
 
 /// One row of the report.
@@ -59,34 +96,220 @@ pub struct Report {
 impl Report {
     /// How many paths failed.
     pub fn failures(&self) -> usize {
-        0
+        self.rows.iter().filter(|r| r.verdict.fails()).count()
     }
 
-    /// Whether the run passes.
+    /// Whether the run passes: every path does.
     pub fn passed(&self) -> bool {
-        true
+        self.failures() == 0
     }
 
     /// The report as text: one row per path, then `bench: PASS` or `bench: FAIL (<n> paths)`.
     pub fn render(&self) -> String {
-        String::new()
+        fn number(value: Option<f64>, decimals: usize) -> String {
+            match value {
+                Some(v) => format!("{v:.decimals$}"),
+                None => "-".to_string(),
+            }
+        }
+        let mut text = String::new();
+        let _ = writeln!(
+            text,
+            "{:<22} {:<5} {:>11} {:>11} {:>7}  verdict",
+            "path", "unit", "base", "head", "ratio"
+        );
+        for row in &self.rows {
+            let _ = writeln!(
+                text,
+                "{:<22} {:<5} {:>11} {:>11} {:>7}  {}",
+                row.path,
+                row.unit,
+                number(row.base, 3),
+                number(row.head, 3),
+                number(row.ratio, 3),
+                row.verdict.text()
+            );
+        }
+        if self.passed() {
+            text.push_str("bench: PASS\n");
+        } else {
+            let _ = writeln!(text, "bench: FAIL ({} paths)", self.failures());
+        }
+        text
     }
 }
 
 /// Parses the text of one `lut-rs-bench run`: lines of `<path>\t<rate>\t<unit>\t<digest>`.
+///
+/// # Errors
+///
+/// A line that does not have exactly four fields, a rate that is not a number, or no lines.
 pub fn parse_run(text: &str) -> Result<Run, String> {
-    let _ = text;
-    Ok(Vec::new())
+    let mut run = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let number = index + 1;
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [path, rate, unit, digest] = fields.as_slice() else {
+            return Err(format!(
+                "line {number}: expected 4 tab-separated fields, found {}",
+                fields.len()
+            ));
+        };
+        let rate: f64 = rate
+            .parse()
+            .map_err(|_| format!("line {number}: the rate {rate:?} is not a number"))?;
+        run.push(Row {
+            path: (*path).to_string(),
+            rate,
+            unit: (*unit).to_string(),
+            digest: (*digest).to_string(),
+        });
+    }
+    if run.is_empty() {
+        return Err("a run with no result lines".to_string());
+    }
+    Ok(run)
+}
+
+/// The median: the middle value of an odd count, the mean of the two middle values of an even one.
+fn median(rates: impl Iterator<Item = f64>) -> f64 {
+    let mut sorted: Vec<f64> = rates.collect();
+    sorted.sort_by(f64::total_cmp);
+    let mid = sorted.len() / 2;
+    if sorted.len() % 2 == 1 {
+        sorted[mid]
+    } else {
+        (sorted[mid - 1] + sorted[mid]) / 2.0
+    }
+}
+
+/// Checks one side's runs and returns the paths they all list, in order.
+fn check_side(side: Side, runs: &[Run]) -> Result<Vec<String>, String> {
+    let name = side.name();
+    if runs.len() < MIN_RUNS {
+        return Err(format!(
+            "{name}: {} runs, at least {MIN_RUNS} are needed",
+            runs.len()
+        ));
+    }
+    let first = &runs[0];
+    if first.is_empty() {
+        return Err(format!("{name}: a run lists no paths"));
+    }
+    for (index, run) in runs.iter().enumerate() {
+        let round = index + 1;
+        let same_paths = run.len() == first.len()
+            && run
+                .iter()
+                .zip(first)
+                .all(|(a, b)| a.path == b.path && a.unit == b.unit);
+        if !same_paths {
+            return Err(format!(
+                "{name}: run {round} does not list the same paths (and units) in the same order as run 1"
+            ));
+        }
+        for row in run {
+            if !(row.rate.is_finite() && row.rate > 0.0) {
+                return Err(format!(
+                    "{name}: run {round}, {}: the rate {} is not a finite number above 0",
+                    row.path, row.rate
+                ));
+            }
+        }
+    }
+    let mut paths: Vec<String> = Vec::new();
+    for row in first {
+        if paths.contains(&row.path) {
+            return Err(format!("{name}: the path {} is listed twice", row.path));
+        }
+        paths.push(row.path.clone());
+    }
+    Ok(paths)
+}
+
+/// The rows of `path` in each run of a side, in run order. `path` is in every run (checked).
+fn column<'r>(runs: &'r [Run], path: &str) -> Vec<&'r Row> {
+    runs.iter()
+        .filter_map(|run| run.iter().find(|row| row.path == path))
+        .collect()
+}
+
+/// Whether every row has the digest of the first.
+fn digests_agree(rows: &[&Row]) -> bool {
+    rows.iter().all(|row| row.digest == rows[0].digest)
 }
 
 /// Compares the runs of the base side with the runs of the head side.
 ///
+/// Per path on both sides: the medians of each side's rates, `ratio = head / base`, and the
+/// digests. A path in base only fails as missing; a path in head only passes as new.
+///
 /// # Errors
 ///
-/// Malformed input (see the spec's "Valid input"), which is never a pass.
+/// Malformed input, which is never a pass: fewer than [`MIN_RUNS`] runs on a side, runs that
+/// list different paths or order, a rate that is not finite and above 0, or a unit that differs
+/// between the sides.
 pub fn compare(base: &[Run], head: &[Run]) -> Result<Report, String> {
-    let _ = (base, head, MIN_RUNS, THRESHOLD);
-    Ok(Report { rows: Vec::new() })
+    let base_paths = check_side(Side::Base, base)?;
+    let head_paths = check_side(Side::Head, head)?;
+    let mut rows = Vec::new();
+    for path in &base_paths {
+        let b = column(base, path);
+        if !head_paths.contains(path) {
+            rows.push(PathReport {
+                path: path.clone(),
+                unit: b[0].unit.clone(),
+                base: Some(median(b.iter().map(|r| r.rate))),
+                head: None,
+                ratio: None,
+                verdict: Verdict::Missing,
+            });
+            continue;
+        }
+        let h = column(head, path);
+        if b[0].unit != h[0].unit {
+            return Err(format!(
+                "{path}: the unit is {} in base and {} in head",
+                b[0].unit, h[0].unit
+            ));
+        }
+        let base_median = median(b.iter().map(|r| r.rate));
+        let head_median = median(h.iter().map(|r| r.rate));
+        let ratio = head_median / base_median;
+        // Nondeterminism first, then a changed output, then speed: the first fault is the one
+        // reported, and a path whose output cannot be trusted has no meaningful speed.
+        let verdict = if !digests_agree(&b) {
+            Verdict::Nondeterministic(Side::Base)
+        } else if !digests_agree(&h) {
+            Verdict::Nondeterministic(Side::Head)
+        } else if h[0].digest != b[0].digest {
+            Verdict::OutputChanged
+        } else if ratio < THRESHOLD {
+            Verdict::Slower
+        } else {
+            Verdict::Pass
+        };
+        rows.push(PathReport {
+            path: path.clone(),
+            unit: b[0].unit.clone(),
+            base: Some(base_median),
+            head: Some(head_median),
+            ratio: Some(ratio),
+            verdict,
+        });
+    }
+    for path in head_paths.iter().filter(|p| !base_paths.contains(p)) {
+        let h = column(head, path);
+        rows.push(PathReport {
+            path: path.clone(),
+            unit: h[0].unit.clone(),
+            base: None,
+            head: Some(median(h.iter().map(|r| r.rate))),
+            ratio: None,
+            verdict: Verdict::New,
+        });
+    }
+    Ok(Report { rows })
 }
 
 #[cfg(test)]
