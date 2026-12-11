@@ -51,13 +51,13 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 35700000               # REAL combined count — what cost-audit reads
+  tokens_total: 38892979               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 220
   branch: feat/spec-023-benchmarks
   pr: 116
   completed_at: 2026-12-11               # YYYY-MM-DD
-  notes: "A floor: summed from the transcript before the last commit, push and CI wait; estimated_usd left null (no rate card in the session). The gate continues past a failed bench-crate check; see Deviations."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total re-summed by the orchestrator from the full build transcript (160 messages, each message.id once with its largest output_tokens): 38,892,979; the builder reported a floor of 35,700,000. estimated_usd null (no rate card). The gate continues past a failed bench-crate check; see Deviations. The AGENTS.md `just bench` line was approved by the user on 2026-12-11."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
