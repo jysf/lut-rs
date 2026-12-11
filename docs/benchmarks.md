@@ -115,3 +115,51 @@ are reports, not baselines. The CI figures are from the first green `bench` jobs
 The 50 MP/s target is reported only: the gate never fails on it. It is the measurement SPEC-024
 optimises against, and the question `throughput-target` in `guidance/questions.yaml` stays open
 until then.
+
+## After SPEC-024
+
+SPEC-024 evaluates tetrahedral interpolation from the four corners it uses (`c000`, the two middle
+corners of the path and `c111`, through one base index and the strides 1, `N` and `N * N`) and
+chooses the tetrahedron from a constant 8-entry case table indexed by the three fraction
+comparisons, with no data-dependent branch. Weights, sum and their order are unchanged, so no output
+bit moved: every pinned digest, including the bench crate's, passed on both architectures. Trilinear
+and the `apply_*` loop are unchanged. An attempt to lift the dispatch out of the pixel loop gained
+2% on the host's tetrahedral `u16` (under the 3% bar) and was dropped.
+
+Head medians of the `bench` jobs of pull request #122, code commit `7a9c7a9` (later commits change
+documentation only), 2026-12-11. The job is `ubuntu-latest` with a CPU the runner draws; the gate
+ratio is head over base from the same job.
+
+### Per CPU, tetrahedral `u16` against 50 MP/s
+
+| Runner CPU | Run, job | Head median MP/s | Head/base | At least 50? |
+|---|---|---|---|---|
+| AMD EPYC 9V74 | 48893375233, 150365530430 | 33.7 | 1.987 | No |
+| Intel Xeon Platinum 8573C | 48893375233, 150390686676 | 28.5 | 1.724 | No |
+| AMD EPYC 9V74 | 48893375233, 150391131534 | 33.7 | 1.978 | No |
+| AMD EPYC 9V74 | 48893375233, 150391572555 | 33.8 | 1.990 | No |
+| AMD EPYC 7763 | 48893375233, 150391994757 | 27.6 | 1.967 | No |
+| Neoverse-N2 (aarch64) | 48893375233, 150365530435 | 37.3 | 2.052 | not a target |
+| Apple M4 Pro (host) | local gate | 93.9 | 2.859 | not a target |
+
+The target is **not met** on any x86_64 CPU seen: the best is 33.8 and the worst 27.6 MP/s, a gain
+of about 2x over the same-job base on each. The same code gives 2.9x on the host, so the host's
+ratio does not carry over to these runners. The job ids are those of the run's attempts: each
+re-run of the x86_64 `bench` job drew its own machine.
+
+### Gate ratios, head over base, every path
+
+| Path | EPYC 9V74 (run 1) | Xeon 8573C | EPYC 7763 | Neoverse-N2 | Host |
+|---|---|---|---|---|---|
+| `tetrahedral_u16_rgb` | 1.987 | 1.724 | 1.967 | 2.052 | 2.859 |
+| `tetrahedral_u8_rgb` | 1.979 | 1.751 | 1.964 | 2.051 | 2.758 |
+| `tetrahedral_f32_rgb` | 2.525 | 2.618 | 2.275 | 2.367 | 3.036 |
+| `trilinear_u16_rgb` | 0.977 | 1.013 | 0.987 | 1.137 | 1.009 |
+| `trilinear_u8_rgb` | 0.952 | 1.020 | 0.993 | 1.124 | 1.003 |
+| `trilinear_f32_rgb` | 0.909 | 1.021 | 0.976 | 1.158 | 1.010 |
+| `parse_65` | 1.003 | 1.071 | 1.002 | 1.025 | 1.020 |
+
+Trilinear and parse did not change; their ratios are the gate's noise, and none is below the 0.90
+threshold. Tetrahedral `f32` reaches 50.4 to 51.8 MP/s on the EPYC 9V74 and the Xeon 8573C and 37.3
+on the EPYC 7763; the `u16` path is slower than `f32` by the cost of the integer conversion (three
+divisions on the way in and the quantiser on the way out), which this spec leaves as it is.
