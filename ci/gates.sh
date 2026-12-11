@@ -4,9 +4,12 @@
 #
 #   ci/gates.sh <gate>      gates: fmt clippy test msrv nostd wasm-build wasm-test
 #                                  deny zero-deps, or `all`; and `fuzz`, which is not
-#                                  part of `all` because it takes 40 minutes
+#                                  part of `all` because it takes 40 minutes; and `bench`, also
+#                                  not part of `all`, which needs BENCH_BASE (SPEC-023)
 #
 # Environment:
+#   BENCH_BASE       the commit the `bench` gate compares the checkout against (required for
+#                    `bench`; unset or not a commit, the gate fails naming it).
 #   MSRV_TOOLCHAIN   toolchain the `msrv` gate runs on (default 1.90.0); the gate
 #                    still insists the compiler reports exactly rustc 1.90.0.
 #   FUZZ_TOOLCHAIN   toolchain the `fuzz` gate runs on (default nightly-2026-07-11, DEC-014).
@@ -163,6 +166,87 @@ gate_fuzz() {
     fi
 }
 
+# The benchmark gate (SPEC-023, DEC-010 as amended 2026-12-11): the change against its base commit,
+# built and run on this one machine, so the runner's hardware drops out of the ratio. It fails if
+# any path is more than 10% slower (the threshold is in bench/src/compare.rs) or any output bit
+# moved. The number of rounds is set here and nowhere else.
+BENCH_ROUNDS=5
+BENCH_RESULTS=bench/results
+
+bench_cleanup() {
+    if [ -n "${bench_tmp:-}" ]; then
+        # The worktree's metadata lives in .git, so remove it through git and then the directory.
+        git worktree remove --force "$bench_tmp/base" >/dev/null 2>&1 || true
+        git worktree prune >/dev/null 2>&1 || true
+        rm -rf "$bench_tmp"
+        bench_tmp=
+    fi
+}
+
+gate_bench() {
+    if [ -z "${BENCH_BASE:-}" ]; then
+        printf 'bench: BENCH_BASE is not set; it must name the commit to compare against\n' >&2
+        return 1
+    fi
+    if ! base=$(git rev-parse --verify --quiet "${BENCH_BASE}^{commit}"); then
+        printf 'bench: BENCH_BASE (%s) is not a commit\n' "$BENCH_BASE" >&2
+        return 1
+    fi
+    printf 'bench: base commit %s\n' "$base"
+
+    # The bench crate's own checks first: its unit tests pin the workload digests.
+    run cargo fmt --check --manifest-path bench/Cargo.toml
+    run cargo clippy --locked --all-targets --manifest-path bench/Cargo.toml -- -D warnings
+    run cargo test --locked --release --manifest-path bench/Cargo.toml
+
+    # The head binary, from the checkout as it is (working-tree changes included).
+    run cargo build --locked --release --manifest-path bench/Cargo.toml
+    head_bin=$PWD/bench/target/release/lut-rs-bench
+
+    # The base binary: the base commit's library with the head's bench sources, so both binaries
+    # run the same workload code and the base commit needs no bench crate of its own.
+    bench_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-bench.XXXXXX")
+    trap bench_cleanup EXIT
+    trap 'exit 1' INT TERM HUP
+    run git worktree add --detach "$bench_tmp/base" "$base"
+    rm -rf "$bench_tmp/base/bench"
+    mkdir "$bench_tmp/base/bench"
+    cp bench/Cargo.toml bench/Cargo.lock "$bench_tmp/base/bench/"
+    cp -R bench/src "$bench_tmp/base/bench/src"
+    # No --locked: the lock names only lut-rs, whose version may differ at the base commit.
+    if ! run cargo build --release --manifest-path "$bench_tmp/base/bench/Cargo.toml"; then
+        printf 'bench: the base commit %s does not build with the bench crate\n' "$base" >&2
+        return 1
+    fi
+    base_bin=$bench_tmp/base/bench/target/release/lut-rs-bench
+
+    # Interleaved: odd rounds run base then head, even rounds head then base, so a drift in the
+    # machine's speed over the job falls on both sides alike.
+    rm -rf "$BENCH_RESULTS"
+    mkdir -p "$BENCH_RESULTS"
+    round=1
+    while [ "$round" -le "$BENCH_ROUNDS" ]; do
+        if [ $((round % 2)) -eq 1 ]; then
+            order='base head'
+        else
+            order='head base'
+        fi
+        for side in $order; do
+            if [ "$side" = base ]; then
+                bin=$base_bin
+            else
+                bin=$head_bin
+            fi
+            printf 'bench: round %s, %s\n' "$round" "$side"
+            "$bin" run >"$BENCH_RESULTS/$side-$round.tsv"
+        done
+        round=$((round + 1))
+    done
+
+    # The comparison's exit code is the gate's: 0 pass, 1 fail, 2 malformed input.
+    run "$head_bin" compare "$BENCH_RESULTS"
+}
+
 run_gate() {
     case $1 in
         fmt) run cargo fmt --check ;;
@@ -183,8 +267,9 @@ run_gate() {
         deny) run cargo deny check licenses bans sources ;;
         zero-deps) gate_zero_deps ;;
         fuzz) gate_fuzz ;;
+        bench) gate_bench ;;
         *)
-            printf 'usage: ci/gates.sh <%s|all|fuzz>\n' "$(printf '%s' "$GATES" | tr ' ' '|')" >&2
+            printf 'usage: ci/gates.sh <%s|all|fuzz|bench>\n' "$(printf '%s' "$GATES" | tr ' ' '|')" >&2
             return 2
             ;;
     esac

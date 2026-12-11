@@ -1,0 +1,17 @@
+[package]
+name = "lut-rs-bench"
+version = "0.0.0"
+edition = "2024"
+# Benchmark tooling (SPEC-023, DEC-010): never published or linked into lut-rs.
+publish = false
+
+[dependencies]
+# The only dependency: the library under measurement. No external crate (DEC-001).
+lut-rs = { path = ".." }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Not part of the main crate's workspace: the main crate has none, and this keeps
+# `cargo` from searching upward for one (the same pattern as fuzz/, DEC-014).
+[workspace]

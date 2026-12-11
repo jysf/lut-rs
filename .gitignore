@@ -47,3 +47,6 @@ fuzz/coverage/
 oracle/cache/
 tests/corpus/fetched/
 tests/corpus/cache/
+
+# Benchmark gate results (SPEC-023)
+bench/results/
