@@ -7,19 +7,19 @@
 task:
   id: SPEC-023
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 75
       recorded_at: 2026-12-11
       notes: "Re-summed by the orchestrator from the full verify transcript (92 messages, each message.id once with its largest output_tokens): 15,190,680. The verifier reported a floor of 14,737,306. PUNCH LIST of 3: a gate self-test gap (a failed bench-crate check), and two text items (the x86_64 runner CPU varies; the spec gate-order wording). estimated_usd is null because the per-model rates were not looked up."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-11
+      notes: "orchestrator ship session, main-loop, not separately metered; the punch-list fix PR #119 (items 1 and 2) was also written in the main loop, not separately metered"
   totals:
     tokens_total: 54083659
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-11
 ---
 
 # SPEC-023: Benchmarks (LUT-010): a std-only harness, the brief's four paths plus `u8`, CI jobs on x86_64 and aarch64, a same-job A/B regression gate shown red, and the first x86-64 measurement against the 50 MP/s target
@@ -205,7 +215,7 @@ Probe on the design host (Apple M4 Pro, load average about 41 from other work, 1
 - **Output format:** one line per path, tab-separated: `<path>\t<rate>\t<unit>\t<digest>`. The rate has 3 decimals, the unit is `MP/s` or `MB/s`, and the digest is `0x` plus 16 lowercase hex digits. No other line goes to stdout.
 
 **The gate (`ci/gates.sh bench`)**:
-1. **Check the bench crate:** `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked --release`, each with `--manifest-path bench/Cargo.toml`.
+1. **Check the bench crate:** `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked --release`, each with `--manifest-path bench/Cargo.toml`. A failed check is recorded, not fatal: the steps below still run, so the comparison's report prints (a moved output bit fails the pinned unit tests first, and the report names the paths). The gate then fails at step 5 even when the comparison passes. *Amended at ship, 2026-12-11: matches what was built (verify round 1, punch-list items 1 and 3; fix PR #119).*
 2. **Build the head binary:** build `lut-rs-bench` in release from the checkout as it is, working-tree changes included.
 3. **Build the base binary:**
    - Create a detached `git worktree` of `BENCH_BASE` in a temporary directory.
@@ -213,7 +223,7 @@ Probe on the design host (Apple M4 Pro, load average about 41 from other work, 1
    - Build it in release with its own target directory.
    - If the base does not build, fail with a message saying so.
 4. **Run 5 rounds.** Odd rounds run base then head, even rounds head then base. Each run writes `base-<round>.tsv` or `head-<round>.tsv` into a results directory.
-5. **Compare:** run `lut-rs-bench compare <results dir>`. Its exit code is the gate's.
+5. **Compare:** run `lut-rs-bench compare <results dir>`. Its exit code is the gate's, except that a passing comparison becomes a failure when a step 1 check failed, with a message saying so. *Amended at ship, 2026-12-11: matches what was built (verify round 1, punch-list items 1 and 3; fix PR #119).*
 6. **Clean up:** remove the worktree on every exit path.
 
 The round count (5) and the threshold (0.90) are constants in one place each, with no environment override.
@@ -291,7 +301,9 @@ Written first, red against stubs: `compare` always passes, and `run` prints noth
   - `bench-slowdown`: in `Cube::apply_samples`, each pixel goes through `apply_pixel` twice, the first result through `core::hint::black_box` and discarded. The gate must fail. The report must say "slower" for all six apply paths and must not fail `parse_65`.
   - `bench-bit-moved`: in the `u16` implementation of the private `Sample::store` (`src/apply.rs`), add 1 to every result code below 65535. The gate must fail with "output changed" for `tetrahedral_u16_rgb` and `trilinear_u16_rgb` only.
 
-  Neither needs the network or the container. Both run on the host and in CI.
+  - `bench-check-fails`: the workload applies with `Layout::Rgba`. Both sides run the head's bench sources, so the comparison passes; the pinned `workload_outputs_pinned` test fails, and the gate must fail with "the comparison passed, but the bench crate's own checks failed". *Amended at ship, 2026-12-11: matches what was built (verify round 1, punch-list items 1 and 3; fix PR #119).*
+
+  None needs the network or the container. All run on the host and in CI.
 
 ## Nearest wrong behaviour
 
@@ -351,38 +363,24 @@ Not killable by a test, so check them by reading and list them in the handback:
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-063), the verify round (HANDOFF-064) and the fix PR #119; edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Give every way the gate can fail its own red case in the spec, including the path the builder adds. The spec's step 1 (fatal checks) conflicted with `bench-bit-moved`'s expected reason; the builder rightly made the checks non-fatal, but no self-test case reached the new "checks failed, comparison passed" branch, so deleting it passed every case. The verifier's punch list added `bench-check-fails` in fix PR #119. Also record the runner's CPU with each CI figure: `ubuntu-latest` drew four x86_64 CPUs in four runs (14.2 to 24.0 MP/s for the same code). The spec came in at 54.08M against a 45M estimate, with one verify round (punch list) and a main-loop fix PR.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision, brief or template change. DEC-010 as amended at design describes the same-job A/B gate that was built; the CPU spread does not touch it, because the gate compares ratios from one machine. Fixed here: the spec's gate steps 1 and 5 and its red cases now match what was built. Fixed in PR #119: `docs/benchmarks.md`, the `throughput-target` notes and the toolchain brief list the runner CPUs. **Signals** in `guidance/signals.yaml`:
+   - `harness-red-end-to-end` gains SPEC-023 evidence (the gate's check-failed branch had no red case).
+   - `equivalence-needs-two-faults` gains SPEC-023 evidence (4d equivalent alone, killed paired with a dropped within-side check).
+   - `estimate-low-by-half` gains SPEC-023 evidence (45M estimated, 54.08M actual).
+   - New lesson `runner-cpu-not-pinned` at N=1.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new one. SPEC-024 (optimisation) is already in the STAGE-004 backlog; it should compare absolute x86_64 figures only on the same CPU model, or use the gate's ratios, and every x86_64 figure so far (14.2 to 24.0 MP/s) is under the 50 MP/s target.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
 
 5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+   audience.
+   — Before, nobody knew how fast the library was or would notice it getting slower; now its speed is measured on two kinds of machine, and a change that makes it more than 10% slower or alters any output is stopped before it is merged.
+     Technical: std-only `bench/` crate (`lut-rs-bench`, no dependency but `lut-rs`); 33-cubed table, 1,000,000 RGB pixels, tetrahedral and trilinear over `u16`/`u8`/`f32` plus `parse_65` (7,414,890 bytes); best of 7 reps, FNV-1a 64 output digests pinned; `ci/gates.sh bench` builds `BENCH_BASE` and the head on one runner, 5 interleaved rounds, fails a path whose median ratio is under 0.90 or whose output moves; control ratios 0.965 to 1.039 in CI; three self-test red cases; first x86_64 tetrahedral `u16` 20.8 MP/s on a Xeon 6975P-C (14.2 to 24.0 across four runner CPUs), aarch64 18.3 (Neoverse-N2), host 30.5 (Apple M4 Pro): the 50 MP/s target is not met and is reported, not gated.
