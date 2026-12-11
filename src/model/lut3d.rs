@@ -17,6 +17,18 @@ pub struct Lut3d {
     table: Box<[[f32; 3]]>,
 }
 
+/// One row of the tetrahedral case table: the axes (0 red, 1 green, 2 blue) of the fractions
+/// in descending order, `a >= b >= c`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code, reason = "wired into `eval` in the next commit")]
+struct TetraCase {
+    axes: [u8; 3],
+}
+
+/// STUB (SPEC-024, tests first): all zeros.
+#[allow(dead_code, reason = "wired into `eval` in the next commit")]
+const TETRA_CASES: [TetraCase; 8] = [TetraCase { axes: [0, 0, 0] }; 8];
+
 impl Lut3d {
     /// The smallest accepted size.
     pub const MIN_SIZE: u16 = 2;
@@ -134,6 +146,18 @@ impl Lut3d {
         rgb: [f32; 3],
         reduce: fn(&[[f32; 3]; 8], [f32; 3]) -> [f32; 3],
     ) -> [f32; 3] {
+        let (at, f) = self.locate(rgb);
+        match self.corners(at) {
+            Some(corners) => reduce(&corners, f),
+            // `i <= size - 2` on every axis, so all eight corners exist and this arm cannot
+            // be reached; if it ever were, the input comes back instead of a panic.
+            None => rgb,
+        }
+    }
+
+    /// Maps each channel through its own domain bounds and places it in a cell: the cell's low
+    /// corner and the fractions inside it (the steps both interpolations share).
+    fn locate(&self, rgb: [f32; 3]) -> ([u32; 3], [f32; 3]) {
         let n = u32::from(self.size);
         let [lo_r, lo_g, lo_b] = self.domain.lo();
         let [hi_r, hi_g, hi_b] = self.domain.hi();
@@ -141,12 +165,13 @@ impl Lut3d {
         let (ir, fr) = eval::cell(eval::map(r, lo_r, hi_r), n);
         let (ig, fg) = eval::cell(eval::map(g, lo_g, hi_g), n);
         let (ib, fb) = eval::cell(eval::map(b, lo_b, hi_b), n);
-        match self.corners([ir, ig, ib]) {
-            Some(corners) => reduce(&corners, [fr, fg, fb]),
-            // `i <= size - 2` on every axis, so all eight corners exist and this arm cannot
-            // be reached; if it ever were, the input comes back instead of a panic.
-            None => rgb,
-        }
+        ([ir, ig, ib], [fr, fg, fb])
+    }
+
+    /// STUB (SPEC-024, tests first): the four-corner tetrahedral step. Returns zeros.
+    #[allow(dead_code, reason = "wired into `eval` in the next commit")]
+    fn tetrahedral_at(&self, _at: [u32; 3], _f: [f32; 3]) -> Option<[f32; 3]> {
+        Some([0.0; 3])
     }
 
     /// The eight corner entries of the cell whose low corner is `at`, in the order
@@ -228,5 +253,285 @@ impl Lut3d {
             domain,
             table: table.into_boxed_slice(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Domain, Interp, Lut3d, TETRA_CASES, eval};
+    use alloc::vec::Vec;
+
+    fn step(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
+
+    /// A uniform value in [0, 1) with 24 random bits.
+    fn unit(state: &mut u64) -> f32 {
+        let bits = u16::try_from(step(state) >> 48).unwrap();
+        let low = u16::try_from((step(state) >> 48) & 0xFF).unwrap();
+        // 16 + 8 = 24 bits, exact in an f32.
+        (f32::from(bits) * 256.0 + f32::from(low)) / 16_777_216.0
+    }
+
+    /// A table of random entries in [-1, 1.5), so negative entries occur.
+    fn table(size: u16, domain: Domain, seed: u64) -> Lut3d {
+        let mut state = seed;
+        Lut3d::bake(size, domain, |_| {
+            [
+                unit(&mut state) * 2.5 - 1.0,
+                unit(&mut state) * 2.5 - 1.0,
+                unit(&mut state) * 2.5 - 1.0,
+            ]
+        })
+        .unwrap()
+    }
+
+    fn odd_domain() -> Domain {
+        Domain::new([-0.25, 0.5, -2.0], [1.5, 3.0, 0.75]).unwrap()
+    }
+
+    fn bits(v: [f32; 3]) -> [u32; 3] {
+        v.map(f32::to_bits)
+    }
+
+    /// The 8-corner reference: `eval::tetrahedral` on `corners` (NaN triple if none).
+    fn reference_at(lut: &Lut3d, at: [u32; 3], f: [f32; 3]) -> [f32; 3] {
+        match lut.corners(at) {
+            Some(c) => eval::tetrahedral(&c, f),
+            None => [f32::NAN; 3],
+        }
+    }
+
+    /// The whole reference path: `eval_with` with the 8-corner reduction.
+    fn reference(lut: &Lut3d, rgb: [f32; 3]) -> [f32; 3] {
+        lut.eval_with(rgb, eval::tetrahedral)
+    }
+
+    /// Checks the fast step and `eval` against the reference at `rgb`.
+    fn check_rgb(lut: &Lut3d, rgb: [f32; 3]) {
+        let want = reference(lut, rgb);
+        let (at, f) = lut.locate(rgb);
+        let fast = lut.tetrahedral_at(at, f).unwrap();
+        assert_eq!(
+            bits(fast),
+            bits(want),
+            "step: rgb {rgb:?} at {at:?} f {f:?}"
+        );
+        let got = lut.eval(rgb, Interp::Tetrahedral);
+        assert_eq!(bits(got), bits(want), "eval: rgb {rgb:?}");
+    }
+
+    /// The nested-branch rule of `eval::tetrahedral`, restated: given the three comparison
+    /// results (`fr >= fg`, `fg >= fb`, `fr >= fb`), the axes of `a, b, c` and the corner
+    /// indices (`dr + 2*dg + 4*db`) of `c1` and `c2`.
+    fn branch_rule(rg: bool, gb: bool, rb: bool) -> ([u8; 3], usize, usize) {
+        if rg {
+            if gb {
+                ([0, 1, 2], 1, 3)
+            } else if rb {
+                ([0, 2, 1], 1, 5)
+            } else {
+                ([2, 0, 1], 4, 5)
+            }
+        } else if rb {
+            ([1, 0, 2], 2, 3)
+        } else if gb {
+            ([1, 2, 0], 2, 6)
+        } else {
+            ([2, 1, 0], 4, 6)
+        }
+    }
+
+    #[test]
+    fn tetra_case_table_matches_branches() {
+        for k in 0..8_usize {
+            let (rg, gb, rb) = (k & 1 != 0, k & 2 != 0, k & 4 != 0);
+            let (axes, c1, c2) = branch_rule(rg, gb, rb);
+            let case = TETRA_CASES.get(k).unwrap();
+            assert_eq!(case.axes, axes, "k = {k}: fraction order");
+            // The middle corners follow from the order: one step along `a`, then along `b`.
+            let [a, b, _] = case.axes;
+            assert_eq!(1_usize << a, c1, "k = {k}: first middle corner");
+            assert_eq!((1_usize << a) | (1_usize << b), c2, "k = {k}: second");
+        }
+    }
+
+    /// For the six reachable patterns the branch rule is also what `eval::tetrahedral`
+    /// does: a unit entry on one corner shows up in the result only if that corner is on
+    /// the path.
+    #[test]
+    fn tetra_case_table_matches_reference_paths() {
+        let orders: [[f32; 3]; 6] = [
+            [0.75, 0.5, 0.25],
+            [0.75, 0.25, 0.5],
+            [0.5, 0.75, 0.25],
+            [0.25, 0.75, 0.5],
+            [0.5, 0.25, 0.75],
+            [0.25, 0.5, 0.75],
+        ];
+        for f in orders {
+            let [fr, fg, fb] = f;
+            let k =
+                usize::from(fr >= fg) | (usize::from(fg >= fb) << 1) | (usize::from(fr >= fb) << 2);
+            let case = TETRA_CASES.get(k).unwrap();
+            let [a, b, _] = case.axes;
+            let on_path = [0, 1_usize << a, (1_usize << a) | (1_usize << b), 7];
+            for j in 0..8_usize {
+                let mut corners = [[0.0_f32; 3]; 8];
+                corners.get_mut(j).unwrap()[0] = 1.0;
+                let weight = eval::tetrahedral(&corners, f)[0];
+                assert_eq!(weight != 0.0, on_path.contains(&j), "f {f:?}, corner {j}");
+            }
+        }
+    }
+
+    /// Lattice points and cell-edge midpoints on every axis of each table.
+    #[test]
+    fn tetra_fast_matches_reference_on_grid() {
+        for size in [2_u16, 3, 17, 33] {
+            let lut = table(size, odd_domain(), 0x9E37_79B9_7F4A_7C15 ^ u64::from(size));
+            let halves = 2 * u32::from(size - 1);
+            let [lo_r, lo_g, lo_b] = lut.domain().lo();
+            let [hi_r, hi_g, hi_b] = lut.domain().hi();
+            // Position j of `halves` equal parts of the span: a node when j is even, a cell
+            // edge's midpoint when odd.
+            let pos = |lo: f32, hi: f32, j: u32| {
+                let t = f32::from(u16::try_from(j).unwrap())
+                    / f32::from(u16::try_from(halves).unwrap());
+                lo + (hi - lo) * t
+            };
+            for jb in 0..=halves {
+                for jg in 0..=halves {
+                    for jr in 0..=halves {
+                        let rgb = [
+                            pos(lo_r, hi_r, jr),
+                            pos(lo_g, hi_g, jg),
+                            pos(lo_b, hi_b, jb),
+                        ];
+                        check_rgb(&lut, rgb);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every tie pattern, exactly, in several cells: fractions from a small set so that every
+    /// equality among the three occurs, at the cell level (no domain mapping involved).
+    #[test]
+    fn tetra_fast_matches_reference_on_ties() {
+        let fractions = [0.0_f32, 0.25, 0.5, 0.75, 1.0, -0.0];
+        for size in [2_u16, 3, 17] {
+            let lut = table(size, Domain::UNIT, 7 + u64::from(size));
+            let top = u32::from(size - 2);
+            let cells = [0, top / 2, top];
+            for ib in cells {
+                for ig in cells {
+                    for ir in cells {
+                        for fr in fractions {
+                            for fg in fractions {
+                                for fb in fractions {
+                                    let (at, f) = ([ir, ig, ib], [fr, fg, fb]);
+                                    let want = reference_at(&lut, at, f);
+                                    let got = lut.tetrahedral_at(at, f).unwrap();
+                                    assert_eq!(bits(got), bits(want), "at {at:?} f {f:?}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Special inputs on every axis, in every combination.
+    #[test]
+    fn tetra_fast_matches_reference_on_special_inputs() {
+        let lut = table(17, odd_domain(), 99);
+        let lo = lut.domain().lo();
+        let hi = lut.domain().hi();
+        let axis_values = |ch: usize| -> Vec<f32> {
+            let (l, h) = (lo.get(ch).copied().unwrap(), hi.get(ch).copied().unwrap());
+            Vec::from([
+                0.0,
+                1.0,
+                -0.0,
+                f32::NAN,
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                f32::MIN_POSITIVE.next_down(),
+                f32::MAX,
+                f32::MIN,
+                l,
+                h,
+                l.next_down(),
+                h.next_up(),
+                l.next_up(),
+                h.next_down(),
+            ])
+        };
+        let (rs, gs, bs) = (axis_values(0), axis_values(1), axis_values(2));
+        for &r in &rs {
+            for &g in &gs {
+                for &b in &bs {
+                    check_rgb(&lut, [r, g, b]);
+                }
+            }
+        }
+    }
+
+    fn random_check(size: u16, seed: u64) {
+        let lut = table(size, odd_domain(), seed);
+        let lo = lut.domain().lo();
+        let hi = lut.domain().hi();
+        let mut state = 0x0123_4567_89AB_CDEF ^ seed;
+        for _ in 0..1_000_000 {
+            let mut rgb = [0.0_f32; 3];
+            for (v, (l, h)) in rgb.iter_mut().zip(lo.into_iter().zip(hi)) {
+                // The domain widened by 10% of its span on each side, so clamping runs.
+                let span = h - l;
+                *v = (l - 0.1 * span) + (1.2 * span) * unit(&mut state);
+            }
+            check_rgb(&lut, rgb);
+        }
+    }
+
+    #[test]
+    fn tetra_fast_matches_reference_random() {
+        random_check(33, 1);
+        random_check(65, 2);
+    }
+
+    /// Entries chosen from a few values, zeros of both signs among them, so channels sum to
+    /// zero at ties and the sign of that zero is exercised.
+    #[test]
+    fn tetra_fast_matches_reference_on_zero_sums() {
+        let values = [-1.0_f32, -0.5, -0.0, 0.0, 0.5, 1.0];
+        let fractions = [0.0_f32, 0.25, 0.5, 0.75, 1.0];
+        let mut state = 0xDEAD_BEEF_u64;
+        for _ in 0..400 {
+            let mut entries: Vec<[f32; 3]> = Vec::new();
+            for _ in 0..8 {
+                let mut e = [0.0_f32; 3];
+                for v in &mut e {
+                    let pick = usize::try_from(step(&mut state) % 6).unwrap();
+                    *v = values.get(pick).copied().unwrap();
+                }
+                entries.push(e);
+            }
+            let lut = Lut3d::from_table(2, Domain::UNIT, entries.into_boxed_slice()).unwrap();
+            for fr in fractions {
+                for fg in fractions {
+                    for fb in fractions {
+                        let f = [fr, fg, fb];
+                        let want = reference_at(&lut, [0, 0, 0], f);
+                        let got = lut.tetrahedral_at([0, 0, 0], f).unwrap();
+                        assert_eq!(bits(got), bits(want), "f {f:?}");
+                    }
+                }
+            }
+        }
     }
 }
