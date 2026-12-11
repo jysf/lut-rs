@@ -7,10 +7,10 @@
 task:
   id: SPEC-024
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: design                    # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
-  complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
+  complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
@@ -32,14 +32,14 @@ repo:
   id: lut-rs
 
 handoff:
-  from_agent: claude-opus-4-7  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
-  created_at: null
+  from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
+  to_agent: claude-sonnet-5-5      # filled when HANDOFF is created (any agent — see docs/porting.md)
+  created_at: 2026-12-11
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-001, DEC-003, DEC-006, DEC-010, DEC-011, DEC-012]                    # [DEC-NNN, DEC-MMM]
+  constraints: [no-unsafe-no-panics, numeric-contract-operations, zero-runtime-dependencies, test-before-implementation, public-friendly-content]                  # [constraint-id-1, constraint-id-2]
+  related_specs: [SPEC-018, SPEC-019, SPEC-020, SPEC-023]                # [SPEC-NNN]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -53,7 +53,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-004's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "The throughput target (50 MP/s tetrahedral u16 on x86-64) met with every digest unchanged, or measured per CPU for the user to recalibrate DEC-010; STAGE-004's performance deliverable"
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -68,7 +68,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 65000000
   sessions: []
   totals:
     tokens_total: 0
@@ -76,81 +76,142 @@ cost:
     session_count: 0
 ---
 
-# SPEC-024: Throughput optimisation: reach 50 MP/s tetrahedral `u16` RGB on one x86-64 core with every digest, oracle and fuzz result unchanged, or bring the measurement to the user to recalibrate DEC-010
-
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-024]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
+# SPEC-024: Throughput optimisation: reach 50 MP/s tetrahedral `u16` RGB on every x86-64 CI CPU with every digest unchanged, or bring the per-CPU measurement to the user to recalibrate DEC-010
 
 ## Context
 
-Why does this spec exist? What problem does it solve? Link to:
-- The parent `STAGE-004` and this spec's place in its backlog
-- The project `PROJ-001`
-- Any related discussions, issues, or prior decisions
+The brief's one throughput target is at least 50 megapixels/s for tetrahedral `u16` RGB on one x86-64 core (DEC-010, question `throughput-target`). SPEC-023 measured it for the first time: 20.8 MP/s on the x86_64 runner's Xeon 6975P-C. Four runs drew four CPUs, measuring the unchanged code at 14.2 (AMD EPYC 7763), 19.2 (Xeon Platinum 8573C), 20.8 (Xeon 6975P-C) and 24.0 MP/s (AMD EPYC 9V45). The project success criterion is to reach the target with every digest unchanged, or to recalibrate DEC-010 from measurement with the user's approval (user decision 2026-12-09).
+
+**How "met" is judged (user decision 2026-12-11).** The target is met only if every x86_64 CI `bench` run of the build's final commit shows tetrahedral `u16` at 50 MP/s or more (the head side's median), each recorded with its CPU model. If any CPU falls short, the builder stops and brings the per-CPU table to the user, who accepts or recalibrates DEC-010.
+
+The stage scope fixes the means: loop structure, hoisted per-table invariants, bounds-check elimination by construction, and the integer conversion. No SIMD intrinsics, no `unsafe`, and no change that moves a digest bit (DEC-003, DEC-006).
 
 ## Goal
 
-1–2 sentences. Unambiguous. If you can't write the goal in two
-sentences, split the spec.
+Make `Cube::apply_u16`, `apply_u8` and `apply_f32` faster without changing any output bit, chiefly by evaluating tetrahedral interpolation from the four corners it uses and choosing the tetrahedron without data-dependent branches. Record the result per CPU against 50 MP/s.
+
+## Verified at design time
+
+Probe on the design host (Apple M4 Pro, load average about 39 from other work), with the SPEC-023 `bench` workload (33-cubed table, 1,000,000 random RGB pixels), in a scratch worktree, not committed. Medians of three runs, MP/s:
+
+| Tetrahedral path | main (`66603b0`) | four-corner fetch | four corners and a case table |
+|---|---|---|---|
+| `u16` | 32.9 | 47.4 | 88.9 |
+| `u8` | 33.4 | 46.4 | 88.5 |
+| `f32` | 38.2 | 57.5 | 104.8 |
+
+- **Where the time goes.** On main, tetrahedral is slower than trilinear (trilinear `u16` 37.6) although it does less arithmetic. It fetches all 8 corners with checked index arithmetic (`Lut3d::corners`), and picks one of six tetrahedra through nested branches, which random pixels mispredict.
+- **Four-corner fetch.** One base index and the per-axis strides (1, N, N²). The two middle corners' offsets come from the case. Four `get`s in place of eight checked fetches: about 1.45×.
+- **Case table.** The case is the three comparisons as bits, `k = (fr >= fg) | (fg >= fb) << 1 | (fr >= fb) << 2`. A constant 8-entry table, built from the nested-branch rule, maps `k` to the order of the fractions and the two middle-corner offsets. That removes the branches: about 2.7× on main in total.
+- **Bits.** All seven SPEC-023 bench output digests were unchanged, and so was every test in `cargo test --release` (including the pinned `eval_tetra`, `apply_f32` and `apply_int` digests and `tetra_zero_sign_pinned`).
+- **x86-64 is unmeasured.** The host's main-to-runner ratio was about 0.68 in SPEC-023. A 2.7× gain on the runners' range (14.2 to 24.0) would land near 38 to 65 MP/s, so the slowest CPU may miss the target. That is why the STOP rule below exists.
+- The probe used `as` casts and plain indexing, which the crate's lints deny. The build has to express the same thing within them.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- `docs/brief/lut-rs-technical-brief.md` "Performance"; DEC-010, DEC-003, DEC-006 (the operation order the output depends on), DEC-012.
+- `src/model/lut3d.rs` (`eval`, `eval_with`, `corners`), `src/eval.rs` (`map`, `cell`, `trilinear`, `tetrahedral`), `src/apply.rs` (`apply_samples`, `apply_pixel`, `Sample`, `quantise`), `src/model/cube.rs` (`Cube::eval`).
+- The pinned digests and tie tests: `tests/eval_tetra.rs` (`eval_tetra_digest_is_pinned`, `tetra_zero_sign_pinned`, the tie and end tests), `tests/eval_3d.rs`, `tests/apply_f32.rs`, `tests/apply_int.rs`, `tests/gpu_export.rs`, and `bench/src/workload.rs` (`workload_outputs_pinned`).
+- `docs/benchmarks.md`, the `bench` CI job and `ci/gates.sh bench` (SPEC-023).
 
 ## Outputs
 
-What the implementer will produce.
+- **`src/model/lut3d.rs`:**
+  - A tetrahedral evaluation that reads only `c000`, the two middle corners of the chosen path and `c111`, through one base index and the strides 1, N and N². The tetrahedron is chosen from a constant 8-entry case table indexed by the three comparisons.
+  - The table is built from the nested-branch rule of `eval::tetrahedral`, in a `const` block or written out with a test that checks each entry. It gives, for each `k`, the order of the fractions (`a >= b >= c`) and the two middle corners. Two of the 8 comparison patterns cannot occur for fractions in [0, 1]. They still map to what the nested branches give for the same comparison results, so the table is equal to the branches for every `k`, not only the reachable ones.
+  - The weights (`1 - a`, `a - b`, `b - c`, `c`) and the sum `(((w0 * p0) + (w1 * p1)) + (w2 * p2)) + (w3 * p3)` are unchanged: same operations, same order, never fused.
+  - If an index is out of range, the input comes back, as `eval_with`'s unreachable arm does today. No panic, no `unwrap`.
+  - Trilinear may use the same base-index fetch for its eight corners. Its reduction order is unchanged.
+- **`src/eval.rs`:** `tetrahedral` and `trilinear` stay as written. They are the reference the fast path is tested against. If `tetrahedral` is then used only by tests, it moves under `#[cfg(test)]` or gets an `#[allow(dead_code, reason = ...)]`. It is not deleted.
+- **`src/apply.rs`** (optional, measured): per-call invariants may be lifted out of the pixel loop. Examples are the interpolation, the layout's channel order and the clamped uniform strength, through generics or a `match` outside the loop. The `s == 0.0` early return, the blend `x + (s * (y - x))`, `load` (a division by 65535.0 or 255.0, never a reciprocal multiply) and `quantise` keep their exact operations. A `u8` load through a 256-entry table of `f32::from(v) / 255.0` is allowed, built once by the same division. A 65,536-entry `u16` table is not, because of its cache cost.
+- **`src/model/cube.rs`:** unchanged unless dispatch is lifted.
+- **`docs/benchmarks.md`:**
+  - a new "After SPEC-024" table: the head medians of every x86_64 and aarch64 CI `bench` run of the final commit, each with its CPU model, and the host;
+  - the per-CPU result against 50 MP/s;
+  - the gate's ratios (head over base) for every path.
+- **`guidance/questions.yaml`:** `throughput-target`'s notes gain the per-CPU table. Its status is not changed; the ship decides it with the user.
+- No public API change, no new public item, no change to `Cargo.toml` `[dependencies]`, no new `unsafe`, no `#[allow]` of `indexing_slicing`, `arithmetic_side_effects`, `unwrap_used` or `panic`.
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+## Behaviour
+
+- Every public result is bit-identical to main for every input, including NaN, ±0, ±inf, subnormals, inputs outside the domain, the top of the domain (the last cell with `f = 1`) and every tie pattern among the fractions. The sign of a zero result included (`tetra_zero_sign_pinned`).
+- `Lut3d::eval`, `Cube::eval`, `apply_f32`, `apply_u16`, `apply_u8` and the GPU export keep their signatures, errors and documentation of what they compute. Rustdoc that describes how corners are fetched may be updated; the numeric contract text is not changed.
+- No allocation is added to any `apply_*` call.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] Every existing test passes unchanged, including every pinned digest and every oracle and golden test. The SPEC-023 bench output digests are unchanged on both CI architectures.
+- [ ] The new equivalence tests (Failing Tests) pass: the case table equals the nested-branch rule for all 8 patterns, and the fast path equals the 8-corner reference bit for bit on every input set.
+- [ ] The PR's CI `bench` jobs pass on x86_64 and aarch64. No path is reported slower or "output changed", and the tetrahedral paths' head/base ratios are recorded.
+- [ ] At least four x86_64 `bench` runs of the final commit are recorded, each with its CPU model and its tetrahedral `u16` head median. The target is met only if every one is at or above 50 MP/s. Otherwise STOP (below).
+- [ ] `docs/benchmarks.md` and `throughput-target` record the per-CPU figures.
+- [ ] Every CI job passes, including fuzz (the `eval` and `apply` targets), wasm and the gate self-test, with `forbid(unsafe_code)` and the crate's deny lints unchanged.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Written first, red against stubs: the fast tetrahedral function returns `[0.0; 3]` (or the input), and the case table is all zeros.
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- **In `src/model/lut3d.rs` (unit tests; the functions are private):**
+  - `tetra_case_table_matches_branches`: for each `k` in 0..8, the table's fraction order and middle-corner offsets equal what `eval::tetrahedral`'s nested branches choose for the same three comparison results. This covers all 8 patterns, the 2 unreachable ones included.
+  - `tetra_fast_matches_reference_on_grid`: on a 2-, 3-, 17- and 33-cubed baked table with a non-default domain and negative entries, inputs are:
+    - every lattice point and the midpoint of every cell edge on a 9-point grid per axis;
+    - every tie pattern (`fr = fg`, `fg = fb`, `fr = fb`, all three equal) in several cells;
+    - 0, 1, -0.0, NaN, ±inf, the largest subnormal, the domain bounds and just outside them.
 
-Before the handoff, walk the design checklist in AGENTS.md §15 ("During
-design"). In this section that means: each rule's nearest wrong behaviour has
-a test that tells them apart; a token rule names its start, end delimiter and
-owning layer; a new checker or gate lists its own red cases, each with its own
-named cause; and each case says whether only the container, CI or the network
-can show it.
+    `to_bits` of each channel must equal `eval::tetrahedral` on the 8 corners from `corners`.
+  - `tetra_fast_matches_reference_random`: 1,000,000 xorshift64 inputs over a domain widened 10% beyond the table's (so clamping runs), on the 33-cubed bench table and a 65-cubed one. Bits must be equal.
+  - `tetra_fast_matches_reference_on_zero_sums`: corner values chosen so a channel sums to zero with negative corners, at ties. The sign of the zero must equal the reference's.
+  - If trilinear's fetch changes, `trilinear_fetch_matches_reference` covers it the same way (grid and random).
+- **In `tests/` (public surface, existing):** every pinned digest, run unchanged. No test file under `tests/` is edited.
+- **Gate:** the PR's own CI `bench` jobs, which fail on any moved output bit or a slower path. A self-test case is not added, because SPEC-023's three cases cover the gate.
+
+## Nearest wrong behaviour
+
+Build each one as a mutant and show it red, by name. Before calling any survivor equivalent, pair it with a second fault (signal `equivalence-needs-two-faults`).
+
+1. **Case table:**
+   - two cases' middle corners swapped;
+   - one case's fraction order wrong (`b` and `c` swapped);
+   - an unreachable pattern mapped differently from the branches (only `tetra_case_table_matches_branches` can catch it: say so);
+   - `>` in place of `>=` in one comparison (a different tetrahedron at ties: shown by the zero-sign test).
+2. **Fetch:**
+   - `c111` offset missing a stride (`1 + N` in place of `1 + N + N²`);
+   - the second middle corner read at the first's offset;
+   - the strides of green and blue swapped;
+   - the last-cell cap lost (`i = n - 1` at the top of the domain), so the fetch is out of range.
+3. **Arithmetic:**
+   - the sum regrouped `((w0 * p0) + (w1 * p1)) + ((w2 * p2) + (w3 * p3))`;
+   - a weight formed after its product (`a * p1 - b * p1`);
+   - `map` with a reciprocal multiply in place of the division, if spans are hoisted.
+4. **Apply** (if changed):
+   - the `u8` load table off by one entry;
+   - the `s == 0.0` skip applied to the uniform case only, or lifted wrongly for per-pixel strength;
+   - BGR and RGB swapped in the lifted dispatch.
+5. **The unreachable fallback** returning zeros in place of the input: equivalent alone, so show it red paired with fault 2d.
+
+Not killable by a test, so check by reading and list in the handback: no `unsafe`, no new `#[allow]` of the deny lints, no allocation added to `apply_*`.
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- SIMD intrinsics, `std::arch`, `unsafe`, or a dependency (DEC-003, DEC-001).
+- Any change that moves an output bit, including a reordered or fused sum, a reciprocal in place of a division, or a different tie rule (DEC-006).
+- A new public API (for example a fast integer path that does not equal the `f32` definition; that is v0.2).
+- Multi-threading: the target is one core.
+- Changing DEC-010, the brief or the `throughput-target` status. A shortfall goes to the user.
+- Changing the bench workload, the gate, its threshold or its round count.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- **STOP and report, without tuning anything to pass, if:**
+  - any existing test, digest or oracle result changes;
+  - the lints can only be satisfied with an `#[allow]` of `indexing_slicing`, `arithmetic_side_effects`, `unwrap_used` or `panic`;
+  - any x86_64 `bench` run of the final commit has tetrahedral `u16` below 50 MP/s. Report the per-CPU table (CPU model, run id, head median, head/base ratio) for every x86_64 run you observe, and the aarch64 and host figures. The user decides: accept, keep optimising in this spec, or recalibrate DEC-010 (user decision 2026-12-11);
+  - a CI `bench` job takes over 20 minutes.
+- **Sampling CPUs.** A push gives one x86_64 run. Re-run the `bench` jobs of the final commit's run (`gh run rerun <run> --job <id>`) until at least four x86_64 runs are recorded. Each job logs its CPU model.
+- **Bit-identity first.** Commit the equivalence tests against stubs, then the fast path, then any `apply.rs` change, each measured with `ci/gates.sh bench` against the previous commit on the host. Drop an `apply.rs` change that does not gain at least 3% on the host's tetrahedral `u16`: it is code to verify for nothing.
+- **Lint-clean indexing.** Use `get` with a `let ... else` fallback, fixed-size arrays and `match`, or `&` masks the compiler can see are in range. Each `as` cast follows the crate's existing pattern: a `#[allow(clippy::cast_...)]` with a `reason`, or `usize::from` / `try_from`.
+- **The sandbox** rejects command lines containing the word "eval". Use a script file for those. Note that `cargo test eval` filters also trip it.
+- **Public-friendly** (DEC-011): CPU model strings are fine; host names and user paths are not.
 
 ---
 
