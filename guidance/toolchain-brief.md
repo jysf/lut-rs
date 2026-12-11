@@ -76,6 +76,18 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
 - **The only `unsafe`.** The counting allocator in `fuzz/src/bin/memory_bound.rs`. The library
   stays `#![forbid(unsafe_code)]`.
 
+## Benchmarks (SPEC-023, DEC-010)
+
+- **Where.** `bench/` is a separate, unpublished crate (`lut-rs-bench`) with `lut-rs` as its only
+  dependency, a committed `bench/Cargo.lock` and `unsafe_code = "forbid"`. `just bench` runs the
+  workload once; `docs/benchmarks.md` has the workload, the gate rule and the recorded numbers.
+- **The gate.** `BENCH_BASE=<commit> ./ci/gates.sh bench` (not part of `all`) builds that commit and
+  the working tree, runs them interleaved for 5 rounds and fails on a path more than 10% slower or any
+  moved output bit. The threshold (0.90) is in `bench/src/compare.rs`, the round count in `ci/gates.sh`.
+  Its self-test cases are `bench-slowdown` and `bench-bit-moved` (host and CI, no network).
+- **Moving an output on purpose.** The unit tests in `bench/src/workload.rs` pin the input and output
+  digests; an apply change that moves a bit (DEC-006 forbids one) fails them and the gate.
+
 ## The writer and its tool check (SPEC-011)
 
 - `src/write.rs` is on the `numeric-contract-operations` path list: format with `core::fmt`

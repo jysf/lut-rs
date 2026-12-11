@@ -8,8 +8,9 @@ WebAssembly, and other crates. It does one thing — `.cube` tables — and aims
 small, safe and exact rather than broad.
 
 > **Status: pre-release.** The crate is not yet on crates.io. The reader, writer, table
-> types, evaluation, applying LUTs to pixel buffers and GPU table export are in place;
-> benchmarks are still in progress for v0.1. The API may change until then.
+> types, evaluation, applying LUTs to pixel buffers and GPU table export are in place, and
+> the benchmarks run in CI ([`docs/benchmarks.md`](docs/benchmarks.md)); optimisation is
+> still in progress for v0.1. The API may change until then.
 
 ## Why lut-rs
 

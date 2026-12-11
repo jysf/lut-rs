@@ -10,7 +10,7 @@ name: CI
 #
 # Triggers are scoped on purpose. A bare `push:` also fires on PR branches, so
 # every PR commit ran twice; in a private repo that spends Actions minutes.
-# Docs-only pull requests skip the two slow jobs (fuzz and the gates self-test),
+# Docs-only pull requests skip the three slow jobs (fuzz, bench and the gates self-test),
 # through the `changes` job and ci/slow-gates-needed.sh (DEC-010, as amended
 # 2026-12-08). Every other job runs on every change: cost-audit and validate read
 # markdown front matter, and the tests read docs/api-contract.md, docs/provenance.md
@@ -279,6 +279,71 @@ jobs:
         with:
           name: fuzz-artifacts
           path: fuzz/artifacts/
+          if-no-files-found: ignore
+
+  # The benchmark gate (SPEC-023, DEC-010 as amended 2026-12-11): the change against its base commit,
+  # built and run interleaved in this one job, on x86_64 and on aarch64. It fails on a path more than
+  # 10% slower or on any moved output bit; the gate is not part of `all`. The checkout is full depth so
+  # the base commit exists. Pull requests compare with the base branch's tip (the checked-out head is
+  # GitHub's merge commit, so the difference is exactly the pull request); a push to main compares with
+  # the commit before it; a manual run compares with the first parent.
+  bench:
+    name: ${{ matrix.name }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.slow != 'false' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+            name: gate bench (same-job A/B against the base commit)
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+            name: gate bench (same-job A/B against the base commit) on aarch64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Show the architecture and the CPU model
+        run: |
+          uname -m
+          lscpu
+
+      - name: bench
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) BENCH_BASE=$PR_BASE ;;
+            push)
+              if [ "$PUSH_BEFORE" = 0000000000000000000000000000000000000000 ]; then
+                BENCH_BASE=HEAD^1
+              else
+                BENCH_BASE=$PUSH_BEFORE
+              fi
+              ;;
+            *) BENCH_BASE=HEAD^1 ;;
+          esac
+          export BENCH_BASE
+          ./ci/gates.sh bench
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-results-${{ matrix.arch }}
+          path: bench/results/
           if-no-files-found: ignore
 
   gates-selftest:

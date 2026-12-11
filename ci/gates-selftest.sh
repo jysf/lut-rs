@@ -372,5 +372,125 @@ run_case fuzz-limit-literal fuzz 'ci/gates.sh hard-codes -malloc_limit_mb= on li
 run_case fuzz-limit-literal-other fuzz 'ci/gates.sh hard-codes -malloc_limit_mb= on line [0-9]+ instead of' v_fuzz_limit_literal_other
 SKIP_CONTROL=
 
+# The bench gate (SPEC-023, DEC-010) compares the checkout with a base commit, so these cases run in
+# a git repository: the copy is committed untouched as commit A, the violation is committed as B on
+# top of A, and the gate runs on B with BENCH_BASE=A. The control commits nothing as B (an empty
+# commit) and must pass. The violation is its own commit so a gate that builds the base from the head
+# tree, or from HEAD instead of BENCH_BASE, sees no difference and passes: the case shows that red.
+# Neither case needs the network or the container: they run on the host and in CI.
+
+# Every apply path is slower in the report and parse_65, which the violation does not touch, is not.
+check_bench_slowdown() {
+    for path in tetrahedral_u16_rgb tetrahedral_u8_rgb tetrahedral_f32_rgb \
+        trilinear_u16_rgb trilinear_u8_rgb trilinear_f32_rgb; do
+        if ! grep -Eq "^$path .*FAIL slower" "$1"; then
+            echo "no 'FAIL slower' row for $path"
+            return 1
+        fi
+    done
+    if grep -Eq '^parse_65 .*FAIL' "$1"; then
+        echo 'parse_65 failed, and the violation does not touch it'
+        return 1
+    fi
+    grep -Fq 'bench: FAIL (6 paths)' "$1"
+}
+
+# Output changed for the two u16 apply paths and for no other path.
+check_bench_bit_moved() {
+    for path in tetrahedral_u16_rgb trilinear_u16_rgb; do
+        if ! grep -Eq "^$path .*FAIL output changed" "$1"; then
+            echo "no 'FAIL output changed' row for $path"
+            return 1
+        fi
+    done
+    grep -Fq 'bench: FAIL (2 paths)' "$1"
+}
+
+# Each pixel goes through apply_pixel twice, the first time on a copy whose result is passed
+# through black_box and discarded: the work doubles and no output bit moves.
+v_bench_slowdown() {
+    awk '
+        /self\.apply_pixel\(chunk, bgr, / {
+            twice = $0
+            sub(/chunk,/, "first.as_mut_slice(),", twice)
+            print "                    let mut first = [chunk[0], chunk[1], chunk[2]];"
+            print twice
+            print "                    core::hint::black_box(&first);"
+        }
+        { print }' src/apply.rs >src/apply.rs.new
+    mv src/apply.rs.new src/apply.rs
+    test "$(grep -c 'first.as_mut_slice()' src/apply.rs)" -eq 2
+}
+
+# Every u16 result code below 65535 is one higher: the speed is the same and the u16 output moves.
+v_bench_bit_moved() {
+    awk '
+        /^        u16::try_from\(quantise\(y, 65535\.0\)\)\.unwrap_or\(u16::MAX\)$/ {
+            print "        let code = u16::try_from(quantise(y, 65535.0)).unwrap_or(u16::MAX);"
+            print "        if code < u16::MAX { code + 1 } else { code }"
+            next
+        }
+        { print }' src/apply.rs >src/apply.rs.new
+    mv src/apply.rs.new src/apply.rs
+    grep -q 'if code < u16::MAX' src/apply.rs
+}
+
+# run_bench_case <id> <setup-function> <check-function>
+run_bench_case() {
+    id=$1
+    setup=$2
+    check=$3
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
+    commit="git -c user.name=selftest -c user.email=selftest@invalid commit -q"
+
+    if ! (cd "$dir" && git init -q && git add -A && $commit -m a) >"$dir.git.log" 2>&1; then
+        echo "FAIL $id: could not commit the copy"
+        sed -n '1,40p' "$dir.git.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    base=$(git -C "$dir" rev-parse HEAD)
+
+    # The control: commit B is empty, so the two sides are the same code.
+    if ! (cd "$dir" && $commit --allow-empty -m b && BENCH_BASE=$base sh ci/gates.sh bench) >"$dir.control.log" 2>&1; then
+        echo "FAIL $id: control did not pass with an empty commit B"
+        sed -n '1,60p' "$dir.control.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+
+    # The control's ratios, so a CI log shows how steady the runner was (SPEC-023, STOP rule).
+    echo "  $id control report:"
+    grep -E '^(path|[a-z0-9_]+) +(unit|MP/s|MB/s) ' "$dir.control.log" | sed 's/^/    /'
+
+    # The violation, as its own commit B on top of A.
+    if ! (cd "$dir" && git reset -q --hard "$base" && "$setup" && git add -A && $commit -m b) >"$dir.git.log" 2>&1; then
+        echo "FAIL $id: could not commit the violation"
+        sed -n '1,40p' "$dir.git.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    if (cd "$dir" && BENCH_BASE=$base sh ci/gates.sh bench) >"$dir.violation.log" 2>&1; then
+        echo "FAIL $id: gate 'bench' passed on the violation"
+        failed=$((failed + 1))
+        return 0
+    fi
+    if ! reason=$($check "$dir.violation.log"); then
+        echo "FAIL $id: gate 'bench' failed, but not for the expected reason: $reason"
+        sed -n '1,60p' "$dir.violation.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    echo "  $id violation report:"
+    grep -E '^(path|[a-z0-9_]+) +(unit|MP/s|MB/s) |^bench: ' "$dir.violation.log" | sed 's/^/    /'
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+run_bench_case bench-slowdown v_bench_slowdown check_bench_slowdown
+run_bench_case bench-bit-moved v_bench_bit_moved check_bench_bit_moved
+
 echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"
 [ "$failed" -eq 0 ]
