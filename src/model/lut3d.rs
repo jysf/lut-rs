@@ -18,16 +18,30 @@ pub struct Lut3d {
 }
 
 /// One row of the tetrahedral case table: the axes (0 red, 1 green, 2 blue) of the fractions
-/// in descending order, `a >= b >= c`.
+/// in descending order, `a >= b >= c`. The path's two middle corners follow: one step along the
+/// first axis, then one along the second.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code, reason = "wired into `eval` in the next commit")]
 struct TetraCase {
     axes: [u8; 3],
 }
 
-/// STUB (SPEC-024, tests first): all zeros.
-#[allow(dead_code, reason = "wired into `eval` in the next commit")]
-const TETRA_CASES: [TetraCase; 8] = [TetraCase { axes: [0, 0, 0] }; 8];
+/// The tetrahedron for each outcome of the three comparisons, indexed by
+/// `k = (fr >= fg) | ((fg >= fb) << 1) | ((fr >= fb) << 2)`.
+///
+/// Each row is what the nested branches of `eval::tetrahedral` pick for the same three
+/// comparison results, `k = 3` and `k = 4` included: no fractions give those two (`fr >= fg`
+/// and `fg >= fb` with `fr < fb`, or the reverse), and the branches answer them from the first
+/// comparison that decides. The test `tetra_case_table_matches_branches` checks every row.
+const TETRA_CASES: [TetraCase; 8] = [
+    TetraCase { axes: [2, 1, 0] }, // k = 0: fr < fg, fg < fb, fr < fb
+    TetraCase { axes: [2, 0, 1] }, // k = 1: fr >= fg, fg < fb, fr < fb
+    TetraCase { axes: [1, 2, 0] }, // k = 2: fr < fg, fg >= fb, fr < fb
+    TetraCase { axes: [0, 1, 2] }, // k = 3: fr >= fg, fg >= fb, fr < fb (no fractions)
+    TetraCase { axes: [1, 0, 2] }, // k = 4: fr < fg, fg < fb, fr >= fb (no fractions)
+    TetraCase { axes: [0, 2, 1] }, // k = 5: fr >= fg, fg < fb, fr >= fb
+    TetraCase { axes: [1, 0, 2] }, // k = 6: fr < fg, fg >= fb, fr >= fb
+    TetraCase { axes: [0, 1, 2] }, // k = 7: fr >= fg, fg >= fb, fr >= fb
+];
 
 impl Lut3d {
     /// The smallest accepted size.
@@ -135,7 +149,12 @@ impl Lut3d {
         // No wildcard arm: a new variant must be handled here before the crate builds.
         match interp {
             Interp::Trilinear => self.eval_with(rgb, eval::trilinear),
-            Interp::Tetrahedral => self.eval_with(rgb, eval::tetrahedral),
+            Interp::Tetrahedral => {
+                let (at, f) = self.locate(rgb);
+                // As in `eval_with`: the arm is unreachable, and the input comes back if it
+                // ever were.
+                self.tetrahedral_at(at, f).unwrap_or(rgb)
+            }
         }
     }
 
@@ -168,10 +187,50 @@ impl Lut3d {
         ([ir, ig, ib], [fr, fg, fb])
     }
 
-    /// STUB (SPEC-024, tests first): the four-corner tetrahedral step. Returns zeros.
-    #[allow(dead_code, reason = "wired into `eval` in the next commit")]
-    fn tetrahedral_at(&self, _at: [u32; 3], _f: [f32; 3]) -> Option<[f32; 3]> {
-        Some([0.0; 3])
+    /// The tetrahedral step (DEC-006) from the four corners it uses: `c000`, the two middle
+    /// corners of the path and `c111`, found from one base index and the strides 1, `N` and
+    /// `N * N`. The tetrahedron comes from [`TETRA_CASES`] by the three comparisons, with no
+    /// branch on them. Weights and sum are those of `eval::tetrahedral`, in the same order.
+    /// `None` if an index does not exist.
+    fn tetrahedral_at(&self, at: [u32; 3], f: [f32; 3]) -> Option<[f32; 3]> {
+        let [fr, fg, fb] = f;
+        let k = usize::from(fr >= fg) | (usize::from(fg >= fb) << 1) | (usize::from(fr >= fb) << 2);
+        let case = TETRA_CASES.get(k)?;
+        let n = usize::from(self.size);
+        let n2 = n.checked_mul(n)?;
+        let [ir, ig, ib] = at;
+        let base = usize::try_from(ir)
+            .ok()?
+            .checked_add(n.checked_mul(usize::try_from(ig).ok()?)?)?
+            .checked_add(n2.checked_mul(usize::try_from(ib).ok()?)?)?;
+        // The fourth entries are never chosen; they make `& 3` a proof of range.
+        let strides = [1, n, n2, 0];
+        let fractions = [fr, fg, fb, 0.0];
+        let [axis_a, axis_b, axis_c] = case.axes;
+        let stride_a = *strides.get(usize::from(axis_a & 3))?;
+        let stride_b = *strides.get(usize::from(axis_b & 3))?;
+        let a = *fractions.get(usize::from(axis_a & 3))?;
+        let b = *fractions.get(usize::from(axis_b & 3))?;
+        let c = *fractions.get(usize::from(axis_c & 3))?;
+        let i1 = base.checked_add(stride_a)?;
+        let i2 = i1.checked_add(stride_b)?;
+        let i3 = base.checked_add(1)?.checked_add(n)?.checked_add(n2)?;
+        let [r000, g000, b000] = *self.table.get(base)?;
+        let [r1, g1, b1] = *self.table.get(i1)?;
+        let [r2, g2, b2] = *self.table.get(i2)?;
+        let [r111, g111, b111] = *self.table.get(i3)?;
+        // The weights are formed before any product.
+        let w0 = 1.0 - a;
+        let w1 = a - b;
+        let w2 = b - c;
+        let w3 = c;
+        let channel =
+            |p0: f32, p1: f32, p2: f32, p3: f32| (((w0 * p0) + (w1 * p1)) + (w2 * p2)) + (w3 * p3);
+        Some([
+            channel(r000, r1, r2, r111),
+            channel(g000, g1, g2, g111),
+            channel(b000, b1, b2, b111),
+        ])
     }
 
     /// The eight corner entries of the cell whose low corner is `at`, in the order
