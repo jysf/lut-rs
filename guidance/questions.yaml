@@ -88,6 +88,10 @@ questions:
       a404f74, no optimisation): tetrahedral u16 RGB 33.3 MP/s, trilinear u16 39.5 MP/s, f32 about 14%
       faster than u16. x86-64 unmeasured. User decision: a benchmark spec, then an optimisation spec; if
       50 MP/s is not reached with every digest unchanged, the target is recalibrated from measurement.
+      SPEC-023 design 2026-12-11 (host, load average about 41): absolute runs of the same code swung 10% to
+      65% within and between runs; two separate builds of identical apply code, run interleaved, agreed
+      within 0.6%. User decision: the regression gate is same-job A/B against the base commit, failing
+      over 10% slower (DEC-010 amended). The first x86-64 runner measurement lands with SPEC-023's build.
 
   - id: tetrahedral-tie-rule
     question: "Which tie rule does the CLF case table use when two or three fractions are equal, and does it change any result?"
