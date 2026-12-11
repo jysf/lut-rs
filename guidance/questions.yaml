@@ -97,6 +97,10 @@ questions:
       runner (Intel Xeon 6975P-C, a shared server VM, not the brief's desktop), against the 50 MP/s target:
       not met. The same path runs at 18.3 MP/s on the aarch64 runner (Neoverse-N2) and 30.5 MP/s on the
       Apple M4 Pro build host. f32 is faster than u16 on all three. Still open, for SPEC-024.
+      SPEC-023 verify 2026-12-11: ubuntu-latest does not pin a CPU. Four runs drew four, and tetrahedral
+      u16 measured 14.2 (AMD EPYC 7763), 19.2 (Xeon Platinum 8573C), 20.8 (Xeon 6975P-C) and 24.0 MP/s
+      (AMD EPYC 9V45). SPEC-024 compares absolute figures only on the same CPU model, or uses the gate's
+      ratios; every x86_64 figure seen is under 50.
 
   - id: tetrahedral-tie-rule
     question: "Which tie rule does the CLF case table use when two or three fractions are equal, and does it change any result?"

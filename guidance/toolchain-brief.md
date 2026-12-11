@@ -84,7 +84,11 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
 - **The gate.** `BENCH_BASE=<commit> ./ci/gates.sh bench` (not part of `all`) builds that commit and
   the working tree, runs them interleaved for 5 rounds and fails on a path more than 10% slower or any
   moved output bit. The threshold (0.90) is in `bench/src/compare.rs`, the round count in `ci/gates.sh`.
-  Its self-test cases are `bench-slowdown` and `bench-bit-moved` (host and CI, no network).
+  Its self-test cases are `bench-slowdown`, `bench-bit-moved` and `bench-check-fails` (host and CI,
+  no network). A failed fmt, clippy or unit-test check of the bench crate does not stop the gate: the
+  comparison still runs and prints, then the gate fails.
+- **Runner CPUs.** `ubuntu-latest` draws different x86_64 CPUs from run to run (14 to 24 MP/s for
+  the same code). Compare absolute figures only on the same CPU model, which each `bench` job logs.
 - **Moving an output on purpose.** The unit tests in `bench/src/workload.rs` pin the input and output
   digests; an apply change that moves a bit (DEC-006 forbids one) fails them and the gate.
 
