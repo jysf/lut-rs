@@ -50,9 +50,9 @@ value_contribution:
 orchestration_cost:
   sessions:
     - tokens_total: 134353066
-      estimated_usd: null
+      estimated_usd: 59.36
       recorded_at: 2026-12-09
-      notes: "Opus 5.5 orchestrator session, 2026-12-07 to 2026-12-09: the same transcript as STAGE-002's entry, measured at this close at 287,519,684 (each message.id once at its largest output) minus STAGE-002's 153,166,618. Covers the STAGE-003 frame, SPEC-014 to SPEC-020 design, consolidate and ship, and this close. Approximate: STAGE-002's figure was itself taken during its close."
+      notes: "Opus 5.5 orchestrator session, 2026-12-07 to 2026-12-09: the same transcript as STAGE-002's entry, measured at this close at 287,519,684 (each message.id once at its largest output) minus STAGE-002's 153,166,618. Covers the STAGE-003 frame, SPEC-014 to SPEC-020 design, consolidate and ship, and this close. Approximate: STAGE-002's figure was itself taken during its close. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript 54e06e60-15f2-4ace-8963-db9f2c96e0cb, messages 444 to 1166 in order (each message.id once), where the running total reaches this entry's tokens_total exactly: input 1,604, output 590,025, cache write 5m 0 / 1h 2,666,221, cache read 131,095,216."
                                     # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD

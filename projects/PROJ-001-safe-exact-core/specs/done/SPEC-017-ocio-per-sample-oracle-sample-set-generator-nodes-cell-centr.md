@@ -76,20 +76,20 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 33657913
-      estimated_usd: null
+      estimated_usd: 7.11
       duration_minutes: 80
       recorded_at: 2026-12-08
-      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-a1748773e54da43dc, 143 messages, each message.id once with its largest output_tokens): 33,657,913. The builder reported a floor of 30,500,000 before its final commit and push. estimated_usd is null because the per-model rates were not looked up."
+      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-a1748773e54da43dc, 143 messages, each message.id once with its largest output_tokens): 33,657,913. The builder reported a floor of 30,500,000 before its final commit and push. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-a1748773e54da43dc (each message.id once): input 292, output 150,952, cache write 5m 938,686 / 1h 0, cache read 32,567,983."
     - cycle: verify
       handoff: HANDOFF-052
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 16501700
-      estimated_usd: null
+      estimated_usd: 6.66
       duration_minutes: 100
       recorded_at: 2026-12-08
-      notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-a11d5c9397e9168ac, 95 messages, each message.id once with its largest output_tokens): 16,501,700. The verifier reported a floor of 14,584,923 before its final commit. estimated_usd is null because the per-model rates were not looked up."
+      notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-a11d5c9397e9168ac, 95 messages, each message.id once with its largest output_tokens): 16,501,700. The verifier reported a floor of 14,584,923 before its final commit. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-a11d5c9397e9168ac (each message.id once): input 218, output 72,923, cache write 5m 399,655 / 1h 0, cache read 16,028,904."
     - cycle: ship
       agent: claude-opus-5-5
       interface: claude-code
@@ -101,7 +101,7 @@ cost:
       notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 50159613
-    estimated_usd: null
+    estimated_usd: 13.77
     session_count: 3
 shipped_at: 2026-12-08
 ---

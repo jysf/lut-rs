@@ -85,39 +85,39 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 41446740
-      estimated_usd: null
+      estimated_usd: 6.90
       duration_minutes: 37
       recorded_at: 2026-12-03
-      notes: "Re-summed by the orchestrator from the complete build subagent transcript (140 messages before the rework turn, each message.id counted once at its largest output), replacing the 39,852,271 floor. The rework turn after verify round 1 (10,368,024) is recorded as a second build session in the spec; this handback.tokens_total is the first build session only. estimated_usd null: list rates were not available."
+      notes: "Re-summed by the orchestrator from the complete build subagent transcript (140 messages before the rework turn, each message.id counted once at its largest output), replacing the 39,852,271 floor. The rework turn after verify round 1 (10,368,024) is recorded as a second build session in the spec; this handback.tokens_total is the first build session only. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-a1fa20b5c8863bf0e (each message.id once): input 279, output 182,089, cache write 5m 398,797 / 1h 0, cache read 40,865,575."
     - cycle: build
       agent: claude-sonnet-5-5
       interface: other
       basis: transcript
       tokens_total: 10368024
-      estimated_usd: null
+      estimated_usd: 2.38
       duration_minutes: 10
       recorded_at: 2026-12-03
-      notes: "Rework after verify round 1 (PR 30). Re-summed by the orchestrator from the complete builder transcript: 24 unique message ids after the round 1 verdict, each counted once at its largest output, replacing the 9,475,626 the builder reported. estimated_usd null: rates not applied."
+      notes: "Rework after verify round 1 (PR 30). Re-summed by the orchestrator from the complete builder transcript: 24 unique message ids after the round 1 verdict, each counted once at its largest output, replacing the 9,475,626 the builder reported. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-a1fa20b5c8863bf0e (each message.id once): input 50, output 27,610, cache write 5m 445,569 / 1h 0, cache read 9,894,795."
     - cycle: verify
       handoff: HANDOFF-017
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 9636982
-      estimated_usd: null
+      estimated_usd: 4.09
       duration_minutes: 9
       recorded_at: 2026-12-03
-      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (55 messages, each message.id counted once at its largest output), replacing the 8,487,253 floor. Reviewed merged PR 29 at fea208f; verdict punch list. estimated_usd null: rates not applied."
+      notes: "Re-summed by the orchestrator from the complete verify round 1 subagent transcript (55 messages, each message.id counted once at its largest output), replacing the 8,487,253 floor. Reviewed merged PR 29 at fea208f; verdict punch list. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-aa1d9e509f19b854d (each message.id once): input 109, output 53,516, cache write 5m 230,312 / 1h 0, cache read 9,353,045."
     - cycle: verify
       handoff: HANDOFF-018
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 6207583
-      estimated_usd: null
+      estimated_usd: 2.98
       duration_minutes: 8
       recorded_at: 2026-12-03
-      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (46 messages, each message.id counted once at its largest output), replacing the 5,683,748 floor. Reviewed rework PR 30 at 241a252; verdict approved. estimated_usd null: rates not applied."
+      notes: "Re-summed by the orchestrator from the complete verify round 2 subagent transcript (46 messages, each message.id counted once at its largest output), replacing the 5,683,748 floor. Reviewed rework PR 30 at 241a252; verdict approved. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-ad06325ac6dc96791 (each message.id once): input 93, output 45,699, cache write 5m 173,951 / 1h 0, cache read 5,987,840."
     - cycle: ship
       agent: claude-sonnet-5-5
       interface: claude-code
@@ -129,7 +129,7 @@ cost:
       notes: "main-loop, not separately metered"
   totals:
     tokens_total: 67659329
-    estimated_usd: null
+    estimated_usd: 16.35
     session_count: 6
 shipped_at: 2026-12-03
 ---

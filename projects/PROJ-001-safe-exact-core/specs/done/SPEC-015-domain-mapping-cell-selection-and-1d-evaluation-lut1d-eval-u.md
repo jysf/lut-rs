@@ -76,20 +76,20 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 15706097
-      estimated_usd: null
+      estimated_usd: 3.36
       duration_minutes: 21
       recorded_at: 2026-12-07
-      notes: "Re-summed by the orchestrator after the PR merged from the build subagent's full transcript (96 messages, each message.id once at its largest output_tokens), including the CI wait. estimated_usd left null: list rates not available."
+      notes: "Re-summed by the orchestrator after the PR merged from the build subagent's full transcript (96 messages, each message.id once at its largest output_tokens), including the CI wait. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-a9d0f262609ea0fd3 (each message.id once): input 198, output 75,760, cache write 5m 433,534 / 1h 0, cache read 15,196,605."
     - cycle: verify
       handoff: HANDOFF-048
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 10995148
-      estimated_usd: null
+      estimated_usd: 4.43
       duration_minutes: 45
       recorded_at: 2026-12-07
-      notes: "Re-summed by the orchestrator from the verify subagent's full transcript (73 messages, each message.id once at its largest output_tokens)."
+      notes: "Re-summed by the orchestrator from the verify subagent's full transcript (73 messages, each message.id once at its largest output_tokens). Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-ae7bef30461e8fecf (each message.id once): input 152, output 64,605, cache write 5m 199,234 / 1h 0, cache read 10,731,157."
     - cycle: ship
       agent: claude-opus-5-5
       interface: claude-code
@@ -101,7 +101,7 @@ cost:
       notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 26701245
-    estimated_usd: null
+    estimated_usd: 7.79
     session_count: 3
 shipped_at: 2026-12-07
 ---

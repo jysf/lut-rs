@@ -84,46 +84,46 @@ cost:
       interface: claude-code
       basis: transcript
       tokens_total: 4196879
-      estimated_usd: null
+      estimated_usd: 1.06
       duration_minutes: 6
       recorded_at: 2026-12-02
-      notes: "Verify-corrected re-sum of the build transcript (34 messages, 22:21:04 to 22:26:33 UTC); estimated_usd null as list rates were not available to the agent"
+      notes: "Verify-corrected re-sum of the build transcript (34 messages, 22:21:04 to 22:26:33 UTC). Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-a049e3ac55da9fcef (each message.id once): input 69, output 26,916, cache write 5m 154,232 / 1h 0, cache read 4,015,662."
     - cycle: build
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
       tokens_total: 798728
-      estimated_usd: null
+      estimated_usd: 0.51
       duration_minutes: 1
       recorded_at: 2026-12-02
-      notes: "Rework round after the verify punch list: 5 messages, 22:35:51 to 22:36:21 UTC. Transcript total after the rework push was 4,995,607 over 39 messages, minus the verify re-sum 4,196,879."
+      notes: "Rework round after the verify punch list: 5 messages, 22:35:51 to 22:36:21 UTC. Transcript total after the rework push was 4,995,607 over 39 messages, minus the verify re-sum 4,196,879. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-a049e3ac55da9fcef (each message.id once): input 12, output 4,260, cache write 5m 161,048 / 1h 0, cache read 633,408."
     - cycle: build
       agent: claude-sonnet-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 1331012
-      estimated_usd: null
+      tokens_total: 2549262
+      estimated_usd: 1.18
       duration_minutes: 1
       recorded_at: 2026-12-02
-      notes: "Cost-correction turn: 8 messages, 22:53:14 to 22:53:59 UTC, each message.id counted once. Excludes the later correction turns that record this entry."
+      notes: "Cost-correction turn: 8 messages, 22:53:14 to 22:53:59 UTC, each message.id counted once. Excludes the later correction turns that record this entry. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-a049e3ac55da9fcef (each message.id once): input 34, output 9,072, cache write 5m 345,504 / 1h 0, cache read 2,194,652. tokens_total re-summed from the full transcript: was 1,331,012 (a floor). Includes one later round in the same transcript that no session recorded."
     - cycle: verify
       agent: claude-opus-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 3709797
-      estimated_usd: null
+      tokens_total: 4303675
+      estimated_usd: 2.08
       duration_minutes: 5
       recorded_at: 2026-12-02
-      notes: "Round 1, punch list. Floor: verify subagent transcript deduped by message.id, summed before the final commit; estimated_usd null, no list rates for the model"
+      notes: "Round 1, punch list. Floor: verify subagent transcript deduped by message.id, summed before the final commit. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-a3315b16c603f8609 (each message.id once): input 77, output 25,639, cache write 5m 148,487 / 1h 0, cache read 4,129,472. tokens_total re-summed from the full transcript: was 3,709,797 (a floor)."
     - cycle: verify
       agent: claude-opus-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: 2241946
-      estimated_usd: null
+      tokens_total: 3014515
+      estimated_usd: 1.59
       duration_minutes: 3
       recorded_at: 2026-12-02
-      notes: "Verify round 2 (HANDOFF-008), punch list. Floor: transcript summed before the final edits and commit; estimated_usd null as list rates were not available to the agent"
+      notes: "Verify round 2 (HANDOFF-008), punch list. Floor: transcript summed before the final edits and commit. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-ae6b1537217d29cb2 (each message.id once): input 57, output 18,318, cache write 5m 130,042 / 1h 0, cache read 2,866,098. tokens_total re-summed from the full transcript: was 2,241,946 (a floor)."
     - cycle: ship
       agent: claude-sonnet-5-5
       interface: claude-code
@@ -134,8 +134,8 @@ cost:
       recorded_at: 2026-12-02
       notes: "main-loop, not separately metered"
   totals:
-    tokens_total: 12278362
-    estimated_usd: null
+    tokens_total: 14863059
+    estimated_usd: 6.42
     session_count: 7
 shipped_at: 2026-12-02
 ---

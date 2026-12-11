@@ -76,20 +76,20 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 50859176
-      estimated_usd: null
+      estimated_usd: 9.50
       duration_minutes: null
       recorded_at: 2026-12-09
-      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-a215958f8b3c50da0, 230 messages, each message.id once with its largest output_tokens): 50,859,176, including the STOP, the skip-rule resume and the CI waits. The builder reported 46,961,650 and an earlier STOP-time 29,318,049, both floors. estimated_usd and duration_minutes are null because they were not measured."
+      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-a215958f8b3c50da0, 230 messages, each message.id once with its largest output_tokens): 50,859,176, including the STOP, the skip-rule resume and the CI waits. The builder reported 46,961,650 and an earlier STOP-time 29,318,049, both floors. duration_minutes is null because it was not measured. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-a215958f8b3c50da0 (each message.id once): input 470, output 227,103, cache write 5m 897,609 / 1h 0, cache read 49,733,994."
     - cycle: verify
       handoff: HANDOFF-058
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 24209618
-      estimated_usd: null
+      estimated_usd: 8.01
       duration_minutes: 120
       recorded_at: 2026-12-09
-      notes: "Re-summed by the orchestrator from the full verify transcript (subagent file agent-aef3951800c700798, 109 messages, each message.id once with its largest output_tokens): 24,209,618. The verifier reported a floor of 22,347,881. APPROVED at 7296ae6. The contract correction (skip rule missing from 'Against ffmpeg') is a ship step. estimated_usd is null because the per-model rates were not looked up."
+      notes: "Re-summed by the orchestrator from the full verify transcript (subagent file agent-aef3951800c700798, 109 messages, each message.id once with its largest output_tokens): 24,209,618. The verifier reported a floor of 22,347,881. APPROVED at 7296ae6. The contract correction (skip rule missing from 'Against ffmpeg') is a ship step. Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-aef3951800c700798 (each message.id once): input 220, output 84,328, cache write 5m 311,441 / 1h 0, cache read 23,813,629."
     - cycle: ship
       agent: claude-opus-5-5
       interface: claude-code
@@ -101,7 +101,7 @@ cost:
       notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 75068794
-    estimated_usd: null
+    estimated_usd: 17.51
     session_count: 3
 shipped_at: 2026-12-09
 ---

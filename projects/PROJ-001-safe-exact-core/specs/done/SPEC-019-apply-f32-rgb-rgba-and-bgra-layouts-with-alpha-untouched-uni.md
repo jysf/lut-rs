@@ -76,20 +76,20 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 17492414
-      estimated_usd: null
+      estimated_usd: 4.13
       duration_minutes: null
       recorded_at: 2026-12-09
-      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-aeae04752ec0edc2a, 98 messages, each message.id once with its largest output_tokens): 17,492,414, including the CI wait after the handback. The builder reported a floor of 11,144,656. estimated_usd is null because the per-model rates were not looked up."
+      notes: "Re-summed by the orchestrator after the merge from the full build transcript (subagent file agent-aeae04752ec0edc2a, 98 messages, each message.id once with its largest output_tokens): 17,492,414, including the CI wait after the handback. The builder reported a floor of 11,144,656. Priced 2026-12-10 per component at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $4 1h-write / $0.10 cache-read per MTok) from transcript agent-aeae04752ec0edc2a (each message.id once): input 208, output 75,712, cache write 5m 675,719 / 1h 0, cache read 16,740,775."
     - cycle: verify
       handoff: HANDOFF-056
       agent: claude-opus-5-5
       interface: other
       basis: transcript
       tokens_total: 9910237
-      estimated_usd: null
+      estimated_usd: 4.28
       duration_minutes: null
       recorded_at: 2026-12-09
-      notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-affd55310bb250c79, 64 messages, each message.id once with its largest output_tokens): 9,910,237. The verifier reported a floor of 6,094,047. Round 1: APPROVED at 7850387, conditional on PR #97 (DEC-006 NaN bits). estimated_usd is null because the per-model rates were not looked up."
+      notes: "Re-summed by the orchestrator after the merge from the full verify transcript (subagent file agent-affd55310bb250c79, 64 messages, each message.id once with its largest output_tokens): 9,910,237. The verifier reported a floor of 6,094,047. Round 1: APPROVED at 7850387, conditional on PR #97 (DEC-006 NaN bits). Priced 2026-12-10 per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok) from transcript agent-affd55310bb250c79 (each message.id once): input 132, output 65,278, cache write 5m 209,888 / 1h 0, cache read 9,634,939."
     - cycle: ship
       agent: claude-opus-5-5
       interface: claude-code
@@ -101,7 +101,7 @@ cost:
       notes: "orchestrator ship session, main-loop, not separately metered"
   totals:
     tokens_total: 27402651
-    estimated_usd: null
+    estimated_usd: 8.41
     session_count: 3
 shipped_at: 2026-12-09
 ---
