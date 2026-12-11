@@ -58,7 +58,7 @@ handback:
   pr: 116
   completed_at: 2026-12-11               # YYYY-MM-DD
   notes: "tokens_total re-summed by the orchestrator from the full build transcript (160 messages, each message.id once with its largest output_tokens): 38,892,979; the builder reported a floor of 35,700,000. estimated_usd null (no rate card). The gate continues past a failed bench-crate check; see Deviations. The AGENTS.md `just bench` line was approved by the user on 2026-12-11."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-11
 ---
 
 # HANDOFF-063: <Task Title — same as the spec's title>
