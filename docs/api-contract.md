@@ -565,10 +565,13 @@ pub struct F16Overflow { pub index: usize, pub channel: u8, pub value: f32 }
 - **binary16 keeps 11 significant bits.** For a table with large entries, where an output near
   zero comes from cancelling large corners, the rounding of those corners is not scaled down by
   the metric's 0.1 floor, so the tolerance can be exceeded. The 3D table of the Resolve shaper
-  corpus file (`tier2/resolve_shaper_3d_17.cube`, entries from -2030 to 12) reaches 1.26e-2.
-  Use the `f32` export for such tables. Every export meets the derived bound
+  corpus file (`tier2/resolve_shaper_3d_17.cube`, entries from -2030 to 12) reaches 1.26e-2 at
+  the test's own sample points and at least 1.77e-2 under denser sampling (150,000 random
+  points); a maximum over sampled points is a lower bound. Use the `f32` export for such tables.
+  Every export that clips no entry meets the derived bound
   `|a - b| <= 2^-11 * max|corner| + 2^-24 + 1e-5 * max(|b|, 0.1)`, with `max|corner|` the largest
-  magnitude among the eight corners of the sampled cell.
+  magnitude among the eight corners of the sampled cell. A saturating export that clips an entry
+  of magnitude 65520 or more to 65504 is not bounded by it near that entry.
 - **Checked by** `tests/gpu_export.rs`, with `f64` CPU models of both sampling methods (not a
   GPU): on the `f32` export both models match `Lut3d::eval` (trilinear) within 1e-5; on the
   binary16 export, within 0.002 on every corpus 3D table that exports, except the one listed
