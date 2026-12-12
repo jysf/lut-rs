@@ -7,19 +7,19 @@
 task:
   id: SPEC-024
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 75
       recorded_at: 2026-12-11
       notes: "tokens_total re-summed by the orchestrator from the full subagent transcript after the session ended (94 deduplicated messages; the verifier reported a 14,442,014 floor). Verdict punch-list, text only (docs/benchmarks.md x2, README.md); code at 5d76b76 needs no change."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-12
+      notes: "orchestrator ship session, main-loop, not separately metered; the consolidate PR #124 and the punch-list fix PR #125 were also written in the main loop, not separately metered. PATCH-001 (PR #123, closed unmerged; builder 11,419,874 tokens) is recorded in signal bench-placement-false-alarm, not in this spec's cost."
   totals:
     tokens_total: 37343291
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-12
 ---
 
 # SPEC-024: Throughput optimisation: reach 50 MP/s tetrahedral `u16` RGB on every x86-64 CI CPU with every digest unchanged, or bring the per-CPU measurement to the user to recalibrate DEC-010
@@ -239,38 +249,26 @@ Not killable by a test, so check by reading and list in the handback: no `unsafe
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-065), the verify round (HANDOFF-067), the closed PATCH-001 and fix PR #125; edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Set a throughput target from a runner measurement, not a host probe: the host's 2.7x became about 2x on the runners, so the 50 MP/s rule ("every x86_64 CPU seen") was missed on all of them and the target was dropped from DEC-010. Build the per-CPU record from every run of the final code, not a snapshot at the build's end; verify found three same-code runs missing. And before building a fix for a measurement tool, test the fix's premise in the cheapest way: PATCH-001 split the bench binary (11.42M tokens) and its own placement test showed on the first CI run that parser code still moved. The spec came in at 37.34M against a 65M estimate, with one verify round (a text-only punch list) fixed in a main-loop PR.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Done in this spec, with the user's approval: DEC-010 recalibrated (no absolute target; the per-CPU table is the v0.1 record; the same-job gate is the only ongoing check; range corrected to 27.6 to 43.2 MP/s at the punch-list fix), DEC-003's Validation records that the target was dropped rather than a lint weakened, and the brief's success signal and scope line follow DEC-010. **Signals** in `guidance/signals.yaml`:
+   - `runner-cpu-not-pinned` gains SPEC-024 evidence (four x86_64 models, and a Neoverse-V3 on aarch64), N=2.
+   - `equivalence-needs-two-faults` gains SPEC-024 evidence (fault 5 equivalent alone, killed paired with the lost last-cell cap).
+   - `commutative-mutant-not-a-kill` gains SPEC-024 evidence (operand swaps equivalent; swapping the two middle terms a real kill).
+   - `estimate-low-by-half` gains SPEC-024 evidence (65M estimated, 37.34M actual).
+   - New risk `bench-placement-false-alarm` (identical parser code measured 11% slower on an EPYC 9V45 and 6% on the host; PATCH-001 did not cure it).
+   - New process-debt `bench-selftest-exact-count` (`bench-bit-moved` requires exactly two failing paths and prints only 60 log lines, which end before the comparison table).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new one. SPEC-025 (24-hour fuzz) and SPEC-026 (v0.1 release) are next in STAGE-004. If `parse_65` raises a false alarm again, making it report-only or giving it its own threshold is a DEC-010 decision for the user, tracked by `bench-placement-false-alarm`.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
 
 5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+   audience.
+   — Before, applying a LUT with the most accurate (tetrahedral) interpolation ran at about half its current speed; now it is about twice as fast on typical servers and three times on an Apple laptop, with exactly the same output.
+     Technical: `Lut3d::eval`'s tetrahedral arm reads only `c000`, the two middle corners and `c111` (one base index, strides 1, N and N*N) and picks the tetrahedron from a const 8-entry table indexed by `(fr>=fg) | (fg>=fb)<<1 | (fr>=fb)<<2`; weights and sum order unchanged (DEC-006), so every pinned digest holds and 6,386,234 verify inputs match the previous library bit for bit; tetrahedral `u16` 27.6 to 43.2 MP/s on four hosted x86_64 CPU models (1.7x to 2.0x same-job), 37.3 to 46.3 on aarch64 (Neoverse-N2, V3), about 94 on an Apple M4 Pro (2.9x to 3.1x); trilinear unchanged; no `unsafe`, dependency or public item; the 50 MP/s target was dropped from DEC-010; known gate limit: `parse_65` code placement (about 11% on an EPYC 9V45).
