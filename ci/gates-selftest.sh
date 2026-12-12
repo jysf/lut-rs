@@ -516,5 +516,136 @@ run_bench_case bench-slowdown v_bench_slowdown check_bench_slowdown
 run_bench_case bench-bit-moved v_bench_bit_moved check_bench_bit_moved
 run_bench_case bench-check-fails v_bench_check_fails check_bench_check_fails
 
+# PATCH-001: the parse path lives in a binary of its own, so a change to evaluation code cannot move
+# it. Both cases build the bench crate in a copy and read the binaries with `nm`; they run no gate.
+
+# The binary that runs parse_65: the parse binary, or (before the split) the one binary.
+parse_binary() {
+    if [ -x "$1/bench/target/release/lut-rs-bench-parse" ]; then
+        echo "$1/bench/target/release/lut-rs-bench-parse"
+    else
+        echo "$1/bench/target/release/lut-rs-bench"
+    fi
+}
+
+# The symbols of the library's parser in <binary>, as `<address> <name>` lines in name order.
+# The hashes in a mangled name (a crate hash, or the per-function hash of legacy mangling) are cut, so a
+# name is the same in two builds of changed code.
+parse_symbols() {
+    nm "$1" | grep -E 'lut_rs5parse' | sed -E 's/^([0-9a-f]+) . /\1 /; s/17h[0-9a-f]{16}E$/E/; s/Cs[0-9A-Za-z]+_//g' | sort -k2
+}
+
+# Grows the evaluation code of the copy in the current directory: a long function that the
+# interpolation calls first, with no effect on any result.
+v_grow_eval() {
+    awk '
+        /^        let n = u32::from\(self.size\);$/ && !done {
+            print "        let rgb = grow_eval(rgb);"
+            done = 1
+        }
+        { print }
+        END {
+            print ""
+            print "#[inline(never)]"
+            print "fn grow_eval(rgb: [f32; 3]) -> [f32; 3] {"
+            print "    let mut x = core::hint::black_box(rgb);"
+            for (i = 0; i < 400; i++) {
+                print "    x = [core::hint::black_box(x[0] * 1.0" i " + 0.5), x[1] - 0.25, x[2] + 0.125];"
+            }
+            print "    core::hint::black_box(x);"
+            print "    rgb"
+            print "}"
+        }' src/model/lut3d.rs >src/model/lut3d.rs.new
+    mv src/model/lut3d.rs.new src/model/lut3d.rs
+    grep -q 'let rgb = grow_eval(rgb);' src/model/lut3d.rs
+}
+
+# Returns 1 (after a SKIP, or a FAIL under REQUIRE_ALL) when `nm` is missing.
+bench_nm_prereq() {
+    if command -v nm >/dev/null 2>&1; then
+        return 0
+    fi
+    if [ -n "$REQUIRE_ALL" ]; then
+        echo "FAIL $1: nm not installed (REQUIRE_ALL=1)"
+        failed=$((failed + 1))
+    else
+        echo "SKIP $1 (nm not installed)"
+        skipped=$((skipped + 1))
+    fi
+    return 1
+}
+
+# The parse binary holds no symbol of the library's evaluation or apply code.
+case_bench_parse_isolated() {
+    id=bench-parse-isolated
+    bench_nm_prereq "$id" || return 0
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
+    if ! (cd "$dir" && cargo build --locked --release --manifest-path bench/Cargo.toml) >"$dir.build.log" 2>&1; then
+        echo "FAIL $id: the bench crate does not build"
+        sed -n '1,40p' "$dir.build.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    bin=$(parse_binary "$dir")
+    # The control: the parser's own symbols are there, so an empty answer below is not a bad filter.
+    parse_symbols "$bin" >"$dir.parse.syms"
+    if [ ! -s "$dir.parse.syms" ]; then
+        echo "FAIL $id: no parser symbol in $(basename "$bin"), so the filter proves nothing"
+        failed=$((failed + 1))
+        return 0
+    fi
+    nm "$bin" | grep -E 'lut_rs(5apply|4eval)|(5Lut1d|5Lut3d|4Cube)[0-9]+(eval|apply)' >"$dir.eval.syms" || true
+    if [ -s "$dir.eval.syms" ]; then
+        echo "FAIL $id: $(basename "$bin") holds $(wc -l <"$dir.eval.syms" | tr -d ' ') evaluation or apply symbols, for example:"
+        sed -n '1,6p' "$dir.eval.syms"
+        failed=$((failed + 1))
+        return 0
+    fi
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+# The parse functions sit at the same addresses with the evaluation code grown.
+case_bench_parse_placement() {
+    id=bench-parse-placement
+    bench_nm_prereq "$id" || return 0
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
+    # Both builds in this one directory, so no path differs between them.
+    if ! (cd "$dir" && cargo build --locked --release --manifest-path bench/Cargo.toml) >"$dir.build.log" 2>&1; then
+        echo "FAIL $id: the bench crate does not build"
+        sed -n '1,40p' "$dir.build.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    parse_symbols "$(parse_binary "$dir")" >"$dir.before.syms"
+    if [ ! -s "$dir.before.syms" ]; then
+        echo "FAIL $id: no parser symbol, so the filter proves nothing"
+        failed=$((failed + 1))
+        return 0
+    fi
+    if ! (cd "$dir" && v_grow_eval && cargo build --locked --release --manifest-path bench/Cargo.toml) >"$dir.build2.log" 2>&1; then
+        echo "FAIL $id: the grown copy does not build"
+        sed -n '1,40p' "$dir.build2.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    parse_symbols "$(parse_binary "$dir")" >"$dir.after.syms"
+    if ! diff "$dir.before.syms" "$dir.after.syms" >"$dir.syms.diff"; then
+        echo "FAIL $id: growing the evaluation code moved $(grep -c '^<' "$dir.syms.diff" | tr -d ' ') of $(wc -l <"$dir.before.syms" | tr -d ' ') parser symbols, for example:"
+        sed -n '1,8p' "$dir.syms.diff"
+        failed=$((failed + 1))
+        return 0
+    fi
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+case_bench_parse_isolated
+case_bench_parse_placement
+
 echo "gates-selftest: $passed passed, $failed failed, $skipped skipped"
 [ "$failed" -eq 0 ]
