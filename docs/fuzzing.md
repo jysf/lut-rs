@@ -1,0 +1,104 @@
+# Fuzzing
+
+How lut-rs is fuzzed, how to run it, and where the evidence for v0.1 is. The decisions behind it are
+DEC-010 (what must run, and for how long) and DEC-014 (the toolchain, the targets' flags and
+licences); `guidance/toolchain-brief.md` has the toolchain facts for a cold build.
+
+## The targets
+
+`fuzz/` is a separate, unpublished crate (cargo-fuzz, libFuzzer, AddressSanitizer). It has five targets:
+
+| Target | What it feeds the library |
+|---|---|
+| `parse` | raw bytes into the `.cube` parser |
+| `parse_structured` | files from a hand-written generator into the parser |
+| `parse_write_parse` | parse, write, parse again; the written text and the second parse must agree |
+| `eval` | a parsed LUT evaluated at generated points |
+| `apply` | a parsed 3D LUT applied to generated pixels, checked against a reference path |
+
+Every target runs with the same flags: `-max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048`, new
+inputs written to `fuzz/corpus/<target>` (git-ignored) and `tests/corpus/tier1` as read-only seeds.
+A separate `memory_bound` binary then checks the memory bound, and the gate checks that
+`fuzz/Cargo.lock` and the tier-1 corpus did not change. Toolchain: `nightly-2026-07-11` and cargo-fuzz
+0.13.2, both pinned.
+
+## The 10-minute gate
+
+`./ci/gates.sh fuzz` (or `just fuzz`) runs every target for `FUZZ_SECONDS` (default 600), then the
+memory bound and the two checks. `FUZZ_TARGETS` narrows it to some targets. The `fuzz` job in
+`.github/workflows/ci.yml` runs it on every change to code, tests, fuzz targets, scripts or CI.
+
+## The 24-hour run
+
+DEC-010 requires every target to run clean for 24 hours before release. A hosted job is cancelled
+after 6 hours, setup included, so the run is the `fuzz-long` workflow
+(`.github/workflows/fuzz-long.yml`): **five chained jobs of 17,280 s (4.8 hours) per target**, 86,400 s
+of fuzzing in all, with about an hour of headroom in each job. Each chunk is the gate above on one
+target with a longer time, so it has the same flags, the same memory bound and the same checks.
+
+- **The corpus is carried.** A chunk uploads `fuzz/corpus/<target>` as the artifact
+  `corpus-<target>-<chunk>`, and the next chunk downloads it before fuzzing. Nothing minimises or
+  merges the corpus in between.
+- **A crash stops that target's chain.** The chunk fails, uploads `fuzz/artifacts/` as
+  `crash-<target>-<chunk>`, and the later chunks of that target do not fuzz (they write no record). The
+  other targets carry on.
+- **Stats.** Every chunk writes one record, `fuzz-stats/<target>-<chunk>.stats`, uploaded as the
+  artifact `stats-<target>-<chunk>`. It is `key=value` lines: `target`, `chunk`, `requested_seconds`,
+  `fuzzed_seconds` (what libFuzzer reports on its `Done` line, which can exceed the request),
+  `runs`, `new_units`, `peak_rss_mb`, `corpus_start` (the files libFuzzer found in the target's corpus
+  at the start), `corpus_end` (the files in it afterwards), `result` (`clean` or `crash`) and, for a
+  crash, `crash_file`. A crashed chunk still writes its record. The gate writes it with
+  `FUZZ_STATS=<file>` and `FUZZ_CHUNK=<n>`; without `FUZZ_STATS` the gate is the 10-minute gate.
+
+### Running it
+
+- **Full run:** Actions, `fuzz-long`, Run workflow, on `main`. The input `chunk_seconds` defaults to
+  17280. From a terminal: `gh workflow run fuzz-long.yml --ref main`. It takes about 25 hours, because
+  the five chunks of a target run one after another.
+- **Trial run:** a push to a branch named `fuzz-long/<anything>` runs the same workflow with 60-second
+  chunks (about 15 minutes in all). That shows the wiring (the artifacts between jobs, the matrix and the
+  summary) without a 24-hour run. Never merge such a branch.
+
+### Reading the summary
+
+The last job, `summary`, reads every stats record and runs `./ci/gates.sh fuzz-summary`. It prints one
+line per target to the job log and to the run's summary page, and it is red if any target fails:
+
+```text
+fuzz-summary: parse clean, 86412 s in 5 chunks, 412345678 runs, corpus 0 -> 23456 files, peak rss 812 MB
+fuzz-summary: eval CRASH in chunk 3 (crash-<hash>)
+fuzz-summary: apply MISSING chunk 4 of 5
+fuzz-summary: apply CHAIN BROKEN: chunk 2 starts from 0 files, chunk 1 ended with 1155
+fuzz-summary: parse_structured TOO FEW SECONDS: 86000 s fuzzed, 86400 s required
+```
+
+A target is clean when it has all five records, none crashed, each chunk started from the corpus the
+one before ended with (`corpus_start` equal to the previous `corpus_end`), and the `fuzzed_seconds` add
+up to at least `5 x chunk_seconds` (86,400 s by default). A crash is reported alone, because the chunks
+after it did not run. The gate takes `FUZZ_STATS_DIR`, `FUZZ_CHUNKS` (default 5),
+`FUZZ_REQUIRED_SECONDS` (default 86400) and `FUZZ_TARGETS`, so the same check runs locally on
+downloaded records. It is not part of `just gates`. The chunk jobs' own logs hold libFuzzer's output;
+a chunk job can also fail on the memory bound or the lock and corpus checks, and then the summary job
+fails too.
+
+### Where things are
+
+- **Corpus:** the `corpus-<target>-<chunk>` artifacts (kept 7 days); locally `fuzz/corpus/<target>`.
+- **Crashing inputs:** the `crash-<target>-<chunk>` artifacts (kept 30 days); locally `fuzz/artifacts/`.
+  Reproduce one with `cargo +nightly-2026-07-11 fuzz run <target> <file>`.
+- **Stats records:** the `stats-<target>-<chunk>` artifacts (kept 30 days).
+
+### Showing it red
+
+`ci/gates-selftest.sh` shows the summary red four ways, each next to a passing control and each with real
+10-second chunks of the `parse` target, not hand-written records: `fuzz-long-crash` (a planted panic),
+`fuzz-long-chain-broken` (the corpus emptied between two chunks), `fuzz-long-missing-chunk` and
+`fuzz-long-short` (the required seconds one above the reported sum). The workflow's wiring is shown by
+pushes to `fuzz-long/**` branches, one green and one with a planted panic in one target.
+
+## The run that serves as v0.1 evidence
+
+<!-- SPEC-025: filled in after the full 24-hour run on main, in the consolidate PR: the run id, the
+commit, and each target's summary line, copied from the run's summary job. -->
+
+Not run yet.

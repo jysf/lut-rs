@@ -4,8 +4,10 @@
 #
 #   ci/gates.sh <gate>      gates: fmt clippy test msrv nostd wasm-build wasm-test
 #                                  deny zero-deps, or `all`; and `fuzz`, which is not
-#                                  part of `all` because it takes 40 minutes; and `bench`, also
-#                                  not part of `all`, which needs BENCH_BASE (SPEC-023)
+#                                  part of `all` because it takes 40 minutes; `fuzz-summary`, also
+#                                  not part of `all`, which judges a 24-hour run's stats records
+#                                  (SPEC-025); and `bench`, also not part of `all`, which needs
+#                                  BENCH_BASE (SPEC-023)
 #
 # Environment:
 #   BENCH_BASE       the commit the `bench` gate compares the checkout against (required for
@@ -16,6 +18,11 @@
 #   FUZZ_SECONDS     seconds each fuzz target runs (default 600, DEC-010).
 #   FUZZ_TARGETS     the fuzz targets to run (default: parse parse_structured parse_write_parse eval
 #                    apply); the gate self-test narrows it to show one target red.
+#   FUZZ_STATS       (fuzz) a file that gets one record of key=value lines per target, written
+#                    even when the target crashes; FUZZ_CHUNK (default 1) numbers the chunk of a
+#                    long run it belongs to. Unset, the gate runs and prints as it always has.
+#   FUZZ_STATS_DIR   (fuzz-summary) the directory holding every chunk's *.stats records, with
+#                    FUZZ_CHUNKS (default 5), FUZZ_REQUIRED_SECONDS (default 86400) and FUZZ_TARGETS.
 #   LUT_RS_SINGLE_ALLOC_LIMIT  bytes for memory_bound's single-allocation ceiling; unset, the
 #                    gate derives it from FUZZ_MALLOC_LIMIT_MB (the gate self-test sets it lower).
 #
@@ -125,6 +132,225 @@ check_one_malloc_limit() {
     fi
 }
 
+# One fuzz target: the one definition of the command and its flags, used by the 10-minute gate and by
+# every chunk of the 24-hour workflow (SPEC-025). Reads $toolchain and $seconds from gate_fuzz.
+fuzz_target() {
+    target=$1
+    # The first corpus directory is where libFuzzer writes new inputs; the tier-1
+    # corpus after it is read-only seed material.
+    mkdir -p "fuzz/corpus/$target"
+    run cargo "+$toolchain" fuzz run "$target" "fuzz/corpus/$target" tests/corpus/tier1 -- \
+        "-max_total_time=$seconds" -max_len=65536 "-malloc_limit_mb=$FUZZ_MALLOC_LIMIT_MB" -rss_limit_mb=2048 \
+        -print_final_stats=1
+}
+
+# The number of files in a target's corpus directory, as a bare integer (wc pads its count on BSD).
+fuzz_corpus_files() {
+    count=$(find "fuzz/corpus/$1" -type f | wc -l)
+    printf '%s\n' "$((count + 0))"
+}
+
+# One fuzz target with its output kept for FUZZ_STATS: the output still streams to the log as it
+# happens, and the status of the run is returned after the record is written. The fields come from
+# libFuzzer's own lines (awk only; tabs and spaces both split a field, on BSD and GNU alike):
+#   INFO:        0 files found in fuzz/corpus/parse      the corpus the run started from
+#   Done 469489 runs in 21 second(s)                     what was fuzzed, not what was requested
+#   stat::new_units_added: 5241, stat::peak_rss_mb: 587
+#   ...; Test unit written to ./fuzz/artifacts/parse/crash-<hash>
+fuzz_target_recorded() {
+    target=$1
+    record_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-fuzz.XXXXXX")
+    # The subshell leaves set -e, so a crash is a status to read and not the end of the gate.
+    ( set +e; fuzz_target "$target" 2>&1; echo $? >"$record_tmp/status" ) | tee "$record_tmp/log"
+    status=$(cat "$record_tmp/status" 2>/dev/null) || status=
+    [ -n "$status" ] || status=1
+    fields=$(awk -v target="$target" '
+        BEGIN { want = "fuzz/corpus/" target }
+        $1 == "INFO:" && $3 == "files" && $4 == "found" && $5 == "in" && start == "" &&
+            substr($6, length($6) - length(want) + 1) == want { start = $2 }
+        $1 == "Done" && $3 == "runs" && $4 == "in" { runs = $2; secs = $5 }
+        $1 == "stat::new_units_added:" { units = $2 }
+        $1 == "stat::peak_rss_mb:" { rss = $2 }
+        crash == "" && (at = index($0, "Test unit written to ")) > 0 {
+            crash = substr($0, at + 21)
+            sub(/[ \t].*$/, "", crash)
+            sub(/^.*\//, "", crash)
+        }
+        END {
+            printf "fuzzed_seconds=%.0f\nruns=%.0f\nnew_units=%.0f\npeak_rss_mb=%.0f\ncorpus_start=%.0f\ncrash_file=%s\n",
+                secs + 0, runs + 0, units + 0, rss + 0, start + 0, crash
+        }' "$record_tmp/log")
+    result=clean
+    if [ "$status" -ne 0 ]; then
+        result=crash
+    fi
+    crash_file=$(printf '%s\n' "$fields" | sed -n 's/^crash_file=//p')
+    if [ "$result" = crash ] && [ -z "$crash_file" ]; then
+        crash_file=none
+    fi
+    rm -rf "$record_tmp"
+    if ! {
+        printf 'target=%s\nchunk=%s\nrequested_seconds=%s\n' "$target" "$chunk" "$seconds"
+        printf '%s\n' "$fields" | grep -v '^crash_file='
+        printf 'corpus_end=%s\nresult=%s\n' "$(fuzz_corpus_files "$target")" "$result"
+        if [ "$result" = crash ]; then
+            printf 'crash_file=%s\n' "$crash_file"
+        fi
+        printf '\n'
+    } >>"$stats"; then
+        printf 'fuzz: cannot write FUZZ_STATS (%s)\n' "$stats" >&2
+        return 1
+    fi
+    if [ "$status" -ne 0 ]; then
+        printf 'fuzz: %s failed (exit %s, %s); its record is in %s\n' "$target" "$status" "$crash_file" "$stats" >&2
+    fi
+    return "$status"
+}
+
+# `fuzz-summary` (SPEC-025): the judge of a long run. It reads every stats record under
+# $FUZZ_STATS_DIR and prints one line per target in $FUZZ_TARGETS (default: all five), for a run of
+# $FUZZ_CHUNKS chunks (default 5) that must have fuzzed $FUZZ_REQUIRED_SECONDS in total (default
+# 86400). It fails, naming target and cause, on a crash, a missing chunk, a broken chain (a chunk
+# that did not start from the corpus the one before ended with), too few seconds, a duplicate
+# record or a malformed one. A crash is reported alone: the chunks after it did not run.
+gate_fuzz_summary() {
+    stats_dir=${FUZZ_STATS_DIR:-}
+    if [ -z "$stats_dir" ] || [ ! -d "$stats_dir" ]; then
+        printf 'fuzz-summary: FUZZ_STATS_DIR (%s) is not a directory\n' "$stats_dir" >&2
+        return 1
+    fi
+    chunks=${FUZZ_CHUNKS:-5}
+    required=${FUZZ_REQUIRED_SECONDS:-86400}
+    for number in "$chunks" "$required"; do
+        case $number in
+            '' | *[!0-9]*)
+                printf 'fuzz-summary: FUZZ_CHUNKS and FUZZ_REQUIRED_SECONDS must be numbers, got %s\n' "$number" >&2
+                return 1
+                ;;
+        esac
+    done
+    # Every record file, one after the other: a record starts at its `target=` line.
+    find "$stats_dir" -type f -name '*.stats' -exec cat {} + | awk \
+        -v targets="${FUZZ_TARGETS:-parse parse_structured parse_write_parse eval apply}" \
+        -v chunks="$chunks" -v required="$required" '
+        function commit(   key, ok) {
+            if (cur_target == "") {
+                return
+            }
+            t = cur_target
+            c = cur["chunk"]
+            if (c !~ /^[0-9]+$/ || c + 0 < 1 || c + 0 > chunks + 0) {
+                printf "fuzz-summary: %s UNEXPECTED chunk %s (expected 1 to %d)\n", t, c, chunks
+                bad[t] = 1
+                return
+            }
+            c = c + 0
+            if ((t, c) in have) {
+                printf "fuzz-summary: %s DUPLICATE record for chunk %d\n", t, c
+                bad[t] = 1
+                return
+            }
+            have[t, c] = 1
+            ok = 1
+            for (key in need) {
+                if (!(key in cur) || cur[key] !~ /^[0-9]+$/) {
+                    printf "fuzz-summary: %s MALFORMED record for chunk %d: %s\n", t, c, key
+                    ok = 0
+                }
+            }
+            if (cur["result"] != "clean" && cur["result"] != "crash") {
+                printf "fuzz-summary: %s MALFORMED record for chunk %d: result\n", t, c
+                ok = 0
+            }
+            if (!ok) {
+                bad[t] = 1
+                invalid[t, c] = 1
+                return
+            }
+            for (key in need) {
+                val[t, c, key] = cur[key] + 0
+            }
+            result[t, c] = cur["result"]
+            crashfile[t, c] = cur["crash_file"]
+        }
+        BEGIN {
+            split("fuzzed_seconds runs peak_rss_mb corpus_start corpus_end", names, " ")
+            for (i in names) {
+                need[names[i]] = 1
+            }
+            ntargets = split(targets, tlist, " ")
+        }
+        /^[a-z_]+=/ {
+            at = index($0, "=")
+            key = substr($0, 1, at - 1)
+            if (key == "target") {
+                commit()
+                for (k in cur) {
+                    delete cur[k]
+                }
+                cur_target = substr($0, at + 1)
+            }
+            cur[key] = substr($0, at + 1)
+        }
+        END {
+            commit()
+            failed = 0
+            for (n = 1; n <= ntargets; n++) {
+                t = tlist[n]
+                fail = (t in bad)
+                crash_at = 0
+                for (c = 1; c <= chunks && !crash_at; c++) {
+                    if (((t, c) in have) && !((t, c) in invalid) && result[t, c] == "crash") {
+                        crash_at = c
+                    }
+                }
+                if (crash_at) {
+                    printf "fuzz-summary: %s CRASH in chunk %d (%s)\n", t, crash_at, crashfile[t, crash_at]
+                    failed = 1
+                    continue
+                }
+                missing = 0
+                for (c = 1; c <= chunks; c++) {
+                    if (!((t, c) in have)) {
+                        printf "fuzz-summary: %s MISSING chunk %d of %d\n", t, c, chunks
+                        missing = 1
+                    }
+                }
+                for (c = 2; c <= chunks; c++) {
+                    if (((t, c) in have) && ((t, c - 1) in have) && !((t, c) in invalid) && !((t, c - 1) in invalid) &&
+                        val[t, c, "corpus_start"] != val[t, c - 1, "corpus_end"]) {
+                        printf "fuzz-summary: %s CHAIN BROKEN: chunk %d starts from %d files, chunk %d ended with %d\n",
+                            t, c, val[t, c, "corpus_start"], c - 1, val[t, c - 1, "corpus_end"]
+                        fail = 1
+                    }
+                }
+                seconds = 0
+                runs = 0
+                rss = 0
+                for (c = 1; c <= chunks; c++) {
+                    if ((t, c) in have && !((t, c) in invalid)) {
+                        seconds += val[t, c, "fuzzed_seconds"]
+                        runs += val[t, c, "runs"]
+                        if (val[t, c, "peak_rss_mb"] > rss) {
+                            rss = val[t, c, "peak_rss_mb"]
+                        }
+                    }
+                }
+                if (!missing && !fail && seconds < required + 0) {
+                    printf "fuzz-summary: %s TOO FEW SECONDS: %.0f s fuzzed, %.0f s required\n", t, seconds, required
+                    fail = 1
+                }
+                if (missing || fail) {
+                    failed = 1
+                    continue
+                }
+                printf "fuzz-summary: %s clean, %.0f s in %d chunks, %.0f runs, corpus %d -> %d files, peak rss %d MB\n",
+                    t, seconds, chunks, runs, val[t, 1, "corpus_start"], val[t, chunks, "corpus_end"], rss
+            }
+            exit failed
+        }'
+}
+
 gate_fuzz() {
     check_one_malloc_limit
     toolchain=${FUZZ_TOOLCHAIN:-nightly-2026-07-11}
@@ -141,14 +367,29 @@ gate_fuzz() {
             return 1
             ;;
     esac
+    # FUZZ_STATS (SPEC-025) names a file that gets one record per target; without it nothing below
+    # differs from the 10-minute gate. The file is emptied first, so a record is always this run's.
+    stats=${FUZZ_STATS:-}
+    if [ -n "$stats" ]; then
+        chunk=${FUZZ_CHUNK:-1}
+        case $chunk in
+            '' | *[!0-9]*)
+                printf 'fuzz: FUZZ_CHUNK (%s) is not a number\n' "$chunk" >&2
+                return 1
+                ;;
+        esac
+        if ! mkdir -p "$(dirname "$stats")" || ! : >"$stats"; then
+            printf 'fuzz: cannot write FUZZ_STATS (%s)\n' "$stats" >&2
+            return 1
+        fi
+    fi
     # FUZZ_TARGETS narrows the list (the gate self-test uses it to reach one target).
     for target in ${FUZZ_TARGETS:-parse parse_structured parse_write_parse eval apply}; do
-        # The first corpus directory is where libFuzzer writes new inputs; the tier-1
-        # corpus after it is read-only seed material.
-        mkdir -p "fuzz/corpus/$target"
-        run cargo "+$toolchain" fuzz run "$target" "fuzz/corpus/$target" tests/corpus/tier1 -- \
-            "-max_total_time=$seconds" -max_len=65536 "-malloc_limit_mb=$FUZZ_MALLOC_LIMIT_MB" -rss_limit_mb=2048 \
-            -print_final_stats=1
+        if [ -n "$stats" ]; then
+            fuzz_target_recorded "$target" || return $?
+        else
+            fuzz_target "$target"
+        fi
     done
     # The ceiling in bytes, unless the caller set one (the gate self-test's `fuzz-single-alloc`).
     single_alloc_limit=${LUT_RS_SINGLE_ALLOC_LIMIT:-$((FUZZ_MALLOC_LIMIT_MB * 1048576))}
@@ -276,9 +517,10 @@ run_gate() {
         deny) run cargo deny check licenses bans sources ;;
         zero-deps) gate_zero_deps ;;
         fuzz) gate_fuzz ;;
+        fuzz-summary) gate_fuzz_summary ;;
         bench) gate_bench ;;
         *)
-            printf 'usage: ci/gates.sh <%s|all|fuzz|bench>\n' "$(printf '%s' "$GATES" | tr ' ' '|')" >&2
+            printf 'usage: ci/gates.sh <%s|all|fuzz|fuzz-summary|bench>\n' "$(printf '%s' "$GATES" | tr ' ' '|')" >&2
             return 2
             ;;
     esac

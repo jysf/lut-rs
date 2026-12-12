@@ -73,6 +73,18 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
   fuzz` is the local smoke run. The gate is not part of `all` (`just gates`); the `fuzz` CI job
   runs it. `memory_bound` also checks that no single allocation within `-max_len` reaches the 2 MiB `-malloc_limit_mb` (the worst case is 1.5 MiB, the `extra` list). The gate self-test shows it red three ways (`LUT_RS_FUZZ_FAULT=panic`,
   `LUT_RS_FUZZ_FAULT=alloc`, `LUT_RS_MEMORY_RATIO=1`).
+- **The 24-hour run (SPEC-025, DEC-010).** `.github/workflows/fuzz-long.yml` (manual, or a push to a
+  `fuzz-long/**` branch with 60-second chunks) runs each target in five chained jobs of 17,280 s: a
+  hosted job is cancelled after 6 hours, setup included, so four 6-hour chunks cannot fit. A chunk is
+  `FUZZ_TARGETS=<target> FUZZ_SECONDS=<s> FUZZ_CHUNK=<k> FUZZ_STATS=<file> ./ci/gates.sh fuzz`; with
+  `FUZZ_STATS` the gate also writes one `key=value` record per target (libFuzzer's own `INFO:`, `Done`
+  and `stat::` lines, parsed with `awk`, which splits on tabs and spaces alike on BSD and GNU), and
+  without it the gate is unchanged. The corpus travels between chunks as an artifact. `./ci/gates.sh
+  fuzz-summary` (`FUZZ_STATS_DIR`, `FUZZ_CHUNKS`, `FUZZ_REQUIRED_SECONDS`; not part of `all`) prints one line
+  per target and fails on a crash, a missing chunk, a broken chain or too few seconds; the self-test
+  cases `fuzz-long-crash`, `fuzz-long-chain-broken`, `fuzz-long-missing-chunk` and `fuzz-long-short`
+  show each red with real 10-second chunks. `docs/fuzzing.md` has the reading guide and, once the full run
+  is done, its evidence. `actions/download-artifact` is pinned to v8.0.2 (the pair of upload-artifact v7).
 - **The only `unsafe`.** The counting allocator in `fuzz/src/bin/memory_bound.rs`. The library
   stays `#![forbid(unsafe_code)]`.
 

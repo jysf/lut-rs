@@ -372,6 +372,204 @@ run_case fuzz-limit-literal fuzz 'ci/gates.sh hard-codes -malloc_limit_mb= on li
 run_case fuzz-limit-literal-other fuzz 'ci/gates.sh hard-codes -malloc_limit_mb= on line [0-9]+ instead of' v_fuzz_limit_literal_other
 SKIP_CONTROL=
 
+# The 24-hour workflow (SPEC-025): chunks of the fuzz gate that write stats records, and a summary
+# gate that reads them. Each case runs real chunks of the `parse` target (FUZZ_SECONDS each, from the
+# same copy) and then the summary, once as the control and once on the violation, and checks that the
+# summary failed for the case's own cause and for no other. No stats file is written by hand.
+#
+# long_begin <id>: set $dir to a fresh copy; return 1 (the case is over) when it cannot run here.
+long_begin() {
+    reason=$(missing_prereq fuzz)
+    if [ -n "$reason" ]; then
+        if [ -n "$REQUIRE_ALL" ]; then
+            echo "FAIL $1: $reason (REQUIRE_ALL=1)"
+            failed=$((failed + 1))
+        else
+            echo "SKIP $1 ($reason)"
+            skipped=$((skipped + 1))
+        fi
+        return 1
+    fi
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
+}
+
+long_fail() {
+    echo "FAIL $1: $2"
+    [ -z "${3:-}" ] || sed -n '1,40p' "$3"
+    failed=$((failed + 1))
+}
+
+# long_chunk <id> <chunk> <stats-dir> [NAME=value ...]: one chunk of the gate on $dir, one target,
+# writing <stats-dir>/parse-<chunk>.stats; the log is <stats-dir>/chunk-<chunk>.log. The exit status
+# is the gate's (the caller decides whether a failure is the point).
+long_chunk() {
+    chunk=$2
+    stats_dir=$3
+    shift 3
+    mkdir -p "$stats_dir"
+    (cd "$dir" && env FUZZ_TARGETS=parse FUZZ_SECONDS="${FUZZ_SECONDS:-10}" FUZZ_CHUNK="$chunk" \
+        FUZZ_STATS="$stats_dir/parse-$chunk.stats" "$@" sh ci/gates.sh fuzz) >"$stats_dir/chunk-$chunk.log" 2>&1
+}
+
+# long_clean_chunk <id> <chunk> <stats-dir>: a chunk that must pass and write a clean record.
+long_clean_chunk() {
+    if ! long_chunk "$1" "$2" "$3"; then
+        long_fail "$1" "chunk $2 did not pass on the unmodified copy" "$3/chunk-$2.log"
+        return 1
+    fi
+    if [ ! -f "$3/parse-$2.stats" ]; then
+        long_fail "$1" "chunk $2 passed, but FUZZ_STATS wrote no record"
+        return 1
+    fi
+    if ! grep -q '^result=clean$' "$3/parse-$2.stats"; then
+        long_fail "$1" "chunk $2 passed, but its record does not say result=clean" "$3/parse-$2.stats"
+        return 1
+    fi
+}
+
+# long_summary <stats-dir> <log> [NAME=value ...]: the summary gate on $dir; its status is the gate's.
+long_summary() {
+    summary_stats=$1
+    summary_log=$2
+    shift 2
+    (cd "$dir" && env FUZZ_TARGETS=parse FUZZ_STATS_DIR="$summary_stats" "$@" sh ci/gates.sh fuzz-summary) >"$summary_log" 2>&1
+}
+
+# long_summary_green <id> <stats-dir> <chunks> [NAME=value ...]: the control. The summary passes and
+# its line says clean over <chunks> chunks.
+long_summary_green() {
+    green_id=$1
+    green_stats=$2
+    green_chunks=$3
+    shift 3
+    if ! long_summary "$green_stats" "$green_stats.control.log" FUZZ_CHUNKS="$green_chunks" "$@"; then
+        long_fail "$green_id" "the control summary failed" "$green_stats.control.log"
+        return 1
+    fi
+    if ! grep -Eq "^fuzz-summary: parse clean, [0-9]+ s in $green_chunks chunks, [0-9]+ runs, corpus [0-9]+ -> [0-9]+ files, peak rss [0-9]+ MB\$" "$green_stats.control.log"; then
+        long_fail "$green_id" "the control summary passed, but without its clean line for parse" "$green_stats.control.log"
+        return 1
+    fi
+}
+
+# long_summary_red <id> <stats-dir> <cause> <pattern> [NAME=value ...]: the violation. The summary
+# fails, its log matches <pattern>, and it names no other cause: <cause> is one of CRASH, MISSING,
+# CHAIN BROKEN and TOO FEW SECONDS, so a case cannot pass because another check fired.
+long_summary_red() {
+    red_id=$1
+    red_stats=$2
+    red_cause=$3
+    red_pattern=$4
+    shift 4
+    if long_summary "$red_stats" "$red_stats.violation.log" "$@"; then
+        long_fail "$red_id" "the summary passed on the violation" "$red_stats.violation.log"
+        return 1
+    fi
+    if ! grep -Eq -- "$red_pattern" "$red_stats.violation.log"; then
+        long_fail "$red_id" "the summary failed, but not for the expected reason ($red_pattern)" "$red_stats.violation.log"
+        return 1
+    fi
+    for other in 'CRASH' 'MISSING' 'CHAIN BROKEN' 'TOO FEW SECONDS' 'parse clean'; do
+        if [ "$other" != "$red_cause" ] && grep -Fq -- "$other" "$red_stats.violation.log"; then
+            long_fail "$red_id" "the summary also reports '$other'" "$red_stats.violation.log"
+            return 1
+        fi
+    done
+}
+
+# A panic planted in the parse target (the existing LUT_RS_FUZZ_FAULT=panic variant) in chunk 1: the
+# chunk fails as the gate does today, its record says result=crash, and the summary names the crash
+# although a second chunk was expected and never ran (it must not read as clean). The control is two
+# clean chunks.
+long_case_crash() {
+    id=fuzz-long-crash
+    long_begin "$id" || return 0
+    long_clean_chunk "$id" 1 "$dir.ok" || return 0
+    long_clean_chunk "$id" 2 "$dir.ok" || return 0
+    long_summary_green "$id" "$dir.ok" 2 FUZZ_REQUIRED_SECONDS=1 || return 0
+    if long_chunk "$id" 1 "$dir.bad" LUT_RS_FUZZ_FAULT=panic; then
+        long_fail "$id" "the planted panic did not fail the chunk" "$dir.bad/chunk-1.log"
+        return 0
+    fi
+    if ! grep -q 'deadly signal' "$dir.bad/chunk-1.log"; then
+        long_fail "$id" "the chunk failed, but not on the planted panic" "$dir.bad/chunk-1.log"
+        return 0
+    fi
+    if ! grep -q '^result=crash$' "$dir.bad/parse-1.stats"; then
+        long_fail "$id" "the crashed chunk's record does not say result=crash" "$dir.bad/parse-1.stats"
+        return 0
+    fi
+    long_summary_red "$id" "$dir.bad" CRASH '^fuzz-summary: parse CRASH in chunk 1 \((crash|oom|timeout)-[0-9a-f]+\)$' \
+        FUZZ_CHUNKS=2 FUZZ_REQUIRED_SECONDS=1 || return 0
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+# Two chunks, with fuzz/corpus/parse emptied between them: chunk 2 starts from nothing, so it does not
+# start from what chunk 1 ended with. The control carries the corpus (nothing is touched), and the
+# violation reuses the control's chunk 1 record.
+long_case_chain_broken() {
+    id=fuzz-long-chain-broken
+    long_begin "$id" || return 0
+    long_clean_chunk "$id" 1 "$dir.ok" || return 0
+    long_clean_chunk "$id" 2 "$dir.ok" || return 0
+    long_summary_green "$id" "$dir.ok" 2 FUZZ_REQUIRED_SECONDS=1 || return 0
+    rm -rf "$dir/fuzz/corpus/parse"
+    long_clean_chunk "$id" 2 "$dir.bad" || return 0
+    cp "$dir.ok/parse-1.stats" "$dir.bad/parse-1.stats"
+    long_summary_red "$id" "$dir.bad" 'CHAIN BROKEN' \
+        '^fuzz-summary: parse CHAIN BROKEN: chunk 2 starts from 0 files, chunk 1 ended with [1-9][0-9]*$' \
+        FUZZ_CHUNKS=2 FUZZ_REQUIRED_SECONDS=1 || return 0
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+# Two chunks run, three expected. The control expects two.
+long_case_missing_chunk() {
+    id=fuzz-long-missing-chunk
+    long_begin "$id" || return 0
+    long_clean_chunk "$id" 1 "$dir.ok" || return 0
+    long_clean_chunk "$id" 2 "$dir.ok" || return 0
+    long_summary_green "$id" "$dir.ok" 2 FUZZ_REQUIRED_SECONDS=1 || return 0
+    long_summary_red "$id" "$dir.ok" MISSING '^fuzz-summary: parse MISSING chunk 3 of 3$' \
+        FUZZ_CHUNKS=3 FUZZ_REQUIRED_SECONDS=1 || return 0
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+# Two chunks whose reported seconds add to S, and a requirement of S + 1. The control requires S.
+long_case_short() {
+    id=fuzz-long-short
+    long_begin "$id" || return 0
+    long_clean_chunk "$id" 1 "$dir.ok" || return 0
+    long_clean_chunk "$id" 2 "$dir.ok" || return 0
+    # The seconds libFuzzer itself reported ("Done N runs in S second(s)"), which exceed the 10
+    # requested, so a record or a summary that used the request would be short of them.
+    reported=0
+    for k in 1 2; do
+        done_seconds=$(sed -n 's/^Done [0-9]* runs in \([0-9]*\) second.*$/\1/p' "$dir.ok/chunk-$k.log")
+        record_seconds=$(sed -n 's/^fuzzed_seconds=//p' "$dir.ok/parse-$k.stats")
+        if [ -z "$done_seconds" ] || [ "$done_seconds" != "$record_seconds" ]; then
+            long_fail "$id" "chunk $k: the record says $record_seconds s fuzzed, libFuzzer's log says '$done_seconds'" "$dir.ok/parse-$k.stats"
+            return 0
+        fi
+        reported=$((reported + done_seconds))
+    done
+    long_summary_green "$id" "$dir.ok" 2 FUZZ_REQUIRED_SECONDS="$reported" || return 0
+    long_summary_red "$id" "$dir.ok" 'TOO FEW SECONDS' \
+        "^fuzz-summary: parse TOO FEW SECONDS: $reported s fuzzed, $((reported + 1)) s required\$" \
+        FUZZ_CHUNKS=2 FUZZ_REQUIRED_SECONDS=$((reported + 1)) || return 0
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
+long_case_crash
+long_case_chain_broken
+long_case_missing_chunk
+long_case_short
+
 # The bench gate (SPEC-023, DEC-010) compares the checkout with a base commit, so these cases run in
 # a git repository: the copy is committed untouched as commit A, the violation is committed as B on
 # top of A, and the gate runs on B with BENCH_BASE=A. The control commits nothing as B (an empty
