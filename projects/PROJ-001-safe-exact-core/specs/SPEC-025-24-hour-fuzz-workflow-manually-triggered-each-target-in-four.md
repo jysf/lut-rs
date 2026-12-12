@@ -7,10 +7,10 @@
 task:
   id: SPEC-025
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: design                    # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
-  complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
+  complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
@@ -32,14 +32,14 @@ repo:
   id: lut-rs
 
 handoff:
-  from_agent: claude-opus-4-7  # from .repo-context tier_map.design (DEC-005)
+  from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
   to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
   created_at: null
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-010, DEC-011, DEC-012, DEC-014]
+  constraints: [test-before-implementation, no-new-top-level-deps-without-decision, public-friendly-content, no-secrets-in-code]
+  related_specs: [SPEC-016, SPEC-020, SPEC-023, SPEC-024, SPEC-026]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -53,7 +53,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-004's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "The 24-hour clean run of every fuzz target that DEC-010 requires before release, as a repeatable workflow whose logs SPEC-026 cites; STAGE-004's release deliverable"
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -68,7 +68,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 40000000
   sessions: []
   totals:
     tokens_total: 0
@@ -76,81 +76,106 @@ cost:
     session_count: 0
 ---
 
-# SPEC-025: 24-hour fuzz workflow: manually triggered, each target in four chained 6-hour jobs carrying the corpus as an artifact, a summary line per target, shown red on a planted crash
-
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-025]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
+# SPEC-025: 24-hour fuzz workflow: manually triggered, each target in five chained jobs carrying the corpus as an artifact, a summary line per target, shown red on a planted crash
 
 ## Context
 
-Why does this spec exist? What problem does it solve? Link to:
-- The parent `STAGE-004` and this spec's place in its backlog
-- The project `PROJ-001`
-- Any related discussions, issues, or prior decisions
+DEC-010 requires a clean 24-hour run of every fuzz target before release, and DEC-014 says that run uses the same targets and flags as the 10-minute CI gate, with a longer time. STAGE-004 frames it as a manually triggered workflow of chained jobs that carry the corpus forward, with the logs as the evidence (user decision 2026-12-09). SPEC-026 (the v0.1 release) cites that evidence. The library's code is final for v0.1 after SPEC-024, so the run can happen now.
+
+There are five targets: `parse`, `parse_structured`, `parse_write_parse`, `eval` and `apply`. `ci/gates.sh fuzz` runs them (FUZZ_TARGETS and FUZZ_SECONDS narrow and lengthen it), writing new inputs to `fuzz/corpus/<target>` (git-ignored) with the tier-1 corpus as read-only seeds, then runs the memory bound and checks that `fuzz/Cargo.lock` and the tier-1 corpus did not change.
+
+**Why five jobs, not four.** A GitHub-hosted job is cancelled after 6 hours of execution, and that limit includes checkout, the toolchain, `cargo install cargo-fuzz` (about 2 minutes), the AddressSanitizer build and the memory bound. Four 6-hour fuzzing chunks cannot fit; five chunks of 17,280 s (4.8 hours) give 86,400 s of fuzzing per target with about an hour of headroom per job. The stage's intent (24 hours, chained jobs, corpus carried) is unchanged.
 
 ## Goal
 
-1–2 sentences. Unambiguous. If you can't write the goal in two
-sentences, split the spec.
+Add a workflow, run by hand, that fuzzes every target for at least 24 hours in total as five chained jobs per target, carrying each target's corpus between jobs, and ends with one summary line per target that says clean or crashed, the seconds fuzzed and the corpus growth. Show its checks red on a planted crash, a broken chain, a missing chunk and too few seconds, each next to a passing control, then run it for the full 24 hours on main.
+
+## Verified at design time
+
+On the host (Apple M4 Pro), `FUZZ_TARGETS=parse FUZZ_SECONDS=20 ./ci/gates.sh fuzz` passed in 33 s and printed everything a chunk summary needs:
+
+- `INFO:        0 files found in fuzz/corpus/parse` and `INFO:       70 files found in tests/corpus/tier1` (the carried corpus and the seeds, counted at start);
+- `Done 469489 runs in 21 second(s)` (the seconds actually fuzzed, which can exceed the requested 20);
+- `stat::number_of_executed_units: 469489`, `stat::new_units_added: 5241`, `stat::peak_rss_mb: 587`;
+- `fuzz/corpus/parse` held 1,155 files afterwards.
+
+The repository is public, so hosted-runner minutes are free; the full run is about 5 targets x 5 jobs x 5 hours.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- `ci/gates.sh` (`gate_fuzz`, `check_one_malloc_limit`), `ci/gates-selftest.sh` (the `fuzz-*` cases, `fresh_copy`, the control-and-violation pattern), `.github/workflows/ci.yml` (the `fuzz` job: the toolchain, cargo-fuzz and artifact steps, actions pinned by SHA).
+- `fuzz/` (the five targets, `memory_bound`), DEC-010, DEC-012, DEC-014, `guidance/toolchain-brief.md`.
 
 ## Outputs
 
-What the implementer will produce.
+- **`ci/gates.sh`:**
+  - `gate_fuzz` gains an optional `FUZZ_STATS=<file>`: when set, after each target it writes one record of `key=value` lines: `target`, `chunk` (from `FUZZ_CHUNK`, default 1), `requested_seconds`, `fuzzed_seconds` (from `Done N runs in S second(s)`), `runs`, `new_units`, `peak_rss_mb`, `corpus_start` (the `INFO:` count for `fuzz/corpus/<target>`), `corpus_end` (files in `fuzz/corpus/<target>` after the run), and `result` (`clean`, or `crash` with the first crash file name). A crash still fails the gate as today; the record is written before it returns. Without `FUZZ_STATS`, the gate's behaviour and output are unchanged.
+  - A new gate, `ci/gates.sh fuzz-summary`, reads every stats record under `FUZZ_STATS_DIR` and `FUZZ_CHUNKS` (default 5) and `FUZZ_REQUIRED_SECONDS` (default 86400), and prints one line per target:
+    `fuzz-summary: <target> clean, 86412 s in 5 chunks, 412345678 runs, corpus 0 -> 23456 files, peak rss 812 MB`
+    or `fuzz-summary: <target> CRASH in chunk 3 (crash-<hash>)`. It fails if any target crashed, has a chunk missing, has a chunk whose `corpus_start` differs from the previous chunk's `corpus_end` (the chain broke), or fuzzed fewer than `FUZZ_REQUIRED_SECONDS` in total. Each failure names its target and cause. It is not part of `all`.
+- **`.github/workflows/fuzz-long.yml`:**
+  - Triggers: `workflow_dispatch` with one input, `chunk_seconds` (default `17280`), and `push` to branches matching `fuzz-long/**`, where the chunk is 60 s (so the wiring can be shown on GitHub before merge without a 24-hour run).
+  - Five jobs, `chunk-1` to `chunk-5`, each a matrix over the five targets with `fail-fast: false`, `timeout-minutes: 330`, the same toolchain and cargo-fuzz steps as `ci.yml`'s `fuzz` job, and actions pinned by SHA. Chunk k > 1 needs chunk k-1, runs `if: ${{ !cancelled() }}`, downloads the target's corpus and stats artifacts from chunk k-1, and does not fuzz a target whose earlier chunk crashed or is missing (it writes no record, so the summary reports it).
+  - Each chunk runs `FUZZ_TARGETS=<target> FUZZ_SECONDS=<chunk_seconds> FUZZ_CHUNK=<k> FUZZ_STATS=<file> ./ci/gates.sh fuzz`, then uploads the corpus and its stats record as artifacts named by target and chunk, and on failure the crashing inputs (`fuzz/artifacts/`).
+  - A final `summary` job (needs all chunks, `if: ${{ always() }}`) downloads every stats record, runs `FUZZ_REQUIRED_SECONDS=<5 x chunk_seconds> ./ci/gates.sh fuzz-summary`, and writes its lines to the log and the job summary.
+- **`ci/gates-selftest.sh`:** the red cases below.
+- **Docs:** a new `docs/fuzzing.md` (the targets and flags, the 10-minute gate, the long workflow, how to dispatch it, how to read the summary, where the corpus and crash artifacts are, and the run that serves as v0.1 evidence, filled in after the full run); `guidance/toolchain-brief.md` (the new gate and workflow); `README.md` only if it names fuzzing evidence.
+- **No change** to `src/`, `tests/`, `fuzz/` sources or `fuzz/Cargo.lock`, the flags in `gate_fuzz`, `ci.yml`'s jobs, or any decision.
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+## Behaviour
+
+1. A chunk is the existing gate with one target and a longer time; the flags (`-max_len=65536`, `-malloc_limit_mb=$FUZZ_MALLOC_LIMIT_MB`, `-rss_limit_mb=2048`), the memory bound and the lock and tier-1 checks run in every chunk, exactly as in the 10-minute gate.
+2. The corpus carried into chunk k is the corpus chunk k-1 ended with; nothing minimises or merges it between chunks.
+3. `fuzzed_seconds` is what libFuzzer reports, not what was requested, so a run that stopped early is counted short.
+4. The summary is the only judge of the 24 hours: one line per target, and a red job if any check fails.
+5. A crash stops that target's chain and keeps the crashing input; the other targets carry on.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] `ci/gates.sh fuzz` without `FUZZ_STATS` behaves and prints as before; the existing fuzz self-test cases pass unchanged.
+- [ ] `ci/gates.sh fuzz-summary` prints one line per target and fails, naming target and cause, on each of: a crash, a missing chunk, a broken chain and too few seconds.
+- [ ] Each of those four is shown red by a self-test case next to a passing control, end to end with real short fuzz runs, not hand-written stats files (see Failing Tests).
+- [ ] The workflow is shown on GitHub before merge by two pushes to `fuzz-long/**` branches with 60-second chunks: one green, whose summary shows every target clean with each chunk's `corpus_start` equal to the previous `corpus_end`; one red, from a branch with a planted panic in one target, whose summary names that target's crash and whose other targets still finish clean. The planted branch is never merged.
+- [ ] After merge, the workflow is dispatched on main with the default chunk (17,280 s): every target clean, at least 86,400 s each. The run id, each target's summary line and the commit go into `docs/fuzzing.md` in a follow-up PR (see Notes).
+- [ ] CI is green, including the gates self-test with the new cases.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Written first, in `ci/gates-selftest.sh`, each a violation next to a control from the same fresh copy, with short real runs (for example 10 to 20 s per chunk, two or three chunks, one target), red against today's script because `FUZZ_STATS` and `fuzz-summary` do not exist yet:
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- **`fuzz-long-crash`:** a planted panic in the `parse` target (reuse the existing panic variant). The chunk fails as today, its record says `result=crash`, and `fuzz-summary` fails with `parse CRASH in chunk 1`. Control: no plant, summary clean.
+- **`fuzz-long-chain-broken`:** two chunks, with `fuzz/corpus/parse` emptied between them. `fuzz-summary` fails naming the chain. Control: the corpus carried.
+- **`fuzz-long-missing-chunk`:** `FUZZ_CHUNKS=3` with only chunks 1 and 2 run. `fuzz-summary` fails naming chunk 3. Control: `FUZZ_CHUNKS=2`.
+- **`fuzz-long-short`:** two chunks of S seconds with `FUZZ_REQUIRED_SECONDS` above their reported sum. `fuzz-summary` fails naming the seconds. Control: the requirement at the reported sum.
 
-Before the handoff, walk the design checklist in AGENTS.md §15 ("During
-design"). In this section that means: each rule's nearest wrong behaviour has
-a test that tells them apart; a token rule names its start, end delimiter and
-owning layer; a new checker or gate lists its own red cases, each with its own
-named cause; and each case says whether only the container, CI or the network
-can show it.
+Each case checks its own cause in the output, so a case cannot pass because the summary failed for another reason. Only GitHub can show the workflow's wiring (artifacts between jobs, the matrix, the summary job); the two `fuzz-long/**` pushes show it.
+
+## Nearest wrong behaviour
+
+1. **Seconds:** the summary sums `requested_seconds` instead of `fuzzed_seconds`; counts a crashed chunk's seconds toward the total; or accepts the total of one target for another.
+2. **Chain:** chunk k starts from an empty corpus (artifact not downloaded, or downloaded to the wrong path) and still passes; the corpus artifact of another target is used; `corpus_start` is read from the tier-1 `INFO:` line instead of the target's own.
+3. **Missing chunk:** a target with four records passes because only the total seconds are checked; a missing stats file is skipped silently.
+4. **Crash:** a crash record is overwritten by a later chunk's record; the summary prints `clean` for a target whose chunk 1 crashed and whose later chunks did not run.
+5. **Gate unchanged:** with `FUZZ_STATS` unset the gate prints or fails differently; a stats write failure is ignored; the flags in a chunk differ from the 10-minute gate's.
+6. **Workflow:** `fail-fast` left on, so one crash cancels the other targets; a chunk job without `if: !cancelled()` skips the whole next chunk; `timeout-minutes` above 360 or below the chunk plus setup; the summary job not run when a chunk failed.
+
+Items 1 to 5 are killed by the self-test cases or by reading; item 6 by the two GitHub trials and by reading.
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- Changing any fuzz target, the flags, the toolchain pins (DEC-014) or the 10-minute gate's time.
+- Minimising, merging or committing the corpus; seeding the next release from it.
+- Running on more than one platform, or with other sanitizers.
+- Fixing a crash the 24-hour run finds: that is a STOP and a new spec.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- Keep the gate the single definition (DEC-012): the workflow calls `ci/gates.sh`, it does not repeat the fuzz command or its flags.
+- Stats parsing reads libFuzzer's own lines; parse with `awk` or `sed` that work on both BSD (host) and GNU (runner), and note the tab-versus-space difference (`grep-tab-bsd-vs-gnu`).
+- Artifact names must be unique per target and chunk within a run. Pin `actions/download-artifact` by SHA like the other actions, and say which release the SHA is.
+- The `eval` target's name trips the sandbox: put commands naming it in a script file.
+- **STOP and report** if: the gate's behaviour without `FUZZ_STATS` changes; a chunk cannot fit in 330 minutes at 17,280 s; any target crashes in a trial or the full run (that is a library defect: report the input, do not fix it here); or the workflow cannot be shown on GitHub before merge.
+- **The full 24-hour run** is dispatched on main after the build PR merges, by the orchestrator with the user's go-ahead, and its result goes into `docs/fuzzing.md` in the consolidate PR before verify. The verifier reads its logs.
 
 ---
 
