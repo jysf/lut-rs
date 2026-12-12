@@ -151,6 +151,31 @@ re-run of the x86_64 `bench` job drew its own machine.
 throughput record, and the same-job slowdown gate is the only ongoing check; no absolute figure is
 gated, because the runner's CPU is not fixed.
 
+### `parse_65` on the AMD EPYC 9V45
+
+After the documentation commits, the x86_64 `bench` job of run 48904128235 drew an AMD EPYC 9V45
+twice (attempts 1 and 2) and failed both times on `parse_65`: head over base 0.888 and 0.885. Each
+side was steady across its five rounds (base 261 to 276 MB/s, head 231 to 234), so it is not noise
+between rounds. It is not a parser change either: built for `x86_64-unknown-linux-gnu` with the
+runner's compiler (rustc 1.100.1), every parse function of the library has the same instructions at
+base `03d8dbd` and head `15b5978`. What changed is the evaluation code beside it (`Lut3d::eval` grew
+from 12 to 474 instructions, `eval_with` and the two `eval` helpers were inlined into it), which moves
+the unchanged parser, and the standard library's `f32` parsing it calls, to other addresses in the one
+`lut-rs-bench` binary. The EPYC 9V45 is sensitive to that placement; the five other x86_64 jobs and the
+aarch64 jobs measured `parse_65` at 1.00 to 1.07.
+
+This is a known limit of the gate: on some CPUs it cannot tell a change in where unchanged code
+sits from a real slowdown, by about 11% on `parse_65`. A red `parse_65` on a change that does not
+touch the parser is checked against the parser's machine code before it is believed. Linking the
+parse path into its own binary did not remove the effect on Linux (6 of 21 parser symbols still
+moved when evaluation code grew), and pinning the link order would tie the bench to one linker, so
+the gate is left as it is. This pull request was merged with the x86_64 `bench` check red on this
+finding (user decision 2026-12-12). If `parse_65` raises false alarms again, making it report-only
+or giving it its own threshold is a DEC-010 decision.
+
+Tetrahedral `u16` on the EPYC 9V45: 43.2 and 42.2 MP/s (1.89x), under the dropped 50 MP/s figure
+like the other x86_64 CPUs.
+
 ### Gate ratios, head over base, every path
 
 | Path | EPYC 9V74 (run 1) | Xeon 8573C | EPYC 7763 | Neoverse-N2 | Host |
