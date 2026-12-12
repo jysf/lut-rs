@@ -98,11 +98,11 @@ Ordered. IDs are assigned by `just frame-stage STAGE-004` once you confirm the l
 - [x] SPEC-021 (shipped on 2026-12-10) [S] STAGE-003 carry-over patch: `FLOOR_HIGH` and `FLOOR_LOW` pinned to 0.0005 and `DIFFERS_MIN_OUTSIDE` exactly in the ffmpeg harness self-test, and a crafted negative-shaper file's slack pinned in `persample_run_golden` (SPEC-017 follow-up)
 - [x] SPEC-022 (shipped on 2026-12-10) [M] GPU export (LUT-009): `to_rgba_f32`, `to_rgba_f16_bits` with `F16Overflow` at magnitude 65520 or more and `to_rgba_f16_bits_saturating`; an integer-only round-to-nearest-even binary16 conversion equal to the hardware on every `f32` pattern and checked against IEEE vectors; addressing and the parity tolerance documented (DEC-008), with one pinned binary16 exclusion (`tier2/resolve_shaper_3d_17.cube`) under a derived bound
 - [x] SPEC-023 (shipped on 2026-12-11) [M] Benchmarks (LUT-010): a std-only `bench/` crate over the brief's four paths plus `u8`, CI jobs on x86_64 and aarch64, and a same-job A/B regression gate against the base commit (fails over 10% slower or any moved output bit), shown red by three self-test cases; first x86-64 tetrahedral `u16` measurement 20.8 MP/s on a Xeon 6975P-C (14.2 to 24.0 across four runner CPUs) against the 50 MP/s target: not met, reported for SPEC-024
-- [ ] SPEC-024 (verify) [M] Throughput optimisation: tetrahedral from its four corners with a branch-free case table, every digest unchanged; tetrahedral `u16` about 2x on CI (27.6 to 43.2 MP/s on four x86_64 runner CPU models, 93.9 on the host); 50 MP/s not reached, and DEC-010 recalibrated to record per-CPU figures with no absolute target
+- [x] SPEC-024 (shipped on 2026-12-12) [M] Throughput optimisation: tetrahedral from its four corners with a branch-free case table, every digest unchanged; tetrahedral `u16` 1.7x to 2.0x on CI (27.6 to 43.2 MP/s on four x86_64 runner CPU models, about 94 on the host); 50 MP/s not reached, and DEC-010 recalibrated to record per-CPU figures with no absolute target; `parse_65` code placement recorded as a known gate limit
 - [ ] SPEC-025 (frame) [S] 24-hour fuzz workflow: manually triggered, each target in four chained 6-hour jobs carrying the corpus as an artifact, a summary line per target, shown red on a planted crash
 - [ ] SPEC-026 (frame) [M] v0.1 release: the pre-flight checklist, every project success criterion checked with evidence, docs led by the numeric contract and the encoding note, changelog, crate metadata, `cargo package` contents and `cargo publish --dry-run`; ends with the commands for the user to publish and tag
 
-**Count:** 3 shipped / 3 active / 0 pending
+**Count:** 4 shipped / 2 active / 0 pending
 
 ## Design Notes
 

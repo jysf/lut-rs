@@ -380,23 +380,23 @@ signals:
   - id: equivalence-needs-two-faults
     type: lesson
     summary: "Before calling a pre-check redundant (an equivalent mutant), try inputs that also carry a fault a later check reports: the pre-check often decides which error is reported, not whether one is."
-    evidence: "SPEC-011 round 1: the builder called the `_`, `#` and LF pre-checks in key_reason equivalent; keys such as F#Ö and _Ö turn NotUnknownKeyword into NonAscii when they are removed; SPEC-012: applied by the builder (N6, two two-fault inputs listed) and the verifier (three pairings); the claim held; SPEC-015: applied by the builder and the verifier to the four lerp and map survivors (NaN, ±inf, -0.0, subnormal and f32::MAX second faults); the claims held; SPEC-016: the verifier made the unreachable fallback arm reachable with a second fault (fetch(2,1,1)) and 11 tests killed it whichever value the arm returned; the claim held; SPEC-017: ex_assert_removed (with a wrong base, and with a wrong-stage slack) and drv_slack_always (with a nonzero non-shaped slack) were both killed as two-fault pairs; the claims held; SPEC-018: the other tie precedence was not bit-equivalent (only the sign of a zero moves), and paired with the difference expansion it fails the tie test; SPEC-019: the clamp and exact-end boundary survivors (C2, C4, E1, E3) were tested with a second fault; C2 with a bit-level s == 0 check is killed, so the claims held; SPEC-020: the quantiser's redundant comparisons (Q1, Q2, Q3, Q5, Q10, N4a, N4b) are equivalent alone over all 2^32 f32 patterns for both maxima; some mask a second fault (q >= max - 0.5 masks truncation in the top half-code), which other tests still kill, so the claims held; SPEC-021: on a crafted shaped file only scaled by 1000, dropping a 1 ULP step of the slack looked equivalent (the 2 ULP step was always the largest); offsetting the table made it red; and each assertion-removal mutant in the new cases survived alone and died paired with the fault it guards; SPEC-022: the binary16 conversion's own overflow check with `>=` changed to `>` at 65520 survives all 2^32 f32 patterns alone (rounding already carries 65520 to infinity) and is red paired with a lost carry, so the equivalence claim held; SPEC-023: compare's head-versus-base digest check reading the last head round in place of the first (4d) survives alone, since the within-side check makes every round equal; paired with a dropped within-side check it is killed, by the builder and the verifier, so the claim held"
+    evidence: "SPEC-011 round 1: the builder called the `_`, `#` and LF pre-checks in key_reason equivalent; keys such as F#Ö and _Ö turn NotUnknownKeyword into NonAscii when they are removed; SPEC-012: applied by the builder (N6, two two-fault inputs listed) and the verifier (three pairings); the claim held; SPEC-015: applied by the builder and the verifier to the four lerp and map survivors (NaN, ±inf, -0.0, subnormal and f32::MAX second faults); the claims held; SPEC-016: the verifier made the unreachable fallback arm reachable with a second fault (fetch(2,1,1)) and 11 tests killed it whichever value the arm returned; the claim held; SPEC-017: ex_assert_removed (with a wrong base, and with a wrong-stage slack) and drv_slack_always (with a nonzero non-shaped slack) were both killed as two-fault pairs; the claims held; SPEC-018: the other tie precedence was not bit-equivalent (only the sign of a zero moves), and paired with the difference expansion it fails the tie test; SPEC-019: the clamp and exact-end boundary survivors (C2, C4, E1, E3) were tested with a second fault; C2 with a bit-level s == 0 check is killed, so the claims held; SPEC-020: the quantiser's redundant comparisons (Q1, Q2, Q3, Q5, Q10, N4a, N4b) are equivalent alone over all 2^32 f32 patterns for both maxima; some mask a second fault (q >= max - 0.5 masks truncation in the top half-code), which other tests still kill, so the claims held; SPEC-021: on a crafted shaped file only scaled by 1000, dropping a 1 ULP step of the slack looked equivalent (the 2 ULP step was always the largest); offsetting the table made it red; and each assertion-removal mutant in the new cases survived alone and died paired with the fault it guards; SPEC-022: the binary16 conversion's own overflow check with `>=` changed to `>` at 65520 survives all 2^32 f32 patterns alone (rounding already carries 65520 to infinity) and is red paired with a lost carry, so the equivalence claim held; SPEC-023: compare's head-versus-base digest check reading the last head round in place of the first (4d) survives alone, since the within-side check makes every round equal; paired with a dropped within-side check it is killed, by the builder and the verifier, so the claim held; SPEC-024: the unreachable tetrahedral fallback returning zeros (fault 5) survives alone and is killed paired with the lost last-cell cap (builder 30 tests, verifier 34), so the claim held"
     bar: "N=3 same-outcome"
     status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-05
-    last_touched: 2026-12-11
+    last_touched: 2026-12-12
     raised_by: claude
     notes: "Related to order-mutants-first-round. Candidate addition to the verify prompt's equivalence rule: an equivalent claim lists the two-fault inputs tried. N=1. Applied in SPEC-012; the practice works. Stage-close STAGE-002 2026-12-07: watch at N=1 (one problem, one application that worked). Stage-close STAGE-003 2026-12-09: codified: applied in every STAGE-003 verify (SPEC-015 to SPEC-020) and the claims held each time; AGENTS.md section 15 mutation-pass rule."
   - id: estimate-low-by-half
     type: process-debt
     summary: "tokens_estimate at design has come in about half the actual for two specs running; the design estimate should count the oracle scripts, fuzz targets and gate cases as separate work."
-    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012); SPEC-014: 55M estimated, 57.66M actual (about 5% over); SPEC-015: 50M estimated, 26.70M actual (about half, the first over-estimate; no oracle work and one verify round); SPEC-016: 45M estimated, 43.29M actual (about 4% under, one verify round); SPEC-017: 50M estimated, 50.16M actual (on estimate, one verify round); SPEC-018: 55M estimated, 66.90M actual (about 22% over; the build ran two sessions around a STOP, and verify took two rounds); SPEC-019: 35M estimated, 27.40M actual (about 22% under, one verify round); SPEC-020: 60M estimated, 75.07M actual (about 25% over; the build ran around a STOP and a decision PR, one verify round); SPEC-021: 20M estimated, 31.31M actual (about 57% over for an S patch; the build re-pinned the crafted table once, one verify round); SPEC-022: 45M estimated, 33.96M actual (about 25% under; the build ran around a STOP and the user's decision, one verify round); SPEC-023: 45M estimated, 54.08M actual (about 20% over; one verify round with a punch list, fixed in a main-loop PR)"
+    evidence: "SPEC-010: 35M estimated, 95.27M actual; SPEC-011: 55M estimated, 108.75M actual (build alone 65.49M); SPEC-012: 50M estimated with the signal in mind, 67.29M actual (about a third over); SPEC-013: 40M estimated, 52.21M actual (about 30% over, as SPEC-012); SPEC-014: 55M estimated, 57.66M actual (about 5% over); SPEC-015: 50M estimated, 26.70M actual (about half, the first over-estimate; no oracle work and one verify round); SPEC-016: 45M estimated, 43.29M actual (about 4% under, one verify round); SPEC-017: 50M estimated, 50.16M actual (on estimate, one verify round); SPEC-018: 55M estimated, 66.90M actual (about 22% over; the build ran two sessions around a STOP, and verify took two rounds); SPEC-019: 35M estimated, 27.40M actual (about 22% under, one verify round); SPEC-020: 60M estimated, 75.07M actual (about 25% over; the build ran around a STOP and a decision PR, one verify round); SPEC-021: 20M estimated, 31.31M actual (about 57% over for an S patch; the build re-pinned the crafted table once, one verify round); SPEC-022: 45M estimated, 33.96M actual (about 25% under; the build ran around a STOP and the user's decision, one verify round); SPEC-023: 45M estimated, 54.08M actual (about 20% over; one verify round with a punch list, fixed in a main-loop PR); SPEC-024: 65M estimated, 37.34M actual (about 43% under; the build ran around a STOP and the user's recalibration, one verify round with a text-only punch list; the closed PATCH-001, 11.42M, is not counted)"
     bar: null
     status: open
     disposition_at: project-close
     first_flagged: 2026-12-05
-    last_touched: 2026-12-11
+    last_touched: 2026-12-12
     raised_by: claude
     notes: "Read `just calibration` at stage close. N=2. Stage-close STAGE-002 2026-12-07: carried to project close. just calibration: 12 of 12 transcript-measured specs under their token estimate, 6 under on size; STAGE-002 L specs ran 44.6M to 108.8M."
   - id: char-class-complement
@@ -424,12 +424,12 @@ signals:
   - id: commutative-mutant-not-a-kill
     type: lesson
     summary: "A spec's Nearest wrong behaviour list should not claim that reordering a commutative IEEE operation (addition or multiplication of non-NaN operands) changes a result; such mutants are equivalent by construction, and a verifier following the list literally would punch-list them."
-    evidence: "SPEC-015: item 3 said the lerp with its terms added in the other order fails the digest; the builder and the verifier both showed it is bit-identical (400 million random inputs plus an edge grid); SPEC-016: the spec made no such claim, and the verifier recorded the reordered lerp terms as equivalent by construction; SPEC-017: the same holds end to end, green before red passes the OCIO per-sample oracle on all 50 files because only the rounding moves, and SPEC-016's digests pin the order; SPEC-018: right-to-left and pairwise sums, the other tie precedence and a fused multiply-add all pass the OCIO oracle end to end; the digest pins them, and swapping the first two summands is equivalent by construction; SPEC-019: the reordered blends x + ((y - x) * s) and (s * (y - x)) + x survive as equivalent by construction"
+    evidence: "SPEC-015: item 3 said the lerp with its terms added in the other order fails the digest; the builder and the verifier both showed it is bit-identical (400 million random inputs plus an edge grid); SPEC-016: the spec made no such claim, and the verifier recorded the reordered lerp terms as equivalent by construction; SPEC-017: the same holds end to end, green before red passes the OCIO per-sample oracle on all 50 files because only the rounding moves, and SPEC-016's digests pin the order; SPEC-018: right-to-left and pairwise sums, the other tie precedence and a fused multiply-add all pass the OCIO oracle end to end; the digest pins them, and swapping the first two summands is equivalent by construction; SPEC-019: the reordered blends x + ((y - x) * s) and (s * (y - x)) + x survive as equivalent by construction; SPEC-024: the verifier recorded p1*w1 and both additions' operand swaps as equivalent by construction, and swapping the two middle terms (a regrouping IEEE addition does not preserve) as a real kill (11 tests)"
     bar: "N=3 same-outcome"
     status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-07
-    last_touched: 2026-12-09
+    last_touched: 2026-12-12
     raised_by: claude
     notes: "Related to equivalence-needs-two-faults. Candidate addition to the spec template's Nearest wrong behaviour guidance. N=1. Stage-close STAGE-003 2026-12-09: codified: the same outcome in SPEC-015 to SPEC-019; AGENTS.md section 15 design checklist item 10 and the mutation-pass rule."
   - id: sandbox-rejects-eval-word
@@ -457,14 +457,14 @@ signals:
   - id: runner-cpu-not-pinned
     type: lesson
     summary: "A hosted CI runner label (ubuntu-latest) does not pin a CPU model; an absolute throughput figure from one run is one sample of several machines. Record the CPU model with each figure, compare absolute numbers only on the same model, and gate on ratios from one machine."
-    evidence: "SPEC-023 round 1: docs/benchmarks.md named the x86_64 runner as a Xeon 6975P-C at 20.8 MP/s; four runs drew four CPUs (AMD EPYC 7763 14.2, Xeon Platinum 8573C 19.2, Xeon 6975P-C 20.8, AMD EPYC 9V45 24.0 MP/s for tetrahedral u16); fixed in PR #119. The same-job A/B gate was unaffected (control ratios 0.965 to 1.039)"
+    evidence: "SPEC-023 round 1: docs/benchmarks.md named the x86_64 runner as a Xeon 6975P-C at 20.8 MP/s; four runs drew four CPUs (AMD EPYC 7763 14.2, Xeon Platinum 8573C 19.2, Xeon 6975P-C 20.8, AMD EPYC 9V45 24.0 MP/s for tetrahedral u16); fixed in PR #119. The same-job A/B gate was unaffected (control ratios 0.965 to 1.039); SPEC-024: the x86_64 runner drew four models for the same code (AMD EPYC 9V74 33.7, Intel Xeon Platinum 8573C 28.5, AMD EPYC 7763 27.6, AMD EPYC 9V45 43.2 MP/s tetrahedral u16) and the aarch64 runner a Neoverse-V3 once (46.3) after Neoverse-N2 every time before; the 50 MP/s rule judged per CPU, and verify found three same-code runs missing from the per-CPU table (fixed in PR #125)"
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-11
-    last_touched: 2026-12-11
+    last_touched: 2026-12-12
     raised_by: claude
-    notes: "Related to sampled-max-is-lower-bound. Applies to SPEC-024's measurements against the 50 MP/s target. N=1."
+    notes: "Related to sampled-max-is-lower-bound. Applies to SPEC-024's measurements against the 50 MP/s target. N=1. N=2 (SPEC-024)."
   - id: sampled-max-is-lower-bound
     type: lesson
     summary: "A worst case measured over a finite set of sample points is a lower bound on the true worst case; docs and specs should state it as \"at least\" and name the sampling, not as the table's figure."
@@ -509,3 +509,25 @@ signals:
     last_touched: 2026-12-09
     raised_by: claude
     notes: "Widened by SPEC-020 to any CPU-dependent float behaviour, in lut-rs or an oracle. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-019 NaN bits, SPEC-020 ffmpeg overflow); STAGE-004's GPU export is the next likely case."
+  - id: bench-placement-false-alarm
+    type: risk
+    summary: "The same-job A/B bench gate cannot tell a change in where unchanged code sits from a real slowdown: identical parser machine code measured about 11% slower on one runner CPU when evaluation code grew beside it."
+    evidence: "SPEC-024: the x86_64 bench job drew an AMD EPYC 9V45 twice and failed parse_65 at 0.888 and 0.885 (run 48904128235); every parse function's x86_64 instructions were identical at base 03d8dbd and head 15b5978 while Lut3d::eval grew from 12 to 474 instructions; the six other x86_64 jobs and the aarch64 jobs measured parse_65 at 1.00 to 1.07; verify found the same effect on the Apple M4 Pro host, about 6% (0.928, 0.940). PATCH-001 (PR #123, closed unmerged; builder 11,419,874 tokens, Sonnet 5.5) linked the parse path into its own binary: the parse binary held no evaluation code, but 6 of 21 parser symbols still moved on Linux, and two existing self-test cases began flagging parse_65"
+    bar: null
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-12
+    last_touched: 2026-12-12
+    raised_by: claude
+    notes: "User decision 2026-12-12: the gate is unchanged and the limit is recorded in docs/benchmarks.md; a red parse_65 on a change that does not touch the parser is checked against the parser's machine code before it is believed. Link-order pinning (GNU ld, --sort-section=name) was tried on PR #123 but not measured before the PR was closed, and was judged to tie the bench to one linker. If it recurs, making parse_65 report-only or giving it its own threshold is a DEC-010 decision for the user."
+  - id: bench-selftest-exact-count
+    type: process-debt
+    summary: "The bench-bit-moved self-test case requires exactly two failing paths and prints only the first 60 lines of the gate log, which end before the comparison table, so a third path dipping under 0.90 fails the case without showing why."
+    evidence: "SPEC-024: run 48932802551's self-test failed bench-bit-moved with an empty reason (the '2 paths' match failed); the rerun passed 39 of 39; the failing log could not show the path count (verify confirmed)"
+    bar: null
+    status: open
+    disposition_at: project-close
+    first_flagged: 2026-12-12
+    last_touched: 2026-12-12
+    raised_by: claude
+    notes: "Candidate fix: check that the two u16 paths report 'output changed' without requiring an exact path count, and print the comparison table (the grep the passing branch uses) on failure."
