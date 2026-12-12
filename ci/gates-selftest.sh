@@ -545,7 +545,18 @@ long_case_short() {
     long_begin "$id" || return 0
     long_clean_chunk "$id" 1 "$dir.ok" || return 0
     long_clean_chunk "$id" 2 "$dir.ok" || return 0
-    reported=$(awk -F= '$1 == "fuzzed_seconds" { sum += $2 } END { printf "%d\n", sum }' "$dir.ok/parse-1.stats" "$dir.ok/parse-2.stats")
+    # The seconds libFuzzer itself reported ("Done N runs in S second(s)"), which exceed the 10
+    # requested, so a record or a summary that used the request would be short of them.
+    reported=0
+    for k in 1 2; do
+        done_seconds=$(sed -n 's/^Done [0-9]* runs in \([0-9]*\) second.*$/\1/p' "$dir.ok/chunk-$k.log")
+        record_seconds=$(sed -n 's/^fuzzed_seconds=//p' "$dir.ok/parse-$k.stats")
+        if [ -z "$done_seconds" ] || [ "$done_seconds" != "$record_seconds" ]; then
+            long_fail "$id" "chunk $k: the record says $record_seconds s fuzzed, libFuzzer's log says '$done_seconds'" "$dir.ok/parse-$k.stats"
+            return 0
+        fi
+        reported=$((reported + done_seconds))
+    done
     long_summary_green "$id" "$dir.ok" 2 FUZZ_REQUIRED_SECONDS="$reported" || return 0
     long_summary_red "$id" "$dir.ok" 'TOO FEW SECONDS' \
         "^fuzz-summary: parse TOO FEW SECONDS: $reported s fuzzed, $((reported + 1)) s required\$" \

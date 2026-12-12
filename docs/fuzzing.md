@@ -56,7 +56,7 @@ target with a longer time, so it has the same flags, the same memory bound and t
   17280. From a terminal: `gh workflow run fuzz-long.yml --ref main`. It takes about 25 hours, because
   the five chunks of a target run one after another.
 - **Trial run:** a push to a branch named `fuzz-long/<anything>` runs the same workflow with 60-second
-  chunks (about 25 minutes in all). That shows the wiring (the artifacts between jobs, the matrix and the
+  chunks (about 15 minutes in all). That shows the wiring (the artifacts between jobs, the matrix and the
   summary) without a 24-hour run. Never merge such a branch.
 
 ### Reading the summary

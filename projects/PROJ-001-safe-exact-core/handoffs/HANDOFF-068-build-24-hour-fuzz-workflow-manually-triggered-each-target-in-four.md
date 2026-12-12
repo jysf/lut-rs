@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-11
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed
 
 task:
   spec_id: SPEC-025
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed
+  agent: claude-sonnet-5-5
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: estimate
+  tokens_total: 450000
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: feat/spec-025-fuzz-long
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-12
+  notes: "tokens_total is an estimate (a floor): the subagent could not read its own transcript; no cost.sessions entry written."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -132,54 +132,44 @@ If you cannot complete the task:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
-
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-025-fuzz-long` (the PR is opened as a draft until verify; its number is in the report and in `handback.pr` once known)
+- **Completed at:** 2026-12-12
+- **All acceptance criteria met?** yes, except the full 24-hour run on main (the orchestrator dispatches it after the merge).
+- **Red evidence (commit 7c179a6, tests first):** against the old script all four cases were red: `FAIL fuzz-long-<case>: chunk 1 passed, but FUZZ_STATS wrote no record` for crash, chain-broken, missing-chunk and short, `0 passed, 4 failed`. After the implementation all four pass, and the 14 existing `fuzz-*` cases pass unchanged (18 passed).
+- **Mutants (each run against its case from a scratch copy, then discarded):** summary reads requested seconds (short: red, 20 s vs 22 s); record writes the request as fuzzed seconds (short: red, record 10 vs libFuzzer log 11); corpus_start taken from the tier-1 INFO line (chain-broken control red, 70 vs 965); chain check removed (chain-broken: violation passes, so red); missing chunk skipped (missing-chunk: violation passes, so red); crash branch disabled, and crash looked for only in the last chunk (crash: reports MISSING, not CRASH, so red); crash record not written; crash recorded as clean (crash: record is not result=crash). Items by reading: another target's total (every array is keyed by target), a crashed chunk's seconds counted (a crash is printed alone), a duplicate record overwriting a crash (a duplicate fails as DUPLICATE), FUZZ_STATS unset changing output (one `fuzz_target` function with the same text; the existing cases pass), a stats write failure ignored (checked by hand: an unwritable FUZZ_STATS fails the gate), flags differing in a chunk (one definition; the chunk log shows the same flags), and the workflow items (fail-fast false, `!cancelled()`, timeout 330, summary `always()`; shown by the trials).
+- **GitHub trials (60-second chunks, 13.5 minutes each):** green `fuzz-long/trial-green`, run 48951327412: every target `clean, 305 s in 5 chunks`; parse corpus_start/corpus_end per chunk 0/831, 831/2302, 2302/3314, 3314/4132, 4132/4561, each start equal to the previous end. Crash `fuzz-long/trial-crash`, run 48951345130 (parse_structured panics on every input, planted in its own commit): summary `parse_structured CRASH in chunk 1 (crash-da39a3ee5e6b4b0d3255bfef95601890afd80709)`, the other four `clean, 305 s in 5 chunks`, run red; artifact `crash-parse_structured-1` uploaded. Both branches deleted from the remote.
+- **Checks:** `just gates`, `just validate` and `just decisions-index --check` pass locally.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 450000 (estimate, a floor)
+- **Estimated USD:** null
+- **Duration (minutes):** about 150
+- **Source of the number:** estimate; the subagent cannot read its own transcript
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The record writes `result=crash` plus a separate `crash_file=<name>` line (`none` when the failed run left no artifact) instead of one `result` value holding both.
+  - Test edit after tests-first: `fuzz-long-short` takes the "reported" seconds from libFuzzer's `Done` line in the chunk log and checks that the record agrees (the first version summed the record's own field, so a writer that stored the request survived; found by a mutant).
+  - The workflow file is generated from one template (five identical jobs); the generator is not committed.
+  - The summary job also fails when any chunk job failed (a memory bound or lock failure leaves a clean record).
+  - `docs/fuzzing.md` and `guidance/toolchain-brief.md` added; README untouched (it names no fuzzing evidence).
+- **Follow-up work identified:** none.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The shape of the `result` field (one value holding a file name).
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Take the short case's seconds from the log from the start.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — none
