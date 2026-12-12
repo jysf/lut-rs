@@ -169,8 +169,8 @@ sits from a real slowdown, by about 11% on `parse_65`. A red `parse_65` on a cha
 touch the parser is checked against the parser's machine code before it is believed. Linking the
 parse path into its own binary did not remove the effect on Linux (6 of 21 parser symbols still
 moved when evaluation code grew), and pinning the link order would tie the bench to one linker, so
-the gate is left as it is. This pull request was merged with the x86_64 `bench` check red on this
-finding (user decision 2026-12-12). If `parse_65` raises false alarms again, making it report-only
+the gate is left as it is, and SPEC-024 goes ahead on this finding even where its x86_64 `bench`
+check is red (user decision 2026-12-12). If `parse_65` raises false alarms again, making it report-only
 or giving it its own threshold is a DEC-010 decision.
 
 Tetrahedral `u16` on the EPYC 9V45: 43.2 and 42.2 MP/s (1.89x), under the dropped 50 MP/s figure
