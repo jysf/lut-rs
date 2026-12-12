@@ -217,7 +217,7 @@ gate_bench() {
     run git worktree add --detach "$bench_tmp/base" "$base"
     rm -rf "$bench_tmp/base/bench"
     mkdir "$bench_tmp/base/bench"
-    cp bench/Cargo.toml bench/Cargo.lock "$bench_tmp/base/bench/"
+    cp bench/Cargo.toml bench/Cargo.lock bench/build.rs "$bench_tmp/base/bench/"
     cp -R bench/src "$bench_tmp/base/bench/src"
     # No --locked: the lock names only lut-rs, whose version may differ at the base commit.
     if ! run cargo build --release --manifest-path "$bench_tmp/base/bench/Cargo.toml"; then
