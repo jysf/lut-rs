@@ -82,6 +82,7 @@ A framing probe (2026-12-09, Apple M4 Pro, one core, 4 MP, 33-cubed table, the c
 - Benchmarks (LUT-010): the harness, the CI jobs, the baselines and the regression gate.
 - Throughput optimisation within DEC-003 and DEC-006: loop structure, hoisted per-table invariants, bounds-check elimination by construction, and the integer conversion. The digests are the guard.
 - The 24-hour fuzz workflow.
+- A raw-video example and a docs section on using the apply paths on video (no library change).
 - The v0.1 release spec (`just new-release-spec`).
 
 ### Explicitly out of scope
@@ -100,9 +101,10 @@ Ordered. IDs are assigned by `just frame-stage STAGE-004` once you confirm the l
 - [x] SPEC-023 (shipped on 2026-12-11) [M] Benchmarks (LUT-010): a std-only `bench/` crate over the brief's four paths plus `u8`, CI jobs on x86_64 and aarch64, and a same-job A/B regression gate against the base commit (fails over 10% slower or any moved output bit), shown red by three self-test cases; first x86-64 tetrahedral `u16` measurement 20.8 MP/s on a Xeon 6975P-C (14.2 to 24.0 across four runner CPUs) against the 50 MP/s target: not met, reported for SPEC-024
 - [x] SPEC-024 (shipped on 2026-12-12) [M] Throughput optimisation: tetrahedral from its four corners with a branch-free case table, every digest unchanged; tetrahedral `u16` 1.7x to 2.0x on CI (27.6 to 43.2 MP/s on four x86_64 runner CPU models, about 94 on the host); 50 MP/s not reached, and DEC-010 recalibrated to record per-CPU figures with no absolute target; `parse_65` code placement recorded as a known gate limit
 - [ ] SPEC-025 (design) [M] 24-hour fuzz workflow: manually triggered, each of the five targets in five chained jobs of 17,280 s carrying the corpus as an artifact (a hosted job stops at 6 hours, setup included), a `fuzz-summary` gate with one line per target, shown red on a crash, a broken chain, a missing chunk and too few seconds; the full run on main follows the merge
+- [ ] SPEC-027 (frame) [S] Raw video example: a std-only example that applies a `.cube` with `apply_u16` to `rgb48le` frames piped from and to ffmpeg, and a docs section on video (when ffmpeg's own `lut3d` is enough; row stride, YUV and video range left to the caller); no change to `src/`
 - [ ] SPEC-026 (frame) [M] v0.1 release: the pre-flight checklist, every project success criterion checked with evidence, docs led by the numeric contract and the encoding note, changelog, crate metadata, `cargo package` contents and `cargo publish --dry-run`; ends with the commands for the user to publish and tag
 
-**Count:** 4 shipped / 2 active / 0 pending
+**Count:** 4 shipped / 3 active / 0 pending
 
 ## Design Notes
 
