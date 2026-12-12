@@ -1,0 +1,562 @@
+# The 24-hour fuzz run (SPEC-025, DEC-010, DEC-014): every fuzz target for 5 x chunk_seconds, as
+# five chained jobs per target. A hosted job is cancelled after 6 hours including checkout, the
+# toolchain, cargo-fuzz and the AddressSanitizer build, so four 6-hour chunks cannot fit; five
+# chunks of 17,280 s (4.8 hours) fuzz 86,400 s per target and leave about an hour of headroom.
+#
+# Each chunk is `ci/gates.sh fuzz` on one target, so it runs the 10-minute gate's command, flags,
+# memory bound and lock and tier-1 checks, only longer. The corpus a chunk ended with is uploaded and
+# the next chunk starts from it; nothing minimises or merges it in between. The `summary` job reads
+# every chunk's stats record and is the judge: `ci/gates.sh fuzz-summary`.
+#
+# Run it by hand: Actions, "fuzz-long", Run workflow (the default chunk is 17,280 s), or
+# `gh workflow run fuzz-long.yml`. A push to a branch named fuzz-long/** runs it with 60-second
+# chunks, so the wiring can be shown without a 24-hour run. docs/fuzzing.md says how to read it.
+#
+# This file is five copies of one job, `chunk-1` to `chunk-5`; they differ only in the number.
+name: fuzz-long
+
+on:
+  workflow_dispatch:
+    inputs:
+      chunk_seconds:
+        description: Seconds each target is fuzzed in each of the five chunks
+        type: string
+        default: '17280'
+  push:
+    branches: ['fuzz-long/**']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  # The dispatch input, or 60 s on a push to a fuzz-long/** branch.
+  CHUNK_SECONDS: ${{ inputs.chunk_seconds || '60' }}
+
+# One run per ref at a time, and a run is never cancelled by a newer one: it is evidence.
+concurrency:
+  group: fuzz-long-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  chunk-1:
+    name: chunk 1 (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
+    # under GitHub's 6-hour limit (360 minutes).
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [parse, parse_structured, parse_write_parse, eval, apply]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install the fuzz toolchain (DEC-014)
+        run: rustup toolchain install nightly-2026-07-11 --profile minimal
+
+      - name: Install cargo-fuzz@0.13.2
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      # The gate, as the 10-minute job runs it, with one target and the chunk seconds.
+      - name: fuzz (chunk 1)
+        env:
+          FUZZ_TARGETS: ${{ matrix.target }}
+          FUZZ_SECONDS: ${{ env.CHUNK_SECONDS }}
+          FUZZ_CHUNK: 1
+          FUZZ_STATS: fuzz-stats/${{ matrix.target }}-1.stats
+        run: ./ci/gates.sh fuzz
+
+      - name: Upload the stats record
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stats-${{ matrix.target }}-1
+          path: fuzz-stats/${{ matrix.target }}-1.stats
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload the corpus
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corpus-${{ matrix.target }}-1
+          path: fuzz/corpus/${{ matrix.target }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload the crashing inputs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}-1
+          path: fuzz/artifacts/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  chunk-2:
+    name: chunk 2 (${{ matrix.target }})
+    needs: chunk-1
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
+    # under GitHub's 6-hour limit (360 minutes).
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [parse, parse_structured, parse_write_parse, eval, apply]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the stats of chunk 1
+        id: previous_stats
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stats-${{ matrix.target }}-1
+          path: previous-stats
+
+      - name: Download the corpus chunk 1 ended with
+        id: previous_corpus
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corpus-${{ matrix.target }}-1
+          path: fuzz/corpus/${{ matrix.target }}
+
+      # A target whose earlier chunk crashed, or has no record or corpus, is not fuzzed: it writes no
+      # record, and the summary reports it.
+      - name: Check that chunk 1 left something to carry on from
+        id: carry
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if ! ls previous-stats/*.stats >/dev/null 2>&1; then
+            echo "::warning::$TARGET: no stats record from chunk 1, so chunk 2 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif ! grep -q '^result=clean$' previous-stats/*.stats; then
+            echo "::warning::$TARGET: chunk 1 did not end clean, so chunk 2 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$(ls "fuzz/corpus/$TARGET" 2>/dev/null)" ]; then
+            echo "::warning::$TARGET: no corpus from chunk 1, so chunk 2 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install the fuzz toolchain (DEC-014)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: rustup toolchain install nightly-2026-07-11 --profile minimal
+
+      - name: Install cargo-fuzz@0.13.2
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      # The gate, as the 10-minute job runs it, with one target and the chunk seconds.
+      - name: fuzz (chunk 2)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        env:
+          FUZZ_TARGETS: ${{ matrix.target }}
+          FUZZ_SECONDS: ${{ env.CHUNK_SECONDS }}
+          FUZZ_CHUNK: 2
+          FUZZ_STATS: fuzz-stats/${{ matrix.target }}-2.stats
+        run: ./ci/gates.sh fuzz
+
+      - name: Upload the stats record
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stats-${{ matrix.target }}-2
+          path: fuzz-stats/${{ matrix.target }}-2.stats
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload the corpus
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corpus-${{ matrix.target }}-2
+          path: fuzz/corpus/${{ matrix.target }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload the crashing inputs
+        if: ${{ failure() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}-2
+          path: fuzz/artifacts/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  chunk-3:
+    name: chunk 3 (${{ matrix.target }})
+    needs: chunk-2
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
+    # under GitHub's 6-hour limit (360 minutes).
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [parse, parse_structured, parse_write_parse, eval, apply]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the stats of chunk 2
+        id: previous_stats
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stats-${{ matrix.target }}-2
+          path: previous-stats
+
+      - name: Download the corpus chunk 2 ended with
+        id: previous_corpus
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corpus-${{ matrix.target }}-2
+          path: fuzz/corpus/${{ matrix.target }}
+
+      # A target whose earlier chunk crashed, or has no record or corpus, is not fuzzed: it writes no
+      # record, and the summary reports it.
+      - name: Check that chunk 2 left something to carry on from
+        id: carry
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if ! ls previous-stats/*.stats >/dev/null 2>&1; then
+            echo "::warning::$TARGET: no stats record from chunk 2, so chunk 3 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif ! grep -q '^result=clean$' previous-stats/*.stats; then
+            echo "::warning::$TARGET: chunk 2 did not end clean, so chunk 3 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$(ls "fuzz/corpus/$TARGET" 2>/dev/null)" ]; then
+            echo "::warning::$TARGET: no corpus from chunk 2, so chunk 3 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install the fuzz toolchain (DEC-014)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: rustup toolchain install nightly-2026-07-11 --profile minimal
+
+      - name: Install cargo-fuzz@0.13.2
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      # The gate, as the 10-minute job runs it, with one target and the chunk seconds.
+      - name: fuzz (chunk 3)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        env:
+          FUZZ_TARGETS: ${{ matrix.target }}
+          FUZZ_SECONDS: ${{ env.CHUNK_SECONDS }}
+          FUZZ_CHUNK: 3
+          FUZZ_STATS: fuzz-stats/${{ matrix.target }}-3.stats
+        run: ./ci/gates.sh fuzz
+
+      - name: Upload the stats record
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stats-${{ matrix.target }}-3
+          path: fuzz-stats/${{ matrix.target }}-3.stats
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload the corpus
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corpus-${{ matrix.target }}-3
+          path: fuzz/corpus/${{ matrix.target }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload the crashing inputs
+        if: ${{ failure() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}-3
+          path: fuzz/artifacts/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  chunk-4:
+    name: chunk 4 (${{ matrix.target }})
+    needs: chunk-3
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
+    # under GitHub's 6-hour limit (360 minutes).
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [parse, parse_structured, parse_write_parse, eval, apply]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the stats of chunk 3
+        id: previous_stats
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stats-${{ matrix.target }}-3
+          path: previous-stats
+
+      - name: Download the corpus chunk 3 ended with
+        id: previous_corpus
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corpus-${{ matrix.target }}-3
+          path: fuzz/corpus/${{ matrix.target }}
+
+      # A target whose earlier chunk crashed, or has no record or corpus, is not fuzzed: it writes no
+      # record, and the summary reports it.
+      - name: Check that chunk 3 left something to carry on from
+        id: carry
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if ! ls previous-stats/*.stats >/dev/null 2>&1; then
+            echo "::warning::$TARGET: no stats record from chunk 3, so chunk 4 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif ! grep -q '^result=clean$' previous-stats/*.stats; then
+            echo "::warning::$TARGET: chunk 3 did not end clean, so chunk 4 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$(ls "fuzz/corpus/$TARGET" 2>/dev/null)" ]; then
+            echo "::warning::$TARGET: no corpus from chunk 3, so chunk 4 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install the fuzz toolchain (DEC-014)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: rustup toolchain install nightly-2026-07-11 --profile minimal
+
+      - name: Install cargo-fuzz@0.13.2
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      # The gate, as the 10-minute job runs it, with one target and the chunk seconds.
+      - name: fuzz (chunk 4)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        env:
+          FUZZ_TARGETS: ${{ matrix.target }}
+          FUZZ_SECONDS: ${{ env.CHUNK_SECONDS }}
+          FUZZ_CHUNK: 4
+          FUZZ_STATS: fuzz-stats/${{ matrix.target }}-4.stats
+        run: ./ci/gates.sh fuzz
+
+      - name: Upload the stats record
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stats-${{ matrix.target }}-4
+          path: fuzz-stats/${{ matrix.target }}-4.stats
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload the corpus
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corpus-${{ matrix.target }}-4
+          path: fuzz/corpus/${{ matrix.target }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload the crashing inputs
+        if: ${{ failure() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}-4
+          path: fuzz/artifacts/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  chunk-5:
+    name: chunk 5 (${{ matrix.target }})
+    needs: chunk-4
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
+    # under GitHub's 6-hour limit (360 minutes).
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [parse, parse_structured, parse_write_parse, eval, apply]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the stats of chunk 4
+        id: previous_stats
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stats-${{ matrix.target }}-4
+          path: previous-stats
+
+      - name: Download the corpus chunk 4 ended with
+        id: previous_corpus
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corpus-${{ matrix.target }}-4
+          path: fuzz/corpus/${{ matrix.target }}
+
+      # A target whose earlier chunk crashed, or has no record or corpus, is not fuzzed: it writes no
+      # record, and the summary reports it.
+      - name: Check that chunk 4 left something to carry on from
+        id: carry
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if ! ls previous-stats/*.stats >/dev/null 2>&1; then
+            echo "::warning::$TARGET: no stats record from chunk 4, so chunk 5 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif ! grep -q '^result=clean$' previous-stats/*.stats; then
+            echo "::warning::$TARGET: chunk 4 did not end clean, so chunk 5 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$(ls "fuzz/corpus/$TARGET" 2>/dev/null)" ]; then
+            echo "::warning::$TARGET: no corpus from chunk 4, so chunk 5 does not run"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install the fuzz toolchain (DEC-014)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: rustup toolchain install nightly-2026-07-11 --profile minimal
+
+      - name: Install cargo-fuzz@0.13.2
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      # The gate, as the 10-minute job runs it, with one target and the chunk seconds.
+      - name: fuzz (chunk 5)
+        if: ${{ steps.carry.outputs.run == 'true' }}
+        env:
+          FUZZ_TARGETS: ${{ matrix.target }}
+          FUZZ_SECONDS: ${{ env.CHUNK_SECONDS }}
+          FUZZ_CHUNK: 5
+          FUZZ_STATS: fuzz-stats/${{ matrix.target }}-5.stats
+        run: ./ci/gates.sh fuzz
+
+      - name: Upload the stats record
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stats-${{ matrix.target }}-5
+          path: fuzz-stats/${{ matrix.target }}-5.stats
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload the corpus
+        if: ${{ always() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corpus-${{ matrix.target }}-5
+          path: fuzz/corpus/${{ matrix.target }}
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload the crashing inputs
+        if: ${{ failure() && steps.carry.outputs.run == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}-5
+          path: fuzz/artifacts/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # The judge. It runs after every chunk, red or not, and reads whatever stats records exist: a crash,
+  # a missing chunk, a broken chain or too few seconds fails it, naming the target (SPEC-025).
+  summary:
+    name: summary (one line per target)
+    needs: [chunk-1, chunk-2, chunk-3, chunk-4, chunk-5]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download every stats record
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: stats-*
+          merge-multiple: true
+          path: fuzz-stats
+
+      - name: fuzz-summary
+        run: |
+          case "$CHUNK_SECONDS" in
+            '' | *[!0-9]*) echo "chunk_seconds must be a number, got: $CHUNK_SECONDS"; exit 1 ;;
+          esac
+          mkdir -p fuzz-stats
+          status=0
+          FUZZ_STATS_DIR=fuzz-stats FUZZ_CHUNKS=5 FUZZ_REQUIRED_SECONDS=$((5 * CHUNK_SECONDS)) \
+            ./ci/gates.sh fuzz-summary > fuzz-summary.txt 2>&1 || status=$?
+          cat fuzz-summary.txt
+          {
+            echo '### fuzz-long summary'
+            echo
+            echo '```'
+            cat fuzz-summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # A chunk job that failed for a reason the stats do not show (the memory bound, the lock or the
+      # tier-1 corpus check) still fails the run.
+      - name: A chunk job failed
+        if: ${{ always() && contains(needs.*.result, 'failure') }}
+        run: |
+          echo "a chunk job failed; see its log"
+          exit 1
