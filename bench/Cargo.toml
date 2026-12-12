@@ -4,6 +4,8 @@ version = "0.0.0"
 edition = "2024"
 # Benchmark tooling (SPEC-023, DEC-010): never published or linked into lut-rs.
 publish = false
+# `cargo run` without --bin runs the evaluation binary; the parse binary is `lut-rs-bench-parse`.
+default-run = "lut-rs-bench"
 
 [dependencies]
 # The only dependency: the library under measurement. No external crate (DEC-001).

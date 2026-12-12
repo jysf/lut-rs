@@ -1,5 +1,10 @@
 //! The fixed workload and the timed runs (SPEC-023, DEC-010): six apply paths on a 33-cubed table
 //! and the parse of a 65-cubed file, all deterministic.
+//!
+//! The two halves are separate functions of one module so that two binaries can run them apart
+//! (PATCH-001): `lut-rs-bench` runs [`measure_apply`] and `lut-rs-bench-parse` runs
+//! [`measure_parse`]. The parse half must not name any apply or evaluation code of the library, or
+//! the parse binary would contain it again; `ci/gates-selftest.sh` (`bench-parse-isolated`) checks.
 
 use lut_rs::{
     Apply, ApplyError, Body, Cube, Dialect, Domain, Interp, Layout, Lut3d, ParseOptions, Precision,
@@ -37,13 +42,12 @@ pub const PATHS: [&str; 7] = [
     "parse_65",
 ];
 
-/// The inputs of every path.
+/// The inputs of the six apply paths.
 pub struct Inputs {
     pub cube: Cube,
     pub u16s: Vec<u16>,
     pub u8s: Vec<u8>,
     pub f32s: Vec<f32>,
-    pub text: String,
 }
 
 /// One result line.
@@ -80,11 +84,11 @@ fn table_fn([r, g, b]: [f32; 3]) -> [f32; 3] {
     [g * g, r * 0.7 + b * 0.3, (1.0 - r) * b]
 }
 
-/// Builds the inputs.
+/// Builds the inputs of the apply paths.
 ///
 /// # Errors
 ///
-/// A table that does not build, or a written 65-cubed file whose length is not the pinned one.
+/// A table that does not build.
 pub fn inputs() -> Result<Inputs, String> {
     let table =
         Lut3d::bake(APPLY_SIZE, Domain::default(), table_fn).map_err(|e| format!("bake: {e:?}"))?;
@@ -103,6 +107,20 @@ pub fn inputs() -> Result<Inputs, String> {
     let u8s: Vec<u8> = u16s.iter().map(|&v| (v >> 8) as u8).collect();
     let f32s: Vec<f32> = u16s.iter().map(|&v| f32::from(v) / 65535.0).collect();
 
+    Ok(Inputs {
+        cube: Cube::new(Body::D3(table)),
+        u16s,
+        u8s,
+        f32s,
+    })
+}
+
+/// Builds the text the parse path reads: a written 65-cubed table.
+///
+/// # Errors
+///
+/// A table that does not build, or a written file whose length is not the pinned one.
+pub fn parse_text() -> Result<String, String> {
     let big = Lut3d::bake(PARSE_SIZE, Domain::default(), table_fn)
         .map_err(|e| format!("bake {PARSE_SIZE}: {e:?}"))?;
     let options = WriteOptions {
@@ -117,13 +135,7 @@ pub fn inputs() -> Result<Inputs, String> {
         ));
     }
 
-    Ok(Inputs {
-        cube: Cube::new(Body::D3(table)),
-        u16s,
-        u8s,
-        f32s,
-        text,
-    })
+    Ok(text)
 }
 
 /// The seconds `elapsed` took, as an error if the clock did not move.
@@ -203,15 +215,15 @@ fn time_parse(text: &str, reps: usize) -> Result<(f64, u64), String> {
     Ok((best, digest))
 }
 
-/// Measures every path, in the order of [`PATHS`]: one warm-up, then `reps` timed repetitions,
-/// the best kept.
+/// Measures the six apply paths, in the order of [`PATHS`]: one warm-up, then `reps` timed
+/// repetitions, the best kept.
 ///
 /// # Errors
 ///
-/// Any apply or parse that returns an error.
-pub fn measure(inputs: &Inputs, reps: usize) -> Result<Vec<Line>, String> {
+/// Any apply that returns an error.
+pub fn measure_apply(inputs: &Inputs, reps: usize) -> Result<Vec<Line>, String> {
     let cube = &inputs.cube;
-    let [t_u16, t_u8, t_f32, l_u16, l_u8, l_f32, parse_path] = PATHS;
+    let [t_u16, t_u8, t_f32, l_u16, l_u8, l_f32, _] = PATHS;
     let groups = [
         (Interp::Tetrahedral, [t_u16, t_u8, t_f32]),
         (Interp::Trilinear, [l_u16, l_u8, l_f32]),
@@ -240,14 +252,22 @@ pub fn measure(inputs: &Inputs, reps: usize) -> Result<Vec<Line>, String> {
             digest: fnv1a(out.iter().flat_map(|v| v.to_le_bytes())),
         });
     }
-    let (rate, digest) = time_parse(&inputs.text, reps)?;
-    lines.push(Line {
-        path: parse_path,
+    Ok(lines)
+}
+
+/// Measures the parse path (the last of [`PATHS`]) the same way.
+///
+/// # Errors
+///
+/// A parse that returns an error.
+pub fn measure_parse(text: &str, reps: usize) -> Result<Line, String> {
+    let (rate, digest) = time_parse(text, reps)?;
+    Ok(Line {
+        path: PATHS[6],
         rate,
         unit: "MB/s",
         digest,
-    });
-    Ok(lines)
+    })
 }
 
 #[cfg(test)]
@@ -269,6 +289,15 @@ mod tests {
         0xa1b7_c5a5_d0b8_fb0c, // parse_65
     ];
 
+    /// The seven lines, as the two binaries together print them: apply paths, then parse.
+    fn measure_all(reps: usize) -> Vec<Line> {
+        let inputs = inputs().expect("the inputs build");
+        let mut lines = measure_apply(&inputs, reps).expect("the apply paths run");
+        let text = parse_text().expect("the text builds");
+        lines.push(measure_parse(&text, reps).expect("the parse runs"));
+        lines
+    }
+
     #[test]
     fn fnv1a_known_vectors() {
         assert_eq!(fnv1a([]), 0xcbf2_9ce4_8422_2325);
@@ -286,7 +315,8 @@ mod tests {
         assert_eq!(inputs.u16s.len(), 3 * PIXELS);
         assert_eq!(inputs.u8s.len(), 3 * PIXELS);
         assert_eq!(inputs.f32s.len(), 3 * PIXELS);
-        assert_eq!(inputs.text.len(), 7_414_890);
+        let text = parse_text().expect("the text builds");
+        assert_eq!(text.len(), 7_414_890);
         assert_eq!(
             fnv1a(inputs.u16s.iter().flat_map(|v| v.to_le_bytes())),
             U16_INPUT_DIGEST
@@ -296,21 +326,19 @@ mod tests {
             fnv1a(inputs.f32s.iter().flat_map(|v| v.to_le_bytes())),
             F32_INPUT_DIGEST
         );
-        assert_eq!(fnv1a(inputs.text.bytes()), TEXT_DIGEST);
+        assert_eq!(fnv1a(text.bytes()), TEXT_DIGEST);
     }
 
     #[test]
     fn workload_outputs_pinned() {
-        let inputs = inputs().expect("the inputs build");
-        let lines = measure(&inputs, 1).expect("the workload runs");
+        let lines = measure_all(1);
         let digests: Vec<u64> = lines.iter().map(|l| l.digest).collect();
         assert_eq!(digests, OUTPUT_DIGESTS);
     }
 
     #[test]
     fn run_output_format() {
-        let inputs = inputs().expect("the inputs build");
-        let lines = measure(&inputs, 1).expect("the workload runs");
+        let lines = measure_all(1);
         assert_eq!(lines.len(), 7);
         for (line, path) in lines.iter().zip(PATHS) {
             let text = line.format();

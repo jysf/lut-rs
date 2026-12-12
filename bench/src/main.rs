@@ -1,11 +1,14 @@
-//! `lut-rs-bench`: the benchmark harness and the regression gate's decision (SPEC-023, DEC-010).
+//! `lut-rs-bench`: the evaluation half of the benchmark harness and the regression gate's decision
+//! (SPEC-023, DEC-010).
 //!
-//! - `lut-rs-bench run` prints one result line per path to stdout.
+//! - `lut-rs-bench run` prints one result line per apply path to stdout. The parse path is in the
+//!   binary `lut-rs-bench-parse`, so that evaluation code cannot move it (PATCH-001).
 //! - `lut-rs-bench compare <dir>` reads `base-*.tsv` and `head-*.tsv` from `<dir>`, prints the
 //!   report and exits 0 (pass), 1 (fail) or 2 (malformed input or usage).
 
 mod compare;
-mod workload;
+
+use lut_rs_bench::workload;
 
 use std::fs;
 use std::path::Path;
@@ -32,9 +35,10 @@ fn main() -> ExitCode {
     ExitCode::from(code)
 }
 
-/// Runs the workload once and prints the result lines, and nothing else, to stdout.
+/// Runs the apply paths once and prints the result lines, and nothing else, to stdout.
 fn run() -> u8 {
-    let result = workload::inputs().and_then(|inputs| workload::measure(&inputs, workload::REPS));
+    let result =
+        workload::inputs().and_then(|inputs| workload::measure_apply(&inputs, workload::REPS));
     match result {
         Ok(lines) => {
             for line in lines {

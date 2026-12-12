@@ -202,11 +202,14 @@ gate_bench() {
     run cargo clippy --locked --all-targets --manifest-path bench/Cargo.toml -- -D warnings || checks=1
     run cargo test --locked --release --manifest-path bench/Cargo.toml || checks=1
 
-    # The head binary, from the checkout as it is (working-tree changes included).
+    # The head binaries, from the checkout as it is (working-tree changes included). There are two
+    # (PATCH-001): `lut-rs-bench` runs the six apply paths and `lut-rs-bench-parse` runs parse_65, so
+    # that a change to evaluation code cannot move the parser inside one binary.
     run cargo build --locked --release --manifest-path bench/Cargo.toml
     head_bin=$PWD/bench/target/release/lut-rs-bench
+    head_parse_bin=$PWD/bench/target/release/lut-rs-bench-parse
 
-    # The base binary: the base commit's library with the head's bench sources, so both binaries
+    # The base binaries: the base commit's library with the head's bench sources, so both sides
     # run the same workload code and the base commit needs no bench crate of its own.
     bench_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-bench.XXXXXX")
     trap bench_cleanup EXIT
@@ -222,9 +225,11 @@ gate_bench() {
         return 1
     fi
     base_bin=$bench_tmp/base/bench/target/release/lut-rs-bench
+    base_parse_bin=$bench_tmp/base/bench/target/release/lut-rs-bench-parse
 
     # Interleaved: odd rounds run base then head, even rounds head then base, so a drift in the
-    # machine's speed over the job falls on both sides alike.
+    # machine's speed over the job falls on both sides alike. A side's turn runs both of its binaries,
+    # the apply binary and then the parse binary, into one result file.
     rm -rf "$BENCH_RESULTS"
     mkdir -p "$BENCH_RESULTS"
     round=1
@@ -237,11 +242,14 @@ gate_bench() {
         for side in $order; do
             if [ "$side" = base ]; then
                 bin=$base_bin
+                parse_bin=$base_parse_bin
             else
                 bin=$head_bin
+                parse_bin=$head_parse_bin
             fi
             printf 'bench: round %s, %s\n' "$round" "$side"
             "$bin" run >"$BENCH_RESULTS/$side-$round.tsv"
+            "$parse_bin" run >>"$BENCH_RESULTS/$side-$round.tsv"
         done
         round=$((round + 1))
     done

@@ -28,7 +28,33 @@ Fixed and deterministic, so two runs on any machine do the same work.
   the parse, over the `f32` bits of the parsed table). The unit tests of `bench/src/workload.rs`
   pin the digests of the inputs and of the seven outputs, on both architectures in CI.
 
-`lut-rs-bench run` prints one line per path, `<path>\t<rate>\t<unit>\t<digest>`, and nothing else.
+Two binaries run the paths (PATCH-001). `lut-rs-bench run` prints the six apply lines and
+`lut-rs-bench-parse run` prints the `parse_65` line, each `<path>\t<rate>\t<unit>\t<digest>` and
+nothing else. They share the workload code in `bench/src/workload.rs` (a library target), and
+`lut-rs-bench` also has `compare`.
+
+### Why the parse path has a binary of its own
+
+Some CPUs are sensitive to where code sits. In one binary, a change to evaluation code moves the
+unchanged parser, and the standard library's `f32` parsing it calls, to other addresses, and the
+gate can report a slowdown on `parse_65` that the change did not cause. On pull request #122
+(SPEC-024, which changes no parser code) an AMD EPYC 9V45 runner failed `parse_65` twice at 0.888
+and 0.885, each side steady over its five rounds, while the same code measured 1.00 to 1.07 on five
+other x86_64 jobs and both aarch64 jobs. The parse binary references no evaluation or apply code, so
+the linker's dead-code removal (`--gc-sections`, the default for Rust on Linux and macOS) leaves all
+of it out, and a change to evaluation code cannot move the parser. The reverse holds too: the apply
+binary no longer contains the parse workload.
+
+The gate builds and runs both binaries on each side, in each round (see below), and writes their
+lines to one result file per side, so `compare`, its thresholds and the result files are unchanged.
+The gate self-test shows the split with `nm`: `bench-parse-isolated` (the parse binary holds no
+evaluation or apply symbol) and `bench-parse-placement` (the parse functions keep their addresses
+when the evaluation code of a copy grows).
+
+**Known limit.** The split separates the parser from evaluation code. Placement within one family
+can still move: a change to the tetrahedral code can move the trilinear code, and so move a
+trilinear path's ratio. Function and loop alignment flags do not help `parse_65`, because its time
+is in the precompiled standard library, which they do not reach.
 
 ## Running it
 
@@ -39,9 +65,9 @@ BENCH_BASE=origin/main ./ci/gates.sh bench  # the regression gate: this tree aga
 
 ## The regression gate: same-job A/B
 
-`ci/gates.sh bench` needs `BENCH_BASE`, a commit. It builds the base commit and the working tree
+`ci/gates.sh bench` needs `BENCH_BASE`, a commit. It builds both binaries of the base commit and of the working tree
 on the same machine and runs them interleaved, five rounds (odd rounds run the base first, even
-rounds the head first). Then `lut-rs-bench compare` takes each path's median rate on each side and
+rounds the head first; a side's turn runs its apply binary and then its parse binary). Then `lut-rs-bench compare` takes each path's median rate on each side and
 **fails the run if any path's head median is below 0.90 of its base median**, or if any output
 digest differs. A digest that differs between the rounds of one side fails as "nondeterministic",
 a path that vanished fails as "missing", and a new path is reported as "new, no baseline". At
@@ -49,7 +75,7 @@ exactly 0.90 a path passes. The decision is a pure function in `bench/src/compar
 unit tests.
 
 The base is built from a detached worktree of `BENCH_BASE` with the head's `bench/` sources copied
-in, so both binaries run the same workload code and the base commit needs no bench crate of its own.
+in, so both sides run the same workload code and the base commit needs no bench crate of its own.
 
 **Why same-job A/B and not a stored baseline.** Hosted runners differ in hardware between jobs, and
 absolute throughput of the same code swung between 4% and 65% within and between runs on the design
@@ -60,7 +86,7 @@ measured numbers below are recorded for reporting only: the gate never compares 
 In CI the `bench` job runs on x86_64 and aarch64 for every pull request that changes more than
 docs. On a pull request the base is the base branch's tip; on a push to main it is the commit
 before the push. The gate self-test (`ci/gates-selftest.sh`) shows it red three times, each beside
-a passing control:
+a passing control (and checks the two-binary split, as above):
 - `bench-slowdown` (every pixel goes through the per-pixel code twice) fails all six apply paths as
   slower and not `parse_65`.
 - `bench-bit-moved` (every `u16` result code below 65535 is one higher) fails `tetrahedral_u16_rgb`

@@ -81,11 +81,18 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
 - **Where.** `bench/` is a separate, unpublished crate (`lut-rs-bench`) with `lut-rs` as its only
   dependency, a committed `bench/Cargo.lock` and `unsafe_code = "forbid"`. `just bench` runs the
   workload once; `docs/benchmarks.md` has the workload, the gate rule and the recorded numbers.
+- **Two binaries (PATCH-001).** `lut-rs-bench` runs the six apply paths and has `compare`;
+  `lut-rs-bench-parse` runs `parse_65` and references no evaluation or apply code, so the linker
+  drops it and a change to evaluation code cannot move the parser (a false `parse_65` slowdown on an
+  AMD EPYC 9V45 runner, PR #122). The gate builds and runs both per side per round into one result
+  file. Known limit: placement within one family (tetrahedral code moving trilinear code) remains
+  possible. Keep the parse binary free of library evaluation code: `bench-parse-isolated` and
+  `bench-parse-placement` check it with `nm`.
 - **The gate.** `BENCH_BASE=<commit> ./ci/gates.sh bench` (not part of `all`) builds that commit and
   the working tree, runs them interleaved for 5 rounds and fails on a path more than 10% slower or any
   moved output bit. The threshold (0.90) is in `bench/src/compare.rs`, the round count in `ci/gates.sh`.
   Its self-test cases are `bench-slowdown`, `bench-bit-moved` and `bench-check-fails` (host and CI,
-  no network). A failed fmt, clippy or unit-test check of the bench crate does not stop the gate: the
+  no network); `bench-parse-isolated` and `bench-parse-placement` check the binary split. A failed fmt, clippy or unit-test check of the bench crate does not stop the gate: the
   comparison still runs and prints, then the gate fails.
 - **Runner CPUs.** `ubuntu-latest` draws different x86_64 CPUs from run to run (14 to 24 MP/s for
   the same code). Compare absolute figures only on the same CPU model, which each `bench` job logs.

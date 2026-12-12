@@ -519,13 +519,9 @@ run_bench_case bench-check-fails v_bench_check_fails check_bench_check_fails
 # PATCH-001: the parse path lives in a binary of its own, so a change to evaluation code cannot move
 # it. Both cases build the bench crate in a copy and read the binaries with `nm`; they run no gate.
 
-# The binary that runs parse_65: the parse binary, or (before the split) the one binary.
+# The binary that runs parse_65 (and nothing else), built in the copy at <dir>.
 parse_binary() {
-    if [ -x "$1/bench/target/release/lut-rs-bench-parse" ]; then
-        echo "$1/bench/target/release/lut-rs-bench-parse"
-    else
-        echo "$1/bench/target/release/lut-rs-bench"
-    fi
+    echo "$1/bench/target/release/lut-rs-bench-parse"
 }
 
 # The symbols of the library's parser in <binary>, as `<address> <name>` lines in name order.
