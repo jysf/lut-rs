@@ -9,8 +9,8 @@ small, safe and exact rather than broad.
 
 > **Status: pre-release.** The crate is not yet on crates.io. The reader, writer, table
 > types, evaluation, applying LUTs to pixel buffers and GPU table export are in place, and
-> the benchmarks run in CI ([`docs/benchmarks.md`](docs/benchmarks.md)); optimisation is
-> still in progress for v0.1. The API may change until then.
+> the benchmarks run in CI, with throughput recorded per CPU
+> ([`docs/benchmarks.md`](docs/benchmarks.md)). The API may change until v0.1.
 
 ## Why lut-rs
 
@@ -41,7 +41,8 @@ small, safe and exact rather than broad.
 - **Thread-friendly.** Public types are `Send + Sync`, and output depends only on each
   input, so callers can split work across threads and get identical results.
 
-Planned for v0.1: benchmarks with stated throughput targets. Done: `apply_*` over `f32`, `u16`
+Planned for v0.1: a 24-hour fuzz run and the release. Done: benchmarks (a slowdown gate,
+throughput recorded per CPU), `apply_*` over `f32`, `u16`
 and `u8` pixel buffers (RGB, RGBA and BGRA, with a strength blend), and GPU table export
 (`Lut3d::to_rgba_f32`, `to_rgba_f16_bits`, `to_rgba_f16_bits_saturating`) with the addressing
 formulas and the parity tolerance documented.

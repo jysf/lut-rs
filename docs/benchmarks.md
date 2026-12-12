@@ -99,8 +99,8 @@ are reports, not baselines. The CI figures are from the first green `bench` jobs
 
   So compare absolute x86_64 figures only between runs on the same CPU model (each `bench` job logs
   it), or use the gate's ratios, which come from one machine. The aarch64 runner drew Neoverse-N2 in
-  every run so far.
-- **aarch64 runner:** `ubuntu-24.04-arm`, Neoverse-N2.
+  every SPEC-023 run; it drew a Neoverse-V3 once during SPEC-024 (below), so it is not pinned either.
+- **aarch64 runner:** `ubuntu-24.04-arm`, Neoverse-N2 in SPEC-023's runs.
 - **Host:** the build machine (Apple M4 Pro), with other work running, so its timings fluctuate.
 
 ### Against the brief's targets
@@ -126,8 +126,8 @@ bit moved: every pinned digest, including the bench crate's, passed on both arch
 and the `apply_*` loop are unchanged. An attempt to lift the dispatch out of the pixel loop gained
 2% on the host's tetrahedral `u16` (under the 3% bar) and was dropped.
 
-Head medians of the `bench` jobs of pull request #122, code commit `7a9c7a9` (later commits change
-documentation only), 2026-12-11. The job is `ubuntu-latest` with a CPU the runner draws; the gate
+Head medians of the `bench` jobs of pull request #122, from code commit `7a9c7a9` on (later commits
+change documentation only, so every run below measures the same code), 2026-12-11 and 2026-12-12. The job is `ubuntu-latest` with a CPU the runner draws; the gate
 ratio is head over base from the same job.
 
 ### Per CPU, tetrahedral `u16` against 50 MP/s
@@ -139,11 +139,15 @@ ratio is head over base from the same job.
 | AMD EPYC 9V74 | 48893375233, 150391131534 | 33.7 | 1.978 | No |
 | AMD EPYC 9V74 | 48893375233, 150391572555 | 33.8 | 1.990 | No |
 | AMD EPYC 7763 | 48893375233, 150391994757 | 27.6 | 1.967 | No |
+| AMD EPYC 9V45 | 48904128235, 150402680638 | 43.2 | 1.887 | No |
+| AMD EPYC 9V45 | 48904128235, 150442804455 | 42.2 | 1.891 | No |
+| AMD EPYC 7763 | 48932802551, 150499046713 | 27.7 | 1.965 | No |
 | Neoverse-N2 (aarch64) | 48893375233, 150365530435 | 37.3 | 2.052 | not a target |
+| Neoverse-V3 (aarch64) | 48932802551, 150499046737 | 46.3 | 2.314 | not a target |
 | Apple M4 Pro (host) | local gate | 93.9 | 2.859 | not a target |
 
-The target is **not met** on any x86_64 CPU seen: the best is 33.8 and the worst 27.6 MP/s, a gain
-of about 2x over the same-job base on each. The same code gives 2.9x on the host, so the host's
+The target is **not met** on any x86_64 CPU seen: four models, from 27.6 MP/s (AMD EPYC 7763) to
+43.2 (AMD EPYC 9V45), a gain of 1.7x to 2.0x over the same-job base on each. The same code gives 2.9x on the host, so the host's
 ratio does not carry over to these runners. The job ids are those of the run's attempts: each
 re-run of the x86_64 `bench` job drew its own machine.
 
@@ -154,15 +158,17 @@ gated, because the runner's CPU is not fixed.
 ### `parse_65` on the AMD EPYC 9V45
 
 After the documentation commits, the x86_64 `bench` job of run 48904128235 drew an AMD EPYC 9V45
-twice (attempts 1 and 2) and failed both times on `parse_65`: head over base 0.888 and 0.885. Each
-side was steady across its five rounds (base 261 to 276 MB/s, head 231 to 234), so it is not noise
-between rounds. It is not a parser change either: built for `x86_64-unknown-linux-gnu` with the
+twice (attempts 1 and 2) and failed both times on `parse_65`: head over base 0.888 and 0.885. Attempt 1's
+sides were steady across their five rounds (base 261 to 276 MB/s, head 231 to 234; medians 262.4 and
+233.0), and attempt 2's medians were 256.9 and 227.3, so it is not noise between rounds. It is not a parser change either: built for `x86_64-unknown-linux-gnu` with the
 runner's compiler (rustc 1.100.1), every parse function of the library has the same instructions at
 base `03d8dbd` and head `15b5978`. What changed is the evaluation code beside it (`Lut3d::eval` grew
 from 12 to 474 instructions, `eval_with` and the two `eval` helpers were inlined into it), which moves
 the unchanged parser, and the standard library's `f32` parsing it calls, to other addresses in the one
-`lut-rs-bench` binary. The EPYC 9V45 is sensitive to that placement; the five other x86_64 jobs and the
-aarch64 jobs measured `parse_65` at 1.00 to 1.07.
+`lut-rs-bench` binary. The EPYC 9V45 is sensitive to that placement; the six other x86_64 jobs and the
+aarch64 jobs of the same code measured `parse_65` at 1.00 to 1.07. The same placement effect shows on
+the Apple M4 Pro host, about 6% (verify: 0.928 and 0.940, with identical parse functions in the
+`aarch64-apple-darwin` build).
 
 This is a known limit of the gate: on some CPUs it cannot tell a change in where unchanged code
 sits from a real slowdown, by about 11% on `parse_65`. A red `parse_65` on a change that does not

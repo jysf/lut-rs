@@ -30,7 +30,7 @@ value:
     - The parser and the eval/apply fuzz targets run clean (10 minutes in CI, 24 hours before release) and the security fixtures all return typed errors
     - Output is bit-identical on x86_64 and aarch64 in CI, and the wasm32 build and tests pass
     - '`cargo tree` shows zero runtime dependencies and the `no_std`, MSRV and licence-policy jobs are green'
-    - Throughput is measured per CPU in the benchmark suite and recorded for the release, and the same-job slowdown gate passes on every change (amended 2026-12-11 with DEC-010; the original target of at least 50 megapixels/s for tetrahedral `u16` RGB on one x86-64 core was dropped after SPEC-024 measured 27.6 to 33.8 on hosted runners)
+    - Throughput is measured per CPU in the benchmark suite and recorded for the release, and the same-job slowdown gate passes on every change (amended 2026-12-11 with DEC-010; the original target of at least 50 megapixels/s for tetrahedral `u16` RGB on one x86-64 core was dropped after SPEC-024 measured 27.6 to 43.2 on hosted runners)
   risks_to_thesis:
     - Bit-identical numerics may need rules the brief has not foreseen, such as operation order or subnormal handling, and wasm32 may not match
     - Oracles disagree with each other or with the specification (OCIO, ffmpeg and the Adobe text differ on edge cases), so "exact" has to be defined per case
@@ -95,7 +95,7 @@ features (resample, compose, compare) in the way.
 - The encoding-metadata comment (read and write).
 - Trilinear (1D and 3D) and tetrahedral (3D) evaluation; apply paths for `f32`, `u16` and `u8`; RGB, RGBA and BGRA layouts; strength blend.
 - GPU table export (RGBA `f32`, and RGBA `f16` bits that error on overflow, plus an explicit saturating variant) and the interpolation specification.
-- Benchmarks with stated throughput targets.
+- Benchmarks, with throughput recorded per CPU and a slowdown gate (amended 2026-12-12 with DEC-010).
 - The v0.1 release (a release spec).
 
 ### Explicitly out of scope
