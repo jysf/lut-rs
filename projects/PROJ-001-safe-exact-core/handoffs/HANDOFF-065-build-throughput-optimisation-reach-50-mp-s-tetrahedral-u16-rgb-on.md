@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-11
-  status: accepted                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-024
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: blocked                  # completed | blocked | rejected
+  status: completed                # completed | blocked | rejected
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 19305918           # REAL combined count — what cost-audit reads
+  tokens_total: 21161648           # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 300
   branch: feat/spec-024-throughput
   pr: 122
   completed_at: 2026-12-11
-  notes: "STOP rule: every x86_64 CI bench run of the final code commit has tetrahedral u16 under 50 MP/s (27.6 to 33.8), so the cycle was not advanced and the user decides (accept, keep optimising, or recalibrate DEC-010). Everything else in the spec is done and green. tokens_total is a FLOOR: the transcript was summed before the last doc edits and the report; the orchestrator re-sums after the session ends (docs/cost-tracking.md rule 6). Duration is wall clock, most of it waiting on the 40-minute fuzz job before the bench jobs could be re-run."
+  notes: "STOP rule fired: every x86_64 CI bench run of the final code commit had tetrahedral u16 under 50 MP/s (27.6 to 33.8). User decision 2026-12-11: DEC-010 recalibrated, no absolute target; the per-CPU table is the v0.1 record, so the build completes. Everything else in the spec is done and green. tokens_total re-summed by the orchestrator from the full subagent transcript after the session ended (the builder reported a 19,305,918 floor). Duration is wall clock, most of it waiting on the 40-minute fuzz job before the bench jobs could be re-run."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 

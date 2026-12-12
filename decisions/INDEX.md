@@ -18,7 +18,7 @@ Regenerate after adding or superseding one; `just decisions-index --check` fails
 | [DEC-007](DEC-007-writer-and-encoding-metadata.md) | Writer format, dialect limits and the encoding metadata comment | 0.75 | accepted | PROJ-001 | — |
 | [DEC-008](DEC-008-gpu-export-and-parity.md) | GPU table export, f16 overflow handling and parity tolerance | 0.8 | accepted | PROJ-001 | — |
 | [DEC-009](DEC-009-oracles-provenance-corpus.md) | Oracle policy, provenance ledger and test-corpus rules | 0.8 | accepted | PROJ-001 | — |
-| [DEC-010](DEC-010-fuzzing-benchmarks-portability-evidence.md) | Verification budgets: fuzzing, benchmarks and wasm32 bit-identity evidence | 0.7 | accepted | PROJ-001 | — |
+| [DEC-010](DEC-010-fuzzing-benchmarks-portability-evidence.md) | Verification budgets: fuzzing, benchmarks and wasm32 bit-identity evidence | 0.8 | accepted | PROJ-001 | — |
 | [DEC-011](DEC-011-public-friendly-content.md) | Public repository: public-friendly content and built-to-be-extended rule | 0.9 | accepted | PROJ-001 | — |
 | [DEC-012](DEC-012-ci-gates-and-wasm-test-strategy.md) | CI gates: one gate script, shown-red self-test, and wasm32 tests on wasip1 | 0.9 | accepted | PROJ-001 | — |
 | [DEC-013](DEC-013-native-oracle-mode.md) | Native oracle mode: the default runs from checksummed inputs on the machine, the container stays as an option and a CI job | 0.7 | proposed | PROJ-001 | — |

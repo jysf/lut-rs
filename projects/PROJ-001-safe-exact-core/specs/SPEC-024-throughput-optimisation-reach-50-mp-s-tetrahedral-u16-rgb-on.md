@@ -7,7 +7,7 @@
 task:
   id: SPEC-024
   type: story                      # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -84,6 +84,8 @@ The brief's one throughput target is at least 50 megapixels/s for tetrahedral `u
 
 **How "met" is judged (user decision 2026-12-11).** The target is met only if every x86_64 CI `bench` run of the build's final commit shows tetrahedral `u16` at 50 MP/s or more (the head side's median), each recorded with its CPU model. If any CPU falls short, the builder stops and brings the per-CPU table to the user, who accepts or recalibrates DEC-010.
 
+**Amended at build, 2026-12-11 (user decision).** Every x86_64 run fell short (27.6 to 33.8 MP/s, about 2x the base on each), and the user recalibrated DEC-010: the 50 MP/s target is dropped, the per-CPU table is the v0.1 throughput record, and the same-job slowdown gate is the only ongoing check. The criteria below that measure against 50 MP/s are met by recording the table; the STOP that fired is resolved by that decision.
+
 The stage scope fixes the means: loop structure, hoisted per-table invariants, bounds-check elimination by construction, and the integer conversion. No SIMD intrinsics, no `unsafe`, and no change that moves a digest bit (DEC-003, DEC-006).
 
 ## Goal
@@ -143,7 +145,7 @@ Probe on the design host (Apple M4 Pro, load average about 39 from other work), 
 - [ ] Every existing test passes unchanged, including every pinned digest and every oracle and golden test. The SPEC-023 bench output digests are unchanged on both CI architectures.
 - [ ] The new equivalence tests (Failing Tests) pass: the case table equals the nested-branch rule for all 8 patterns, and the fast path equals the 8-corner reference bit for bit on every input set.
 - [ ] The PR's CI `bench` jobs pass on x86_64 and aarch64. No path is reported slower or "output changed", and the tetrahedral paths' head/base ratios are recorded.
-- [ ] At least four x86_64 `bench` runs of the final commit are recorded, each with its CPU model and its tetrahedral `u16` head median. The target is met only if every one is at or above 50 MP/s. Otherwise STOP (below).
+- [ ] At least four x86_64 `bench` runs of the final commit are recorded, each with its CPU model and its tetrahedral `u16` head median. The target is met only if every one is at or above 50 MP/s. Otherwise STOP (below). (Amended 2026-12-11: the target was dropped from DEC-010; five runs recorded, STOP resolved by the user.)
 - [ ] `docs/benchmarks.md` and `throughput-target` record the per-CPU figures.
 - [ ] Every CI job passes, including fuzz (the `eval` and `apply` targets), wasm and the gate self-test, with `forbid(unsafe_code)` and the crate's deny lints unchanged.
 

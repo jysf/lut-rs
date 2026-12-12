@@ -147,6 +147,10 @@ of about 2x over the same-job base on each. The same code gives 2.9x on the host
 ratio does not carry over to these runners. The job ids are those of the run's attempts: each
 re-run of the x86_64 `bench` job drew its own machine.
 
+**Decision, 2026-12-11.** The user dropped the 50 MP/s target (DEC-010 amended). This table is the v0.1
+throughput record, and the same-job slowdown gate is the only ongoing check; no absolute figure is
+gated, because the runner's CPU is not fixed.
+
 ### Gate ratios, head over base, every path
 
 | Path | EPYC 9V74 (run 1) | Xeon 8573C | EPYC 7763 | Neoverse-N2 | Host |
