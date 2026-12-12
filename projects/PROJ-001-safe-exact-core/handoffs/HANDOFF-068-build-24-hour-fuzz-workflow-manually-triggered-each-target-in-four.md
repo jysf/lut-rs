@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: estimate
-  tokens_total: 450000
+  basis: transcript
+  tokens_total: 19689333
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-025-fuzz-long
-  pr: null
+  pr: 129
   completed_at: 2026-12-12
-  notes: "tokens_total is an estimate (a floor): the subagent could not read its own transcript; no cost.sessions entry written."
+  notes: "tokens_total re-summed by the orchestrator from the builder transcript (108 messages, all claude-sonnet-5-5), replacing the builder's 450000 estimate; no cost.sessions entry written."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -144,7 +144,7 @@ If you cannot complete the task:
 
 ### Cost self-report
 
-- **Tokens (total):** 450000 (estimate, a floor)
+- **Tokens (total):** 19,689,333 (transcript, re-summed by the orchestrator; the builder's own figure was a 450,000 estimate)
 - **Estimated USD:** null
 - **Duration (minutes):** about 150
 - **Source of the number:** estimate; the subagent cannot read its own transcript
