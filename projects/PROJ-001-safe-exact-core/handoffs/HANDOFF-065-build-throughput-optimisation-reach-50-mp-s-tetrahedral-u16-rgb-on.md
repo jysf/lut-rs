@@ -58,7 +58,7 @@ handback:
   pr: 122
   completed_at: 2026-12-11
   notes: "STOP rule fired: every x86_64 CI bench run of the final code commit had tetrahedral u16 under 50 MP/s (27.6 to 33.8). User decision 2026-12-11: DEC-010 recalibrated, no absolute target; the per-CPU table is the v0.1 record, so the build completes. Everything else in the spec is done and green. tokens_total re-summed by the orchestrator from the full subagent transcript after the session ended (the builder reported a 19,305,918 floor). Duration is wall clock, most of it waiting on the 40-minute fuzz job before the bench jobs could be re-run."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-11
 ---
 
 # HANDOFF-065: Throughput optimisation: reach 50 MP/s tetrahedral `u16` RGB on every x86-64 CI CPU with every digest unchanged, or bring the per-CPU measurement to the user

@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 65000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-065
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 21161648
+      estimated_usd: null
+      duration_minutes: 300
+      recorded_at: 2026-12-11
+      notes: "STOP rule fired: every x86_64 CI bench run of the final code commit had tetrahedral u16 under 50 MP/s (27.6 to 33.8). User decision 2026-12-11: DEC-010 recalibrated, no absolute target; the per-CPU table is the v0.1 record, so the build completes. Everything else in the spec is done and green. tokens_total re-summed by the orchestrator from the full subagent transcript after the session ended (the builder reported a 19,305,918 floor). Duration is wall clock, most of it waiting on the 40-minute fuzz job before the bench jobs could be re-run."
+    - cycle: verify
+      handoff: HANDOFF-067
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 16181643
+      estimated_usd: null
+      duration_minutes: 75
+      recorded_at: 2026-12-11
+      notes: "tokens_total re-summed by the orchestrator from the full subagent transcript after the session ended (94 deduplicated messages; the verifier reported a 14,442,014 floor). Verdict punch-list, text only (docs/benchmarks.md x2, README.md); code at 5d76b76 needs no change."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 37343291
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-024: Throughput optimisation: reach 50 MP/s tetrahedral `u16` RGB on every x86-64 CI CPU with every digest unchanged, or bring the per-CPU measurement to the user to recalibrate DEC-010
