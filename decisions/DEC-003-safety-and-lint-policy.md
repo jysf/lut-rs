@@ -51,12 +51,12 @@ Failures in other LUT parsers are almost all one class: a declared size overflow
 ## Consequences
 
 - **Positive:** the property "no panic on untrusted input" is checked by the compiler as well as by fuzzing.
-- **Negative:** some code is more verbose (`get`, `checked_*`, `chunks_exact`); throughput may fall short of the target, which is measured, not assumed (DEC-010).
+- **Negative:** some code is more verbose (`get`, `checked_*`, `chunks_exact`); throughput may fall short of a target, which is measured, not assumed (DEC-010). It did: see Validation.
 - **Neutral:** test code may relax the lints with a scoped `#[allow]` that names the reason.
 
 ## Validation
 
-CI runs clippy with these lints denied. If the 50 megapixels/s target proves unreachable under them, record the measurement and revisit, rather than weakening a lint silently.
+CI runs clippy with these lints denied. If the 50 megapixels/s target proves unreachable under them, record the measurement and revisit, rather than weakening a lint silently. Revisited 2026-12-12: SPEC-024 reached 27.6 to 43.2 MP/s for tetrahedral `u16` on hosted x86_64 runners with every lint kept, and the user dropped the absolute target from DEC-010 instead of weakening a lint.
 
 ## References
 
