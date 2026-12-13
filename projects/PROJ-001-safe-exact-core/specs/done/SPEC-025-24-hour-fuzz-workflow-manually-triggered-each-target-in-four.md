@@ -7,19 +7,19 @@
 task:
   id: SPEC-025
   type: story                      # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved         # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]         # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 75
       recorded_at: 2026-12-13
       notes: "tokens_total re-summed by the orchestrator from the verifier transcript after its final report (91 messages, all claude-opus-5-5), replacing the verifier's floor of 11994219. Verdict APPROVED at 86ed709; docs evidence checked at 30e1c74."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-13
+      notes: "orchestrator ship session, main-loop, not separately metered; the full 24-hour run (49021168841) was dispatched and read from the main loop and used hosted runner time, not tokens."
   totals:
     tokens_total: 32239874
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-13
 ---
 
 # SPEC-025: 24-hour fuzz workflow: manually triggered, each target in five chained jobs carrying the corpus as an artifact, a summary line per target, shown red on a planted crash
@@ -201,38 +211,23 @@ Items 1 to 5 are killed by the self-test cases or by reading; item 6 by the two 
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-068) and the verify round (HANDOFF-069); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure a hosted job's whole duration before choosing a chunk length: the stage's "four 6-hour jobs" could not fit, because GitHub's 6-hour limit counts checkout, the toolchain, `cargo install cargo-fuzz` and the build. Five 17,280 s chunks fitted with about 40 minutes to spare under the 330-minute timeout; the design's "about an hour" was measured against the cap, not the timeout, and was corrected at ship. Give a self-test a second target whenever the judge keys its figures by target: the one-target cases could not kill a mutant that sums seconds across targets, and only a probe and reading covered it. The spec came in at 32.24M against a 40M estimate, with one verify round, approved.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision. Text corrected at ship: the README now lists the 24-hour run as done, STAGE-004's success criterion names all five targets and the five 17,280 s jobs and points at `docs/fuzzing.md`, the SPEC-026 row cites `docs/fuzzing.md` rather than logs that expire, and the headroom wording in `docs/fuzzing.md` and `fuzz-long.yml` gives the measured job time. **Signals** in `guidance/signals.yaml`:
+   - New lesson `hosted-job-cap-includes-setup` (the 6-hour cap counts setup; chunk jobs took 4 h 49 m to 4 h 50 m), N=1.
+   - New lesson `single-target-selftest-misses-cross-target` (a one-target self-test cannot kill a cross-target mutant), N=1.
+   - `estimate-low-by-half` gains SPEC-025 evidence (40M estimated, 32.24M actual).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No. SPEC-026 (the v0.1 release) cites `docs/fuzzing.md`. A later release reruns `fuzz-long` on its own final commit; carrying the corpus between releases is out of scope (Non-Goals).
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — build
 
 5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+   audience.
+   — Before, the release had no proof that the fuzzers had run for a day without finding a problem; now a hand-started workflow runs every fuzzer for 24 hours and prints one line per fuzzer, and the first run was clean.
+     Technical: `.github/workflows/fuzz-long.yml` runs the five targets (`parse`, `parse_structured`, `parse_write_parse`, `eval`, `apply`) as five chained chunks of 17,280 s each on ubuntu-latest, each chunk being `ci/gates.sh fuzz` with the 10-minute gate's flags and memory bound, the corpus carried as an artifact; `ci/gates.sh fuzz-summary` judges the `FUZZ_STATS` records (red on a crash, a broken chain, a missing chunk or too few fuzzed seconds, each shown red by a self-test case); run 49021168841 at `5bf01be` was clean at 86,405 s per target, 0.34 to 1.35 billion runs, peak RSS 629 to 724 MB; Linux x86_64 with AddressSanitizer only.

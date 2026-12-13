@@ -41,7 +41,8 @@ small, safe and exact rather than broad.
 - **Thread-friendly.** Public types are `Send + Sync`, and output depends only on each
   input, so callers can split work across threads and get identical results.
 
-Planned for v0.1: a 24-hour fuzz run and the release. Done: benchmarks (a slowdown gate,
+Planned for v0.1: the release. Done: a 24-hour clean run of every fuzz target
+([docs/fuzzing.md](docs/fuzzing.md)), benchmarks (a slowdown gate,
 throughput recorded per CPU), `apply_*` over `f32`, `u16`
 and `u8` pixel buffers (RGB, RGBA and BGRA, with a strength blend), and GPU table export
 (`Lut3d::to_rgba_f32`, `to_rgba_f16_bits`, `to_rgba_f16_bits_saturating`) with the addressing
