@@ -98,7 +98,17 @@ pushes to `fuzz-long/**` branches, one green and one with a planted panic in one
 
 ## The run that serves as v0.1 evidence
 
-<!-- SPEC-025: filled in after the full 24-hour run on main, in the consolidate PR: the run id, the
-commit, and each target's summary line, copied from the run's summary job. -->
+- **Run:** [49021168841](https://github.com/jysf/lut-rs/actions/runs/49021168841), `fuzz-long`, dispatched by hand on `main` with the default `chunk_seconds` (17280).
+- **Commit:** `5bf01be` (main after SPEC-025's build merged; the only later change before it, #128, added spec documents and no code).
+- **When:** 2026-12-12 20:16 UTC to 2026-12-13 20:24 UTC. All 25 chunk jobs and the summary passed.
+- **Summary**, copied from the `summary` job:
 
-Not run yet.
+```text
+fuzz-summary: parse clean, 86405 s in 5 chunks, 1349995144 runs, corpus 0 -> 21501 files, peak rss 714 MB
+fuzz-summary: parse_structured clean, 86405 s in 5 chunks, 761415609 runs, corpus 0 -> 3120 files, peak rss 629 MB
+fuzz-summary: parse_write_parse clean, 86405 s in 5 chunks, 341761754 runs, corpus 0 -> 3302 files, peak rss 651 MB
+fuzz-summary: eval clean, 86405 s in 5 chunks, 624506903 runs, corpus 0 -> 27144 files, peak rss 686 MB
+fuzz-summary: apply clean, 86405 s in 5 chunks, 1227478164 runs, corpus 0 -> 29332 files, peak rss 724 MB
+```
+
+GitHub keeps a run's logs and artifacts for a limited time (90 days by default), so the lines above are the lasting record.
