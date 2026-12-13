@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 40000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-068
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 19689333
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-13
+      notes: "tokens_total re-summed by the orchestrator from the builder transcript (108 messages, all claude-sonnet-5-5), replacing the builder's 450000 estimate; no cost.sessions entry written."
+    - cycle: verify
+      handoff: HANDOFF-069
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 12550541
+      estimated_usd: null
+      duration_minutes: 75
+      recorded_at: 2026-12-13
+      notes: "tokens_total re-summed by the orchestrator from the verifier transcript after its final report (91 messages, all claude-opus-5-5), replacing the verifier's floor of 11994219. Verdict APPROVED at 86ed709; docs evidence checked at 30e1c74."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 32239874
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-025: 24-hour fuzz workflow: manually triggered, each target in five chained jobs carrying the corpus as an artifact, a summary line per target, shown red on a planted crash

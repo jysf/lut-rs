@@ -58,7 +58,7 @@ handback:
   pr: 129
   completed_at: 2026-12-12
   notes: "tokens_total re-summed by the orchestrator from the builder transcript (108 messages, all claude-sonnet-5-5), replacing the builder's 450000 estimate; no cost.sessions entry written."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-13
 ---
 
 # HANDOFF-068: 24-hour fuzz workflow: five chained jobs per target, the corpus carried, a summary line per target, shown red
