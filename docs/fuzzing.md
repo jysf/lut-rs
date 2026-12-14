@@ -33,7 +33,9 @@ memory bound and the two checks. `FUZZ_TARGETS` narrows it to some targets. The 
 DEC-010 requires every target to run clean for 24 hours before release. A hosted job is cancelled
 after 6 hours, setup included, so the run is the `fuzz-long` workflow
 (`.github/workflows/fuzz-long.yml`): **five chained jobs of 17,280 s (4.8 hours) per target**, 86,400 s
-of fuzzing in all, with about an hour of headroom in each job. Each chunk is the gate above on one
+of fuzzing in all. In the first full run each chunk job took 4 h 49 m to 4 h 50 m, setup and the memory
+bound included: about 40 minutes inside the jobs' 330-minute timeout and about 70 inside GitHub's
+6-hour limit. Each chunk is the gate above on one
 target with a longer time, so it has the same flags, the same memory bound and the same checks.
 
 - **The corpus is carried.** A chunk uploads `fuzz/corpus/<target>` as the artifact

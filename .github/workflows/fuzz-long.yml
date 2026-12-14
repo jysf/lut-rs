@@ -1,7 +1,8 @@
 # The 24-hour fuzz run (SPEC-025, DEC-010, DEC-014): every fuzz target for 5 x chunk_seconds, as
 # five chained jobs per target. A hosted job is cancelled after 6 hours including checkout, the
 # toolchain, cargo-fuzz and the AddressSanitizer build, so four 6-hour chunks cannot fit; five
-# chunks of 17,280 s (4.8 hours) fuzz 86,400 s per target and leave about an hour of headroom.
+# chunks of 17,280 s (4.8 hours) fuzz 86,400 s per target; the first full run's jobs took 4 h 49 m to
+# 4 h 50 m each, about 40 minutes inside the 330-minute timeout below.
 #
 # Each chunk is `ci/gates.sh fuzz` on one target, so it runs the 10-minute gate's command, flags,
 # memory bound and lock and tier-1 checks, only longer. The corpus a chunk ended with is uploaded and
@@ -42,8 +43,8 @@ jobs:
   chunk-1:
     name: chunk 1 (${{ matrix.target }})
     runs-on: ubuntu-latest
-    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
-    # under GitHub's 6-hour limit (360 minutes).
+    # 330 minutes: a 17,280 s chunk plus setup and the memory bound took 4 h 49 m to 4 h 50 m in the
+    # first full run, about 40 minutes inside this timeout and 70 inside GitHub's 6-hour limit.
     timeout-minutes: 330
     strategy:
       fail-fast: false
@@ -105,8 +106,8 @@ jobs:
     needs: chunk-1
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
-    # under GitHub's 6-hour limit (360 minutes).
+    # 330 minutes: a 17,280 s chunk plus setup and the memory bound took 4 h 49 m to 4 h 50 m in the
+    # first full run, about 40 minutes inside this timeout and 70 inside GitHub's 6-hour limit.
     timeout-minutes: 330
     strategy:
       fail-fast: false
@@ -208,8 +209,8 @@ jobs:
     needs: chunk-2
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
-    # under GitHub's 6-hour limit (360 minutes).
+    # 330 minutes: a 17,280 s chunk plus setup and the memory bound took 4 h 49 m to 4 h 50 m in the
+    # first full run, about 40 minutes inside this timeout and 70 inside GitHub's 6-hour limit.
     timeout-minutes: 330
     strategy:
       fail-fast: false
@@ -311,8 +312,8 @@ jobs:
     needs: chunk-3
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
-    # under GitHub's 6-hour limit (360 minutes).
+    # 330 minutes: a 17,280 s chunk plus setup and the memory bound took 4 h 49 m to 4 h 50 m in the
+    # first full run, about 40 minutes inside this timeout and 70 inside GitHub's 6-hour limit.
     timeout-minutes: 330
     strategy:
       fail-fast: false
@@ -414,8 +415,8 @@ jobs:
     needs: chunk-4
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # 19,800 s: a 17,280 s chunk plus about 10 minutes of setup and about an hour of headroom,
-    # under GitHub's 6-hour limit (360 minutes).
+    # 330 minutes: a 17,280 s chunk plus setup and the memory bound took 4 h 49 m to 4 h 50 m in the
+    # first full run, about 40 minutes inside this timeout and 70 inside GitHub's 6-hour limit.
     timeout-minutes: 330
     strategy:
       fail-fast: false
