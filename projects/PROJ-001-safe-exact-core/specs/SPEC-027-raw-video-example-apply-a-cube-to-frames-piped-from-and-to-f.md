@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 25000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-070
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 12614712
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-15
+      notes: "tokens_total re-summed by the orchestrator from the builder transcript (93 messages, deduped by message id; input 192, cache creation 343,090, cache read 12,220,190, output 51,240); the builder reported a 1,500,000 estimate. No spec or library change; two added tests beyond the spec (see Handback)."
+    - cycle: verify
+      handoff: HANDOFF-071
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4590025
+      estimated_usd: null
+      duration_minutes: 9
+      recorded_at: 2026-12-15
+      notes: "tokens_total re-summed by the orchestrator from the verifier transcript after its final report (43 messages, all claude-opus-5-5), replacing the verifier's pre-commit floor of 4038734. duration_minutes from the harness (528 s). Verdict APPROVED at b957d24. Not priced."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 17204737
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-027: Raw video example: apply a cube to frames piped from and to ffmpeg, and a video notes section in the docs

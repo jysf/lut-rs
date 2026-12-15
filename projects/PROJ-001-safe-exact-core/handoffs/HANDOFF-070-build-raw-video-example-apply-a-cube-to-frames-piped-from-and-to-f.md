@@ -58,7 +58,7 @@ handback:
   pr: 133
   completed_at: 2026-12-15         # YYYY-MM-DD
   notes: "tokens_total re-summed by the orchestrator from the builder transcript (93 messages, deduped by message id; input 192, cache creation 343,090, cache read 12,220,190, output 51,240); the builder reported a 1,500,000 estimate. No spec or library change; two added tests beyond the spec (see Handback)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-15
 ---
 
 # HANDOFF-070: Raw video example and a video docs page
