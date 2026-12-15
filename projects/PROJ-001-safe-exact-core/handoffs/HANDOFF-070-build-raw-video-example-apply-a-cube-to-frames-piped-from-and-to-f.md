@@ -51,13 +51,13 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 12260344           # REAL combined count — what cost-audit reads
+  tokens_total: 12614712           # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-027-raw-video
   pr: 133
   completed_at: 2026-12-15         # YYYY-MM-DD
-  notes: "tokens_total re-summed by the orchestrator from the builder transcript (91 messages, deduped by message id; input 184, cache creation 341,675, cache read 11,867,342, output 51,143); the builder reported a 1,500,000 estimate. No spec or library change; two added tests beyond the spec (see Handback)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total re-summed by the orchestrator from the builder transcript (93 messages, deduped by message id; input 192, cache creation 343,090, cache read 12,220,190, output 51,240); the builder reported a 1,500,000 estimate. No spec or library change; two added tests beyond the spec (see Handback)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -154,7 +154,7 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** 12,260,344, re-summed by the orchestrator from the builder transcript (the builder's own figure was a 1,500,000 estimate)
+- **Tokens (total):** 12,614,712, re-summed by the orchestrator from the builder transcript (the builder's own figure was a 1,500,000 estimate)
 - **Estimated USD:** null (not priced; the orchestrator re-sums)
 - **Duration (minutes):** about 75
 - **Source of the number:** transcript
