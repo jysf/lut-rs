@@ -7,7 +7,7 @@
 task:
   id: SPEC-027
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: design                     # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -68,7 +68,7 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
+  tokens_estimate: 25000000
   sessions: []
   totals:
     tokens_total: 0
@@ -98,63 +98,82 @@ Place in STAGE-004: a docs-and-example spec before the release (SPEC-026), so th
 
 ## Goal
 
-A std-only example reads raw `rgb48le` frames from stdin (as `ffmpeg -f rawvideo -pix_fmt rgb48le -` writes them), applies a `.cube` with `apply_u16`, and writes the frames to stdout for a second `ffmpeg` to encode. A short video section in the docs says when to use ffmpeg's own filter instead, and covers stride, YUV and video range.
+Add `examples/raw_video.rs`, a std-only example that reads raw `rgb48le` frames from stdin (as `ffmpeg -f rawvideo -pix_fmt rgb48le -` writes them), applies a `.cube` with `apply_u16`, and writes each frame to stdout for a second `ffmpeg` to encode. Add `docs/video.md`, which says when ffmpeg's own filter is enough and covers row stride, YUV and video range. The example's frame loop is unit-tested under `cargo test`, and an end-to-end ffmpeg run with an identity cube is shown bit-exact on the host.
+
+## Verified at design time
+
+On the host (ffmpeg 9.0.2), a 64x48, 10-frame `testsrc2` clip decoded to `rgb48le` gave exactly 64 x 48 x 6 x 10 = 184,320 bytes on the pipe. Piped through `cat` and re-encoded as `-f rawvideo -pix_fmt rgb48le -s 64x48 -r 10 -i - -c:v ffv1`, its `framemd5` (decoded to `rgb48le`) matched the source frame for frame. So ffv1 preserves `rgb48le` exactly, and an identity cube through the example must give the same `framemd5`. The clip was tagged `color_range=tv`, the video-range case the docs must name.
+
+`ParseOptions::default()` is lenient (`strict: false`, 3D size up to 65). `Cube::apply_u16` takes one contiguous interleaved buffer, a `Layout` (`Rgb`, `Rgba`, `Bgra`) and `Apply { interp, strength }`.
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- `src/apply.rs` (`apply_u16` and its quantisation rule), `src/parse/` (`parse`, `ParseOptions`), `examples/oracle_image.rs` (how an example reads a cube and `rgb48le`, its exit-code convention and lint allowances).
+- DEC-006 (output bit-identical across platforms), DEC-009 (ffmpeg as the oracle; `oracle/per_image.sh` already compares `apply_u16` with ffmpeg's `lut3d` on whole images), `guidance/toolchain-brief.md` (ffmpeg's `.cube` support: `lut3d` rejects Resolve-format 3D files).
 
 ## Outputs
 
-What the implementer will produce.
-
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+- **`examples/raw_video.rs`** (new):
+  - Usage: `raw_video <cube> <width> <height> [--interp tetrahedral|trilinear] [--strict]`. `--interp` defaults to `tetrahedral` (ffmpeg's `lut3d` default); `--strict` selects strict parsing, default lenient (`ParseOptions::default()`).
+  - Frame size in bytes is `width * height * 6`, computed with checked arithmetic; `width` or `height` of 0, a non-number, or an overflow is a usage error.
+  - A public-in-file `fn process<R: Read, W: Write>(cube: &Cube, opts: &Apply, frame_bytes: usize, input: R, output: W) -> Result<u64, VideoError>` that reads whole frames, converts each from little-endian bytes to `u16`, applies `apply_u16` with `Layout::Rgb`, writes little-endian bytes, and returns the frame count. It reuses one byte buffer and one `u16` buffer for every frame.
+  - End of input exactly on a frame boundary (including zero frames) is success. A partial last frame is an error naming the bytes received and expected; nothing of that partial frame is written.
+  - `main` maps errors to exit code 2 with a message on stderr (as `oracle_image.rs` does); a successful run prints the frame count to stderr, never stdout, since stdout carries the video.
+  - Its module doc shows the full pipeline:
+    `ffmpeg -i in.mov -f rawvideo -pix_fmt rgb48le - | cargo run --release --example raw_video -- grade.cube 1920 1080 | ffmpeg -f rawvideo -pix_fmt rgb48le -s 1920x1080 -r <rate> -i - -c:v <codec> out.mov`, with a note that the size and rate must be copied from the source (`ffprobe`) and that audio is not carried.
+- **`Cargo.toml`:** an `[[example]] name = "raw_video"` entry with `test = true`, so `cargo test` runs the example's unit tests. No dependency, no feature.
+- **`docs/video.md`** (new), linked from `README.md` (one line) and from the crate docs only if they already link other docs:
+  - **When ffmpeg alone is enough:** to grade a file, `ffmpeg -i in.mov -vf lut3d=grade.cube out.mov` (or `lut1d`) does it in one command. lut-rs is for a program that applies the table itself: the size-limited parser on untrusted `.cube` input, output bit-identical across x86_64, aarch64 and wasm32 (DEC-006), a per-pixel strength mask, or the GPU export.
+  - **The example:** the pipeline above and what each part does.
+  - **Row stride:** `apply_*` takes one contiguous buffer; a decoder that pads rows is applied row by row over each row's `width * channels` samples. The `rawvideo` pipe has no padding.
+  - **YUV:** most video decodes to YUV (NV12, I420, P010); `Layout` is RGB, RGBA and BGRA only, so convert to RGB first (the example lets ffmpeg do it with `-pix_fmt rgb48le`). Name which matrix ffmpeg uses when it converts, as ffmpeg's behaviour, not lut-rs's.
+  - **Video range:** `LUT_IN_VIDEO_RANGE` and `LUT_OUT_VIDEO_RANGE` are parsed as metadata only; lut-rs does not rescale 16-235 codes, so a caller whose table expects full range converts first. Say what ffmpeg's `rgb48le` conversion does with a `tv`-range source (verified at build on the host, with the command).
+  - **Precision:** `rgb48le` keeps 16 bits per channel through the pipe; `apply_u16`'s rounding is the documented rule in `docs/api-contract.md`.
+- **No change** to `src/`, `tests/`, `fuzz/`, `bench/`, `ci/`, the workflows or any decision.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] `cargo test --locked` runs the example's unit tests (and they pass); `cargo clippy --all-targets -- -D warnings` is clean for the example.
+- [ ] Every test in "Failing Tests" is written first and red against a stub `process` that returns `Ok(0)` without writing.
+- [ ] On the host, an identity cube through the full pipeline gives the source's `framemd5` exactly (ffv1, `rgb48le`); a non-identity cube gives frames equal to `apply_u16` on the same decoded bytes (compare with the example's own output, not ffmpeg's `lut3d`, whose tolerance the oracle already covers). Both commands and their results go in the handback.
+- [ ] `docs/video.md` exists with the five sections above; every ffmpeg command in it was run on the host and its ffmpeg version is named.
+- [ ] No `src/` change; `just gates`, `just validate` and `just decisions-index --check` pass; CI green.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+In `examples/raw_video.rs`, `#[cfg(test)] mod tests`, written first:
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+- **`identity_frames_unchanged`**: three frames of 4x3 pixels through an identity 2-point 3D cube come out byte for byte the same, and `process` returns 3.
+- **`matches_apply_u16_per_frame`**: two frames through a non-identity cube (for example `Lut3d` with one corner moved) equal `apply_u16` applied to each frame's samples directly. Use sample values whose two bytes differ (for example `0x0102`, `0xFE01`) so a big-endian read or write is caught.
+- **`frames_are_independent`**: frame 2's output does not depend on frame 1 (process frame 2 alone and in sequence; equal), which catches a buffer not refilled or a short read leaving old bytes.
+- **`zero_frames_ok`**: empty input returns `Ok(0)` and writes nothing.
+- **`partial_frame_is_error`**: one whole frame plus 5 bytes returns an error naming 5 and the frame size, after writing exactly one frame.
+- **`short_reads`**: a reader that returns at most 7 bytes per `read` call gives the same output as a whole-buffer reader.
+- **`frame_size_arguments`**: `0`, a non-number, and a width and height whose product times 6 overflows `usize` are rejected by the argument parser with a usage error (test the parser function, not `main`).
 
-Before the handoff, walk the design checklist in AGENTS.md §15 ("During
-design"). In this section that means: each rule's nearest wrong behaviour has
-a test that tells them apart; a token rule names its start, end delimiter and
-owning layer; a new checker or gate lists its own red cases, each with its own
-named cause; and each case says whether only the container, CI or the network
-can show it.
+## Nearest wrong behaviour
+
+1. **Byte order:** big-endian read or write, or bytes swapped on one side only. Killed by `matches_apply_u16_per_frame` with asymmetric byte values.
+2. **Framing:** `read` instead of `read_exact` (a short read treated as a frame), a partial final frame silently dropped or padded, a buffer reused without being fully refilled. Killed by `short_reads`, `partial_frame_is_error`, `frames_are_independent`.
+3. **Layout:** `Rgba` or `Bgra` instead of `Rgb`, or the frame size computed with 4 or 8 bytes per pixel. Killed by `matches_apply_u16_per_frame` and `identity_frames_unchanged` (the frame size would be wrong for 4x3).
+4. **Stdout pollution:** the frame count or any message printed to stdout, corrupting the video stream. Checked by reading, and by the host pipeline's `framemd5` match.
+5. **Arguments:** width and height swapped in the frame size (harmless to size but wrong in the docs' command), an unchecked multiply, a zero accepted. Killed by `frame_size_arguments`; the swap by reading the docs command against the run.
 
 ## Non-Goals
 
 - No change to the library's API or `src/`: no strided apply, no YUV layouts, no video-range handling. A strided `apply_*` is a candidate for PROJ-002, alongside the fast integer paths.
-- No decoding, encoding or process spawning inside the crate, and no new dependency of any kind (DEC-001); ffmpeg runs outside the example, in the user's shell or the oracle container.
+- No decoding, encoding or process spawning inside the crate or the example, and no new dependency of any kind (DEC-001); ffmpeg runs outside the example, in the user's shell.
 - No real-time or throughput claim for video beyond the per-CPU figures DEC-010 already records.
-- No companion crate, GStreamer element or ffmpeg filter; those live outside this repository if ever.
+- No CI job that runs ffmpeg for this example; the host run is the end-to-end evidence, and `oracle/per_image.sh` already compares `apply_u16` with ffmpeg on images.
+- No companion crate, GStreamer element or ffmpeg filter.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- Follow `examples/oracle_image.rs` for the lint allowances (with a `reason`), the exit code 2 and the message style. Prefer `chunks_exact` and `u16::from_le_bytes` over indexing where it reads as clearly.
+- Write to a `BufWriter` around stdout and flush before exit; a write error (for example a closed pipe) is an error with exit code 2, not a panic.
+- Keep test data tiny (a few pixels); no fixture files.
+- Public-friendly (DEC-011): the docs use generic file names (`in.mov`, `grade.cube`), no host paths.
+- **STOP and report** if: the example cannot be unit-tested without a dependency or a `src/` change; the identity pipeline does not reproduce the source `framemd5`; or ffmpeg's behaviour on a `tv`-range source cannot be stated from a run on the host.
 
 ---
 
