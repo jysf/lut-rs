@@ -4,13 +4,28 @@
 //!       | cargo run --release --example raw_video -- grade.cube 1920 1080 \
 //!       | ffmpeg -f rawvideo -pix_fmt rgb48le -s 1920x1080 -r 24 -i - -c:v ffv1 out.mkv
 //!
-//! STUB: `process` does nothing yet.
+//! Usage: `raw_video <cube> <width> <height> [--interp tetrahedral|trilinear] [--strict]`.
+//!
+//! - The first ffmpeg decodes `in.mov` to `rgb48le` (little-endian `u16` R, G, B triples, no row
+//!   padding) and writes one frame after another to the pipe. Any YUV to RGB conversion happens
+//!   there, by ffmpeg.
+//! - This program reads whole frames of `width * height * 6` bytes, applies the cube with
+//!   `Cube::apply_u16` at strength 1 (`--interp` defaults to `tetrahedral`, ffmpeg's `lut3d`
+//!   default; `--strict` parses the `.cube` strictly, the default is lenient) and writes each frame
+//!   to stdout. It decodes and encodes nothing and starts no process.
+//! - The second ffmpeg encodes the frames. Copy the size and the frame rate from the source
+//!   (`ffprobe`): the pipe carries neither. Audio is not carried either.
+//!
+//! Input that ends exactly on a frame boundary, with no frames at all included, is success; input
+//! that ends inside a frame is an error and none of that frame is written. Exit codes: 0 done, 2 a
+//! usage, input or output error (message on stderr, as in `oracle_image.rs`). The frame count is
+//! printed on stderr, never stdout, which carries the video.
 #![allow(
     clippy::arithmetic_side_effects,
-    reason = "example code; the frame size is computed with checked arithmetic"
+    reason = "example code: counters over a bounded loop (the frame size itself uses checked arithmetic)"
 )]
 
-use lut_rs::{Apply, Cube, Interp, ParseOptions, Strength, parse};
+use lut_rs::{Apply, Cube, Interp, Layout, ParseOptions, Strength, parse};
 use std::fmt;
 use std::io::{self, BufWriter, Read, Write};
 use std::process::exit;
@@ -56,13 +71,62 @@ const USAGE: &str =
 
 /// Bytes in one `rgb48le` frame: `width * height * 6`, or a usage error.
 fn frame_size(width: &str, height: &str) -> Result<usize, String> {
-    let _ = (width, height);
-    Err(String::from("unimplemented"))
+    let dimension = |name: &str, text: &str| match text.parse::<usize>() {
+        Ok(n) if n > 0 => Ok(n),
+        _ => Err(format!(
+            "{name} must be a positive whole number, got {text:?}"
+        )),
+    };
+    let (w, h) = (dimension("width", width)?, dimension("height", height)?);
+    w.checked_mul(h)
+        .and_then(|pixels| pixels.checked_mul(6))
+        .ok_or_else(|| format!("{width}x{height} frames are too large"))
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
-    let _ = args;
-    Err(String::from(USAGE))
+    let [cube, width, height, flags @ ..] = args else {
+        return Err(String::from(USAGE));
+    };
+    let frame_bytes = frame_size(width, height)?;
+    let mut interp = Interp::Tetrahedral;
+    let mut strict = false;
+    let mut flags = flags.iter();
+    while let Some(flag) = flags.next() {
+        match flag.as_str() {
+            "--strict" => strict = true,
+            "--interp" => {
+                interp = match flags.next().map(String::as_str) {
+                    Some("tetrahedral") => Interp::Tetrahedral,
+                    Some("trilinear") => Interp::Trilinear,
+                    _ => return Err(String::from(USAGE)),
+                };
+            }
+            _ => return Err(String::from(USAGE)),
+        }
+    }
+    Ok(Args {
+        cube: cube.clone(),
+        frame_bytes,
+        interp,
+        strict,
+    })
+}
+
+/// Fills `buf` from `input`, stopping early only at the end of the input. Returns the bytes read.
+///
+/// `Read::read_exact` would do, but it does not say how many bytes came before the end, and the
+/// partial-frame error names them.
+fn fill<R: Read>(input: &mut R, buf: &mut [u8]) -> io::Result<usize> {
+    let mut filled = 0;
+    while let Some(rest) = buf.get_mut(filled..).filter(|rest| !rest.is_empty()) {
+        match input.read(rest) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(filled)
 }
 
 /// Reads `frame_bytes`-sized `rgb48le` frames from `input`, applies `cube` and writes them to
@@ -74,8 +138,37 @@ fn process<R: Read, W: Write>(
     input: R,
     output: W,
 ) -> Result<u64, VideoError> {
-    let _ = (cube, opts, frame_bytes, input, output);
-    Ok(0)
+    if frame_bytes == 0 || !frame_bytes.is_multiple_of(6) {
+        return Err(VideoError::FrameSize(frame_bytes));
+    }
+    // One byte buffer and one sample buffer, reused for every frame. `fill` refills the whole
+    // byte buffer or returns a short count, so no frame sees the previous one's bytes.
+    let mut bytes = vec![0_u8; frame_bytes];
+    let mut samples = vec![0_u16; frame_bytes / 2];
+    let (mut input, mut output) = (input, output);
+    let mut frames = 0_u64;
+    loop {
+        let got = fill(&mut input, &mut bytes).map_err(VideoError::Io)?;
+        if got == 0 {
+            return Ok(frames);
+        }
+        if got < frame_bytes {
+            return Err(VideoError::Partial {
+                got,
+                expected: frame_bytes,
+            });
+        }
+        for (sample, pair) in samples.iter_mut().zip(bytes.as_chunks::<2>().0) {
+            *sample = u16::from_le_bytes(*pair);
+        }
+        cube.apply_u16(&mut samples, Layout::Rgb, opts)
+            .map_err(VideoError::Apply)?;
+        for (pair, sample) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(&samples) {
+            *pair = sample.to_le_bytes();
+        }
+        output.write_all(&bytes).map_err(VideoError::Io)?;
+        frames += 1;
+    }
 }
 
 fn fail(message: &str) -> ! {
@@ -120,7 +213,7 @@ fn main() {
 )]
 mod tests {
     use super::*;
-    use lut_rs::{Body, Layout, Lut3d};
+    use lut_rs::{Body, Lut3d};
 
     fn opts() -> Apply<'static> {
         Apply {
