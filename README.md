@@ -97,6 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - [`docs/architecture.md`](docs/architecture.md) — components, boundaries and data flow
 - [`docs/api-contract.md`](docs/api-contract.md) — the public API and its guarantees
 - [`docs/data-model.md`](docs/data-model.md) — tables, domains and the `Cube` model
+- [`docs/video.md`](docs/video.md) — grading video: when ffmpeg alone is enough, and the raw-pipe example
 - [`docs/brief/lut-rs-technical-brief.md`](docs/brief/lut-rs-technical-brief.md) — the original design brief
 - [`decisions/`](decisions/) — design decisions (the numeric contract is DEC-006)
 - [`docs/versioning.md`](docs/versioning.md), [`SECURITY.md`](SECURITY.md), [`CHANGELOG.md`](CHANGELOG.md)
