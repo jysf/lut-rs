@@ -95,7 +95,7 @@ The `LUT_IN_VIDEO_RANGE` and `LUT_OUT_VIDEO_RANGE` keywords are parsed as metada
 input must convert first.
 
 What ffmpeg does with a `tv` (limited range) source when it converts to `rgb48le`: it expands the
-range. On a flat `yuv420p` frame tagged `tv`:
+range. On a flat `yuv420p` frame left untagged, which ffmpeg treats as `tv`:
 
 ```sh
 ffmpeg -f lavfi -i "color=c=black:s=16x16,format=yuv420p" -frames:v 1 -f rawvideo -pix_fmt rgb48le tv.raw

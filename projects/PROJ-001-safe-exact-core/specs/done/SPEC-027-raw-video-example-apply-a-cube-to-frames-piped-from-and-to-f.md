@@ -7,19 +7,19 @@
 task:
   id: SPEC-027
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: S             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 9
       recorded_at: 2026-12-15
       notes: "tokens_total re-summed by the orchestrator from the verifier transcript after its final report (43 messages, all claude-opus-5-5), replacing the verifier's pre-commit floor of 4038734. duration_minutes from the harness (528 s). Verdict APPROVED at b957d24. Not priced."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-15
+      notes: "orchestrator ship session, main-loop, not separately metered."
   totals:
     tokens_total: 17204737
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-15
 ---
 
 # SPEC-027: Raw video example: apply a cube to frames piped from and to ffmpeg, and a video notes section in the docs
@@ -175,7 +185,7 @@ In `examples/raw_video.rs`, `#[cfg(test)] mod tests`, written first:
 
 1. **Byte order:** big-endian read or write, or bytes swapped on one side only. Killed by `matches_apply_u16_per_frame` with asymmetric byte values.
 2. **Framing:** `read` instead of `read_exact` (a short read treated as a frame), a partial final frame silently dropped or padded, a buffer reused without being fully refilled. Killed by `short_reads`, `partial_frame_is_error`, `frames_are_independent`.
-3. **Layout:** `Rgba` or `Bgra` instead of `Rgb`, or the frame size computed with 4 or 8 bytes per pixel. Killed by `matches_apply_u16_per_frame` and `identity_frames_unchanged` (the frame size would be wrong for 4x3).
+3. **Layout:** `Rgba` or `Bgra` instead of `Rgb`, or the frame size computed with 4 or 8 bytes per pixel. Killed by `matches_apply_u16_per_frame`, `frames_are_independent`, `partial_frame_is_error` and `short_reads` (each kills both `Rgba` and `Bgra`); the wrong bytes per pixel by `frame_size_arguments` and `argument_parser`. Corrected at ship: the design credited `identity_frames_unchanged`, which cannot kill a layout mutant, because its 4x3 frame's 36 samples divide by 4 and an identity table changes nothing under any layout.
 4. **Stdout pollution:** the frame count or any message printed to stdout, corrupting the video stream. Checked by reading, and by the host pipeline's `framemd5` match.
 5. **Arguments:** width and height swapped in the frame size (harmless to size but wrong in the docs' command), an unchecked multiply, a zero accepted. Killed by `frame_size_arguments`; the swap by reading the docs command against the run.
 
@@ -199,38 +209,23 @@ In `examples/raw_video.rs`, `#[cfg(test)] mod tests`, written first:
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-070) and the verify round (HANDOFF-071); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Check which test kills each "nearest wrong behaviour" item against the test's actual inputs before writing it into the spec: the design credited `identity_frames_unchanged` with the `Rgba` mutant, but an identity table on a frame whose sample count divides by both 3 and 4 cannot see a layout change; four other tests kill it. The host pipeline runs were the right proof for the parts no unit test reaches (`main`'s stdout and the strength argument). The spec came in at 17.20M against a 25M estimate, with one verify round, approved.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision. Text corrected at ship: "Nearest wrong behaviour" item 3 now names the tests that kill the layout mutants, and `docs/video.md` says the black and white test frames are untagged, which ffmpeg treats as `tv`. `guidance/toolchain-brief.md` records ffmpeg's `tv` to `rgb48le` expansion. **Signals** in `guidance/signals.yaml`:
+   - New lesson `identity-table-misses-layout-mutant`, N=1.
+   - `bench-placement-false-alarm` gains SPEC-027 evidence: `parse_65` at 0.897 on x86_64 with no library or bench change at all, green on re-run.
+   - `estimate-low-by-half` gains SPEC-027 evidence (25M estimated, 17.20M actual).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No spec now. If the example is touched again: a frame size that passes the checked multiply but cannot be allocated (`2147483648 1048576`) aborts with exit 134, not 2, with nothing on stdout. A strided `apply_*` and YUV input stay PROJ-002 candidates.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
 
 5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+   audience.
+   — Before, the docs did not say how to use lut-rs on video; now an example grades a video by sitting between two ffmpeg commands, and a docs page says when ffmpeg alone is enough.
+     Technical: `examples/raw_video.rs` applies `apply_u16` (`Layout::Rgb`) to `rgb48le` frames on a pipe, count on stderr, exit 2 on a usage, input or output error; 9 unit tests run under `cargo test`. An identity cube reproduces the source `framemd5` exactly (ffv1, 64x48, 10 frames, ffmpeg 9.0.2, macOS arm64), and non-identity output is byte-equal to `apply_u16` on the same decoded bytes for four cubes under both interpolations. No row stride, YUV or video-range handling in the crate; ffmpeg's default `tv` to `rgb48le` conversion gives white 65021, not 65535.

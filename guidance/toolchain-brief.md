@@ -125,6 +125,10 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
 - Measured, so do not re-derive: both tools reject any unknown keyword line; OCIO rejects a Resolve
   1D file with `TITLE`, ffmpeg loads it; ffmpeg's `lut3d` rejects every Resolve 3D file, so a
   caller who wants ffmpeg writes Adobe.
+- Measured (SPEC-027, ffmpeg 9.0.2): decoding an 8-bit `tv` (or untagged) `yuv420p` source to
+  `rgb48le` expands the range, black (Y 16) to 0 and white (Y 235) to 65021, not 65535 (65283
+  with `scale=flags=accurate_rnd+full_chroma_int`); untagged sources use BT.601. An oracle that
+  decodes `tv` sources must expect these codes. `examples/raw_video.rs` and `docs/video.md`.
 
 ## Known gotchas
 
