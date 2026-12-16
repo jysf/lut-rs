@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-004                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: lut-rs
 
 created_at: 2026-12-09
-shipped_at: null
+shipped_at: 2026-12-16
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -48,7 +48,12 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 154096723
+      estimated_usd: 75.05
+      recorded_at: 2026-12-16
+      notes: "Opus 5.5 orchestrator session, 2026-12-10 to 2026-12-16: the same transcript as STAGE-002's and STAGE-003's entries, messages 1167 to 1968 in order (each message.id once at its largest output), after STAGE-003's boundary at message 1166 (running total 287,519,684). Covers the STAGE-004 frame, SPEC-021 to SPEC-027 design, consolidate and ship, PATCH-001's orchestration, the v0.1 cut checks and this close. A floor: taken during the close. Priced per component at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $8 1h-write / $0.20 cache-read per MTok): input 1,808, output 608,608, cache write 5m 0 / 1h 4,125,304, cache read 149,361,003."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -127,21 +132,36 @@ Ordered. IDs are assigned by `just frame-stage STAGE-004` once you confirm the l
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped. Run Prompt 1c (Stage Ship) in
-FIRST_SESSION_PROMPTS.md to draft this.*
-
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m — only if this stage was
-  framed with `just frame-stage`. Counts outlines whose scope held from frame to
-  ship. A low number means framing ran ahead of what was knowable; a high one
-  means it's paying for itself.>
-- **What changed between starting and shipping?** <one sentence>
+- **Did we deliver the outcome in "What This Stage Is"?** Yes, and v0.1.0 is published: the user published `lut-rs` 0.1.0 to crates.io on 2026-12-16 and tagged `v0.1.0` at `73375c9`. Each success criterion:
+  - **GPU export:** met (SPEC-022). `to_rgba_f32`, `to_rgba_f16_bits` with `F16Overflow` and `to_rgba_f16_bits_saturating`; the integer-only round-to-nearest-even conversion equals the hardware on every `f32` pattern and the IEEE vectors; addressing and the parity tolerance are in `docs/api-contract.md` (DEC-008).
+  - **Benchmarks:** met (SPEC-023). A std-only `bench/` crate on x86_64 and aarch64 CI and a same-job A/B regression gate, shown red by its self-test cases with a passing control.
+  - **Throughput:** met by the recalibration branch (SPEC-024). Tetrahedral `u16` went 1.7x to 2.0x faster with every digest unchanged, 27.6 to 43.2 MP/s on four x86_64 runner CPU models; 50 MP/s was not reached, and the user recalibrated DEC-010 to per-CPU figures with no absolute target.
+  - **24-hour fuzz:** met (SPEC-025). Run 49021168841 at `5bf01be`: five targets, 86,405 s each, about 4.3 billion runs, no crash; `src/` changed only in doc comments after it.
+  - **Release:** met (SPEC-026), and the `[cut]` checks passed: the published crate records the tagged commit, its 30 files are byte-identical to the tag, a fresh `cargo add` crate runs the README example, and docs.rs opens with the numeric contract.
+- **How many specs did it actually take?** Seven, as planned (six framed, plus the raw-video example that was in scope from the frame). Cost: 247.9M tokens across the specs against 275M estimated, plus about 154.1M of orchestration.
+  - Per spec: SPEC-021 31.3M, SPEC-022 34.0M, SPEC-023 54.1M, SPEC-024 37.3M, SPEC-025 32.2M, SPEC-027 17.2M, SPEC-026 41.7M. PATCH-001 (11.4M, closed unmerged) is not counted.
+  - No spec changed size at ship. SPEC-024 was framed L in the design notes and sized M at design, as the notes allowed.
+  - Verify: five specs were approved in round 1. SPEC-023 and SPEC-024 got a punch list, fixed in PR #119 and PR #125.
+  - SPEC-024's build stopped on a measured fact (50 MP/s out of reach without moving a digest bit), and the stop became the user's DEC-010 recalibration.
+- **How many outlines survived unchanged?** 5 of 7. SPEC-021, 022, 023, 026 and 027 held their outline's scope. SPEC-024 took its outline's recalibration branch, and SPEC-025 replaced four 6-hour jobs per target with five chunks of 17,280 s, because a hosted job's limit includes setup.
+- **What changed between starting and shipping?** The benchmark gate turned out to measure where code sits as well as what it does: `parse_65` failed on x86_64 three times on changes that did not touch the parser (SPEC-024, PATCH-001, SPEC-027), so a red `parse_65` is now checked against the parser's machine code before it is believed.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Every
-  `type: lesson` signal in `/guidance/signals.yaml` owned by this stage close
-  was walked — codified (at its bar), left `watch`, or dropped. No silent carry.
-  - <note what codified / what's still watch + its N>
+  - None landed at this close: no lesson reached its N=3 bar, and the user approved no rule change.
+  - Candidates for the template repository, below bar: a release spec lists every `Cargo.lock` that pins the crate and reads the CHANGELOG preamble as published text (`release-bumps-sibling-lockfiles`, N=1).
+- **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-16. This is the last stage of PROJ-001, so each moves to the project close, which follows.
+  - Watch, carried to project close: `order-mutants-first-round`, `red-case-both-sides`, `runner-cpu-not-pinned`, `signed-zero-in-exactness-claims`, `nan-bits-differ-by-platform` (N=2 each); `fuzz-limits-by-arithmetic`, `grep-tab-bsd-vs-gnu`, `sampled-max-is-lower-bound`, `hosted-job-cap-includes-setup`, `single-target-selftest-misses-cross-target`, `identity-table-misses-layout-mutant`, `disclose-test-edits` (N=1 each).
+  - Risk, carried to project close for the user: `bench-placement-false-alarm` (three events; whether `parse_65` becomes report-only is a DEC-010 decision).
+  - Deferred with trigger: `deny-gate-dev-dependencies`, when PROJ-002 proposes the `lut-cube` or `ocio` dev-dependency.
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items — record below-bar ones as `watch` signals; don't codify yet>
+  - The CI runners are the noisy part of every measurement this stage made: four x86_64 CPU models for one label, and the bench gate's code-placement false alarms. Already `runner-cpu-not-pinned` (N=2) and `bench-placement-false-alarm`.
+  - Estimates held at the stage level: 247.9M against 275M (about 10% under), though individual specs ranged from 57% over (SPEC-021) to 43% under (SPEC-024). Already `estimate-low-by-half` (project close).
+
+### Carried to the PROJ-001 close and PROJ-002
+
+- The `bench-placement-false-alarm` decision (DEC-010) and the `bench-selftest-exact-count` fix (the `bench-bit-moved` case requires exactly two failing paths and hides the reason).
+- The residue from SPEC-026: the `package` gate cannot see `/README.md` dropped from `include`, and the `docs` gate does not catch repo-relative links in crate docs.
+- v0.2 (PROJ-002 candidates): `resample`, `compose`, fast integer paths, Hald input, `compare`, the `lut-cube` and `ocio` reference implementations; a strided `apply_*` and YUV input from SPEC-027.
+
+### Open for the architect (guidance/questions.yaml)
+
+- Still open, for the project close: `resolve-official-docs`, `provenance-adobe-cube-spec-unread`, `provenance-resolve-and-ieee-unread`, `provenance-clf-terms-note`, `corpus-identity-65-not-committed`, `native-oracle-dec` and `corpus-tier3-authorship`.
