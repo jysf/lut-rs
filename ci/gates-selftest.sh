@@ -300,7 +300,7 @@ v_package_extra_file() {
     grep -q '^include = \["/tests/\*\*", ' Cargo.toml
 }
 v_package_missing_file() {
-    sed 's|"/LICENSE-MIT", ||' Cargo.toml >Cargo.toml.new
+    sed '/^ *"\/LICENSE-MIT",$/d' Cargo.toml >Cargo.toml.new
     mv Cargo.toml.new Cargo.toml
     ! grep -q '"/LICENSE-MIT"' Cargo.toml
 }
