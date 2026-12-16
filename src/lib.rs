@@ -63,6 +63,12 @@ pub use parse::{
 };
 pub use write::{Precision, TextError, TextField, WriteError, WriteOptions, WriteTable, write};
 
+/// Compiles and runs the README's Rust example as a doctest (`cargo test`), so the front page a
+/// user reads on crates.io cannot drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 /// Crate-internal reader items re-exported so integration tests can reach them. Not part
 /// of the documented surface and not stable: it changes or disappears without notice.
 #[doc(hidden)]

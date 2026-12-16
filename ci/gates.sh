@@ -3,7 +3,7 @@
 # ci/gates-selftest.sh all call this script, so a gate cannot drift from its proof.
 #
 #   ci/gates.sh <gate>      gates: fmt clippy test msrv nostd wasm-build wasm-test
-#                                  deny zero-deps, or `all`; and `fuzz`, which is not
+#                                  deny zero-deps package docs, or `all`; and `fuzz`, which is not
 #                                  part of `all` because it takes 40 minutes; `fuzz-summary`, also
 #                                  not part of `all`, which judges a 24-hour run's stats records
 #                                  (SPEC-025); and `bench`, also not part of `all`, which needs
@@ -34,7 +34,7 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-GATES="fmt clippy test msrv nostd wasm-build wasm-test deny zero-deps"
+GATES="fmt clippy test msrv nostd wasm-build wasm-test deny zero-deps package docs"
 
 # libFuzzer's -malloc_limit_mb for every fuzz target (DEC-014), and, in bytes, memory_bound's
 # single-allocation ceiling: one number, so the two cannot drift apart (SPEC-013).
@@ -497,6 +497,71 @@ gate_bench() {
     return "$status"
 }
 
+# The package gate (SPEC-026): what `cargo publish` would upload is exactly the files in
+# ci/package-files.txt, and the packaged crate builds on its own. The list is compared in full, so a
+# pattern that is too broad, too narrow or unanchored (a bare `README.md` also matches every nested
+# README.md) shows up as a named path, and so does a file added to the repository later that the
+# `include` list lets through.
+#
+# `--allow-dirty` only lifts cargo's refusal to package a tree with uncommitted changes, which would
+# otherwise make the gate unusable while editing; it changes nothing about which files are listed.
+# The release's own dry run (`cargo publish --dry-run --locked`) never passes it.
+#
+# `.cargo_vcs_info.json` is written by cargo only when the checkout is a git repository, so it is
+# compared on neither side; the other 29 paths are the same in a checkout and in a plain copy.
+package_files() {
+    # Two steps, so a failing cargo fails the gate (in a pipeline only the last status counts).
+    cargo package --list --locked --allow-dirty >"$1/listed.raw" 2>"$1/listed.err" || {
+        cat "$1/listed.err" >&2
+        printf 'package: cargo package --list failed\n' >&2
+        return 1
+    }
+    LC_ALL=C sort "$1/listed.raw" | grep -v '^\.cargo_vcs_info\.json$' >"$1/listed" || true
+    LC_ALL=C sort ci/package-files.txt | grep -v '^\.cargo_vcs_info\.json$' >"$1/expected" || true
+}
+
+gate_package() {
+    package_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-package.XXXXXX")
+    package_status=0
+    gate_package_in "$package_tmp" || package_status=$?
+    rm -rf "$package_tmp"
+    return "$package_status"
+}
+
+gate_package_in() {
+    printf '+ cargo package --list --locked --allow-dirty\n'
+    package_files "$1" || return 1
+    comm -13 "$1/expected" "$1/listed" >"$1/unexpected"
+    comm -23 "$1/expected" "$1/listed" >"$1/missing"
+    differs=0
+    while IFS= read -r path; do
+        printf 'package: unexpected path: %s\n' "$path" >&2
+        differs=1
+    done <"$1/unexpected"
+    while IFS= read -r path; do
+        printf 'package: missing path: %s\n' "$path" >&2
+        differs=1
+    done <"$1/missing"
+    if [ "$differs" -ne 0 ]; then
+        printf 'package: the package differs from ci/package-files.txt (%s listed, %s expected)\n' \
+            "$(wc -l <"$1/listed" | tr -d ' ')" "$(wc -l <"$1/expected" | tr -d ' ')" >&2
+        return 1
+    fi
+    printf 'package: %s paths, as in ci/package-files.txt\n' "$(wc -l <"$1/listed" | tr -d ' ')"
+    # Builds the packaged crate on its own, from the files above and nothing else.
+    run cargo package --locked --allow-dirty
+}
+
+# The docs gate (SPEC-026): rustdoc runs with warnings denied, as docs.rs does not, so a broken or
+# ambiguous intra-doc link fails here instead of rendering as plain text on the published page.
+# With and without --all-features, as docs.rs builds with all of them (Cargo.toml).
+gate_docs() {
+    RUSTDOCFLAGS="-D warnings"
+    export RUSTDOCFLAGS
+    run cargo doc --no-deps --locked
+    run cargo doc --no-deps --locked --all-features
+}
+
 run_gate() {
     case $1 in
         fmt) run cargo fmt --check ;;
@@ -516,6 +581,8 @@ run_gate() {
         wasm-test) gate_wasm_test ;;
         deny) run cargo deny check licenses bans sources ;;
         zero-deps) gate_zero_deps ;;
+        package) gate_package ;;
+        docs) gate_docs ;;
         fuzz) gate_fuzz ;;
         fuzz-summary) gate_fuzz_summary ;;
         bench) gate_bench ;;
