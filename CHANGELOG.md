@@ -10,7 +10,7 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 
 ### Fixed
 
-## [0.1.0] - 2026-12-15
+## [0.1.0] - 2026-12-16
 
 The first release: a small, pure-Rust library for `.cube` colour lookup tables. It reads, writes,
 builds, evaluates and applies them, and gives the same bits on every supported platform.
