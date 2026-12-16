@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: estimate                  # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 6000000            # ESTIMATE: this session could not read its own transcript; re-sum it
+  basis: transcript               # re-summed by the orchestrator from the subagent transcript, deduped by message.id
+  tokens_total: 32961193          # input 362 + cache_creation 235504 + cache_read 32662364 + output 62963, 180 messages
   estimated_usd: null
-  duration_minutes: 420            # estimate; most of it waiting on the long self-test and CI runs
+  duration_minutes: 184            # agent wall clock (11,044 s), mostly the long self-test and CI waits
   branch: release/v0.1.0
-  pr: "https://github.com/jysf/lut-rs/pull/137"
+  pr: 137
   completed_at: 2026-12-16
-  notes: "tokens_total is an estimate, not measured from the transcript; the orchestrator re-sums it. Deviation: fuzz/Cargo.lock and bench/Cargo.lock carry the lut-rs version bump (see Handback)."
+  notes: "tokens_total re-summed by the orchestrator from the subagent transcript after CI went green. Deviation: fuzz/Cargo.lock and bench/Cargo.lock carry the lut-rs version bump (see Handback)."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -158,7 +158,7 @@ warning: aborting upload due to dry run
 
 ### Cost self-report
 
-- **Tokens (total):** about 6,000,000, an estimate; the session could not read its own transcript. The orchestrator re-sums it.
+- **Tokens (total):** 32,961,193, re-summed by the orchestrator from the transcript (180 messages; cache reads 32,662,364).
 - **Estimated USD:** null
 - **Duration (minutes):** about 420, mostly waiting on the self-test and CI.
 - **Source of the number:** none available (estimate)
