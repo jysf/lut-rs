@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 35000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-072
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 33442335
+      estimated_usd: null
+      duration_minutes: 190
+      recorded_at: 2026-12-16
+      notes: "tokens_total re-summed by the orchestrator from the subagent transcript after its final completion. Deviation: fuzz/Cargo.lock and bench/Cargo.lock carry the lut-rs version bump (see Handback)."
+    - cycle: verify
+      handoff: HANDOFF-073
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 8268593
+      estimated_usd: null
+      duration_minutes: 7
+      recorded_at: 2026-12-16
+      notes: "Verified PR 137 at 1a698c0 without merging it; tokens_total re-summed by the orchestrator from the subagent transcript after its final completion."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 41710928
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-026: v0.1 release: the pre-flight checklist, every project success criterion checked with evidence, docs led by the numeric contract and the encoding note, changelog, crate metadata, `cargo package` contents and `cargo publish --dry-run`; ends with the commands for the user to publish and tag
@@ -298,7 +318,7 @@ Filled at build: one row per PROJ-001 success criterion, with its evidence. CI r
 | Criterion (PROJ-001 brief) | Evidence | Timing |
 |---|---|---|
 | Published on crates.io under `MIT OR Apache-2.0`, MSRV 1.90, empty `[dependencies]` | `Cargo.toml` (`license`, `rust-version = "1.90"`, empty `[dependencies]`); run 49698836100 jobs `msrv` 153090805194 and `zero-deps` 153090804981 green; the dry run above; publish | `[now]` + `[cut]` |
-| Every oracle tolerance row passes, each comparison shown red with a passing control | run 49698836101, jobs `native` on ubuntu-24.04 153090805558, ubuntu-24.04-arm 153090805115, macos-15 153090805532 and `container` 153090805573; the self-test cases in `docs/provenance.md` and `oracle/`; `gates self-test` job 153090868269 | `[now]` |
+| Every oracle tolerance row passes, each comparison shown red with a passing control | run 49698836101, jobs `native` on ubuntu-24.04 153090805558, ubuntu-24.04-arm 153090805115, macos-15 153090805532 and `container` 153090805573; the self-test cases in `oracle/selftest.sh` and `oracle/native-selftest.sh`; `gates self-test` job 153090868269 | `[now]` |
 | Fuzz clean: 10 minutes in CI on every change, 24 hours before release; security fixtures return typed errors | `fuzz` job 153090868247 (10 minutes per target, then the memory bound); `docs/fuzzing.md` run 49021168841 at `5bf01be`, every target clean at 86,405 s; `git diff 7a9c7a9 HEAD -- src/` is doc comments and the `cfg(doctest)` item only, so the run tested the released code; the security fixtures in `tests/security.rs` run in the `test` jobs | `[now]` |
 | Bit-identical on x86_64 and aarch64; wasm32 build and tests pass | `test` jobs 153090805105 (x86_64) and 153090805113 (aarch64), both running the pinned digests; `wasm-build` 153090805231; `wasm-test` 153090805250 | `[now]` |
 | Release gate: `no_std` and wasm32 builds, zero runtime dependencies, licence policy, numeric contract and encoding note at the top of the docs | `nostd` 153090805380, `wasm-build` 153090805231, `zero-deps` 153090804981, `deny` 153090805261 jobs; crate docs (`src/lib.rs`) and `README.md` open with "Numeric contract" then "Encoding note"; `package` 153090805306 and `docs` 153090805466 jobs | `[now]` |

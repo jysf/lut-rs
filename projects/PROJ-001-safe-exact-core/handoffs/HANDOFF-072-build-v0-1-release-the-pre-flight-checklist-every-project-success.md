@@ -58,7 +58,7 @@ handback:
   pr: 137
   completed_at: 2026-12-16
   notes: "tokens_total re-summed by the orchestrator from the subagent transcript after its final completion. Deviation: fuzz/Cargo.lock and bench/Cargo.lock carry the lut-rs version bump (see Handback)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-16
 ---
 
 # HANDOFF-072: v0.1 release, Phase 1 (prep)
@@ -117,7 +117,28 @@ All read-only:
 ## Return Criteria — how to hand back
 
 **Completing this handoff means filling in the `handback:` front-matter block
-above AND the `## Handback
+above AND the `## Handback` section below.** An unfilled handback is an
+incomplete cycle, and `just handback-sync` will tell the orchestrator so.
+
+On success:
+1. Fill the `handback:` front-matter — **including a real `tokens_total`**.
+2. Fill the `## Handback` section (the reflection is part of it, not optional).
+3. Set `handoff.status` → `completed` and `handback.status` → `completed`.
+4. Open a PR (build) or return your verdict (verify).
+
+If you cannot complete the task:
+1. Fill the `## Handback` section with what was done and what blocked you.
+2. Set `handoff.status` → `rejected`, `handback.status` → `blocked`.
+3. **Still report your token usage** — blocked work costs money too.
+4. Set the spec's `task.blocked: true` and add a question to
+   `/guidance/questions.yaml`.
+
+---
+
+## Handback
+
+*Filled in by the receiving agent. The orchestrator does not reconstruct any of
+this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
@@ -160,8 +181,8 @@ warning: aborting upload due to dry run
 
 - **Tokens (total):** 33,442,335, re-summed by the orchestrator from the transcript (182 messages; cache reads 32,901,279).
 - **Estimated USD:** null
-- **Duration (minutes):** about 420, mostly waiting on the self-test and CI.
-- **Source of the number:** none available (estimate)
+- **Duration (minutes):** 190 (agent wall clock, 11,392 s), mostly waiting on the self-test and CI.
+- **Source of the number:** harness transcript `subagents/agent-a69526d6777a54a4b.jsonl`, re-summed by the orchestrator, deduplicated by `message.id`
 
 ### Drift and new artifacts
 
