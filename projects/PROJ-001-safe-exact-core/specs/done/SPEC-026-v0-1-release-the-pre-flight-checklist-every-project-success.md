@@ -7,19 +7,19 @@
 task:
   id: SPEC-026
   type: release                    # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved         # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]        # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 7
       recorded_at: 2026-12-16
       notes: "Verified PR 137 at 1a698c0 without merging it; tokens_total re-summed by the orchestrator from the subagent transcript after its final completion."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-16
+      notes: "orchestrator ship session, main-loop, not separately metered."
   totals:
     tokens_total: 41710928
     estimated_usd: null
-    session_count: 2
+    session_count: 3
+shipped_at: 2026-12-16
 ---
 
 # SPEC-026: v0.1 release: the pre-flight checklist, every project success criterion checked with evidence, docs led by the numeric contract and the encoding note, changelog, crate metadata, `cargo package` contents and `cargo publish --dry-run`; ends with the commands for the user to publish and tag
@@ -296,14 +306,17 @@ Filled at build; `[now]` is verified in the build session with the evidence, `[c
     - exactly one tag `v0.1.0` exists, and `git tag --points-at <published sha>` shows it;
     - the published crate's `.cargo_vcs_info.json` `sha1` equals the tagged commit;
     - crates.io shows version 0.1.0.
+  - `[cut]` done 2026-12-16: one tag, annotated `v0.1.0`, `git tag --points-at 73375c9` prints it and it is on `main` (the merge of PR #137). The crate downloaded from crates.io (80,908 bytes, sha256 `b2f89353…adb29df`, equal to the crates.io checksum) has `.cargo_vcs_info.json` `sha1` `73375c9c02e50c56cbdd867805fb943a1825e02c`, the tagged commit, with no `"dirty"` key; its 30 files equal `ci/package-files.txt` at the tag, and every file is byte-identical to the tag (`Cargo.toml.orig` against `Cargo.toml`). From the verified head `1a698c0` to the tag, the packaged files differ only in the CHANGELOG preamble, corrected before merge. crates.io shows 0.1.0, published 2026-12-16 21:13 UTC, `MIT OR Apache-2.0`, `rust_version` 1.90, the five keywords and four categories.
 - [x] **2. Artifact trust on a clean host:** N/A. It is a source crate, with no binary to sign or notarise.
-- [ ] **3. Distribution-channel trust:**
+- [x] **3. Distribution-channel trust:**
   - `[cut]`: in a new directory, `cargo new smoke && cd smoke && cargo add lut-rs@0.1.0` resolves from crates.io, and the README example runs as `main.rs`.
   - `[cut]`: docs.rs builds 0.1.0, and its front page opens with the numeric contract.
+  - `[cut]` done 2026-12-16: in a scratch directory, `cargo new smoke && cargo add lut-rs@0.1.0` resolved from crates.io (lockfile checksum `b2f89353…adb29df`), and the README's Rust example as `main.rs` ran with exit 0. docs.rs serves https://docs.rs/lut-rs/0.1.0/lut_rs/ (HTTP 200); its sections open "Numeric contract", then "Encoding note", and its DEC-006 link resolves (HTTP 200).
 - [x] **4. Data isolation:** N/A. It is a library with no data store.
-- [ ] **5. Runtime smoke on a clean host:**
+- [x] **5. Runtime smoke on a clean host:**
   - `[now]` done: the clean-consumer criterion. A fresh `cargo new` crate in a scratch directory outside the repository, with a path dependency on the unpacked `lut-rs-0.1.0.crate`: the README example ran (exit 0) on the host; with `default-features = false`, a `#![no_std]` lib calling `Lut3d::bake` and `Cube::eval` built for `thumbv7m-none-eabi` and for `wasm32-unknown-unknown`.
   - `[cut]`: the same, from crates.io (item 3).
+  - `[cut]` done 2026-12-16: the host run in item 3; a `#![no_std]` lib depending on `lut-rs = { version = "0.1.0", default-features = false }` from crates.io built for `thumbv7m-none-eabi` and `wasm32-unknown-unknown`.
 - [x] **6. Rollback:**
   - A publish cannot be undone. `cargo yank --version 0.1.0` stops new resolution, while existing lockfiles keep working.
   - The name `lut-rs` is claimed permanently on the first publish.
@@ -317,7 +330,7 @@ Filled at build: one row per PROJ-001 success criterion, with its evidence. CI r
 
 | Criterion (PROJ-001 brief) | Evidence | Timing |
 |---|---|---|
-| Published on crates.io under `MIT OR Apache-2.0`, MSRV 1.90, empty `[dependencies]` | `Cargo.toml` (`license`, `rust-version = "1.90"`, empty `[dependencies]`); run 49698836100 jobs `msrv` 153090805194 and `zero-deps` 153090804981 green; the dry run above; publish | `[now]` + `[cut]` |
+| Published on crates.io under `MIT OR Apache-2.0`, MSRV 1.90, empty `[dependencies]` | `Cargo.toml` (`license`, `rust-version = "1.90"`, empty `[dependencies]`); run 49698836100 jobs `msrv` 153090805194 and `zero-deps` 153090804981 green; the dry run above; published 2026-12-16 as 0.1.0, tag `v0.1.0` at `73375c9` (Cut Record) | `[now]` + `[cut]` |
 | Every oracle tolerance row passes, each comparison shown red with a passing control | run 49698836101, jobs `native` on ubuntu-24.04 153090805558, ubuntu-24.04-arm 153090805115, macos-15 153090805532 and `container` 153090805573; the self-test cases in `oracle/selftest.sh` and `oracle/native-selftest.sh`; `gates self-test` job 153090868269 | `[now]` |
 | Fuzz clean: 10 minutes in CI on every change, 24 hours before release; security fixtures return typed errors | `fuzz` job 153090868247 (10 minutes per target, then the memory bound); `docs/fuzzing.md` run 49021168841 at `5bf01be`, every target clean at 86,405 s; `git diff 7a9c7a9 HEAD -- src/` is doc comments and the `cfg(doctest)` item only, so the run tested the released code; the security fixtures in `tests/security.rs` run in the `test` jobs | `[now]` |
 | Bit-identical on x86_64 and aarch64; wasm32 build and tests pass | `test` jobs 153090805105 (x86_64) and 153090805113 (aarch64), both running the pinned digests; `wasm-build` 153090805231; `wasm-test` 153090805250 | `[now]` |
@@ -365,42 +378,29 @@ If the publish date differs from the changelog's date, correct the heading in th
 
 *One line, appended at ship after the user's publish: the version live, the commit, and the clean-install check.*
 
+- 2026-12-16: `lut-rs` 0.1.0 live on crates.io (published 21:13 UTC by the user), tag `v0.1.0` at `73375c9` (the merge of PR #137), the published `.cargo_vcs_info.json` `sha1` equal to the tag with no `"dirty"`; a fresh crate with `cargo add lut-rs@0.1.0` ran the README example (exit 0) and built `no_std` for thumbv7m and wasm32; docs.rs built 0.1.0, contract first.
+
 ---
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the coordinator from the build handback (HANDOFF-072) and the verify round (HANDOFF-073); edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — List every `Cargo.lock` in the repository in a release spec's version bump: `fuzz/` and `bench/` pin `lut-rs` by version, and only the hour-long self-test found that their gates fail under `--locked` without the one-line bump. Read the CHANGELOG preamble as published text, not scaffolding: it ships in the crate, and the template's "this app" lines were caught by verify, then fixed before merge. Probing `cargo package` and `cargo doc -D warnings` at design paid off: the unanchored patterns and the 3 rustdoc errors were known before the build started. The spec came in at 41.71M against a 35M estimate, with one verify round, approved.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision. Text corrected before merge: the CHANGELOG preamble, the evidence table's oracle cell (`oracle/selftest.sh` and `oracle/native-selftest.sh`, not `docs/provenance.md`) and HANDOFF-072's `## Handback` heading and cost lines; at ship, the CHANGELOG date to 2026-12-16, the publish date. Residue recorded, not fixed: cargo always packages the `readme` file, so the `package` gate cannot see `/README.md` dropped from `include`; the `docs` gate does not catch a repo-relative link in crate docs (rustdoc treats it as a plain URL), only the grep does. **Signals** in `guidance/signals.yaml`:
+   - New lesson `release-bumps-sibling-lockfiles`, N=1.
+   - `bench-selftest-exact-count` gains SPEC-026 evidence: `bench-bit-moved` failed with no reason shown on a markdown-only commit, green on re-run.
+   - `estimate-low-by-half` gains SPEC-026 evidence (35M estimated, 41.71M actual).
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No spec now. Closing STAGE-004 and PROJ-001 follows this ship. A release template that lists every lockfile and the CHANGELOG preamble is a candidate for the template repository.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
 
 5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+   audience.
+   — Before, lut-rs could only be used from a copy of its repository; now anyone can add `lut-rs = "0.1"` to a Rust project and read its documentation on docs.rs, which opens with exactly what the numbers promise.
+     Technical: 0.1.0 on crates.io (tag `v0.1.0` at `73375c9`, `.cargo_vcs_info.json` `sha1` equal), 30 files, 79.0 KiB compressed, zero dependencies, `no_std + alloc`, MSRV 1.90; the README example runs as a doctest and from a fresh crate on crates.io, and builds `no_std` for thumbv7m and wasm32; the `package` gate pins the file list and the `docs` gate denies rustdoc warnings; `src/` changed only in doc comments since the 24-hour fuzz run at `5bf01be`.
