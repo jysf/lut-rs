@@ -106,7 +106,7 @@ pub enum TextError {
     EncodingMarker,
 }
 
-/// Why [`write`] refused a cube.
+/// Why [`write()`] refused a cube.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WriteError {

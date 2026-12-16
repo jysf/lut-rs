@@ -205,8 +205,8 @@ impl<'a> LineScanner<'a> {
 
 /// Splits `src` into classified lines, applying the line-level rules of the rule table.
 ///
-/// A collector over [`LineScanner`], kept for the reader-core tests; the file-level parser
-/// walks the scanner itself and never holds the lines.
+/// A collector over the crate's incremental line scanner, kept for the reader-core tests; the
+/// file-level parser walks the scanner itself and never holds the lines.
 ///
 /// # Errors
 ///

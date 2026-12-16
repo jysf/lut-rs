@@ -1,14 +1,29 @@
 [package]
 name = "lut-rs"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
 description = "A small, pure-Rust library for .cube colour lookup tables with documented, bit-identical numerics."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/jysf/lut-rs"
 readme = "README.md"
-# Stays false until the release spec; nothing here is ready to publish.
-publish = false
+keywords = ["lut", "cube", "color", "grading", "no-std"]
+categories = ["multimedia::images", "graphics", "no-std", "parser-implementations"]
+# Exactly what is published. Every pattern is anchored with a leading `/`: a bare `README.md` also
+# matches every README.md in the tree. ci/package-files.txt is the list this must produce
+# (the `package` gate).
+include = [
+    "/src/**/*.rs",
+    "/examples/raw_video.rs",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dependencies]
 

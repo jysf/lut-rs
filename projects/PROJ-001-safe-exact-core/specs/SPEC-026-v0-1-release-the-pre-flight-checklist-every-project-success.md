@@ -69,11 +69,31 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 35000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-072
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 33442335
+      estimated_usd: null
+      duration_minutes: 190
+      recorded_at: 2026-12-16
+      notes: "tokens_total re-summed by the orchestrator from the subagent transcript after its final completion. Deviation: fuzz/Cargo.lock and bench/Cargo.lock carry the lut-rs version bump (see Handback)."
+    - cycle: verify
+      handoff: HANDOFF-073
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 8268593
+      estimated_usd: null
+      duration_minutes: 7
+      recorded_at: 2026-12-16
+      notes: "Verified PR 137 at 1a698c0 without merging it; tokens_total re-summed by the orchestrator from the subagent transcript after its final completion."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 41710928
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-026: v0.1 release: the pre-flight checklist, every project success criterion checked with evidence, docs led by the numeric contract and the encoding note, changelog, crate metadata, `cargo package` contents and `cargo publish --dry-run`; ends with the commands for the user to publish and tag
@@ -270,37 +290,39 @@ Written first, red against `origin/main` (no `include`, no gate yet):
 
 Filled at build; `[now]` is verified in the build session with the evidence, `[cut]` is verified by the ship cycle after the user publishes.
 
-- [ ] **1. Version / tag integrity and build provenance:**
-  - `[now]`: `Cargo.toml` and `Cargo.lock` say `0.1.0`. `cargo package` on a clean checkout writes `.cargo_vcs_info.json` with `git.sha1` equal to `HEAD` and no `"dirty"`.
+- [x] **1. Version / tag integrity and build provenance:**
+  - `[now]` done: `Cargo.toml` and `Cargo.lock` say `0.1.0` (also `fuzz/Cargo.lock` and `bench/Cargo.lock`). On a clean checkout at `ddc184f`, `cargo package --locked` wrote `.cargo_vcs_info.json` with `git.sha1` `ddc184fd82a2326c66e50757d62320f285535699` (equal to `HEAD`) and no `"dirty"` key. The PR head after this evidence commit differs only in markdown outside the package, so the package contents are byte-identical; the ship cycle re-reads the sha1 of the published crate.
   - `[cut]`:
     - exactly one tag `v0.1.0` exists, and `git tag --points-at <published sha>` shows it;
     - the published crate's `.cargo_vcs_info.json` `sha1` equals the tagged commit;
     - crates.io shows version 0.1.0.
-- [ ] **2. Artifact trust on a clean host:** N/A. It is a source crate, with no binary to sign or notarise.
+- [x] **2. Artifact trust on a clean host:** N/A. It is a source crate, with no binary to sign or notarise.
 - [ ] **3. Distribution-channel trust:**
   - `[cut]`: in a new directory, `cargo new smoke && cd smoke && cargo add lut-rs@0.1.0` resolves from crates.io, and the README example runs as `main.rs`.
   - `[cut]`: docs.rs builds 0.1.0, and its front page opens with the numeric contract.
-- [ ] **4. Data isolation:** N/A. It is a library with no data store.
+- [x] **4. Data isolation:** N/A. It is a library with no data store.
 - [ ] **5. Runtime smoke on a clean host:**
-  - `[now]`: the clean-consumer criterion above (host, thumbv7m, wasm32).
+  - `[now]` done: the clean-consumer criterion. A fresh `cargo new` crate in a scratch directory outside the repository, with a path dependency on the unpacked `lut-rs-0.1.0.crate`: the README example ran (exit 0) on the host; with `default-features = false`, a `#![no_std]` lib calling `Lut3d::bake` and `Cube::eval` built for `thumbv7m-none-eabi` and for `wasm32-unknown-unknown`.
   - `[cut]`: the same, from crates.io (item 3).
-- [ ] **6. Rollback:**
+- [x] **6. Rollback:**
   - A publish cannot be undone. `cargo yank --version 0.1.0` stops new resolution, while existing lockfiles keep working.
   - The name `lut-rs` is claimed permanently on the first publish.
-  - Document this; do not exercise the yank.
+  - Documented here; the yank is not exercised.
+
+`cargo publish --dry-run --locked` on the clean tree at `ddc184f` (no `--allow-dirty`): "Packaged 30 files, 297.3KiB (79.1KiB compressed)", "Verifying", "Compiling lut-rs v0.1.0", "Finished", "Uploading", "warning: aborting upload due to dry run".
 
 ## Success Criteria Evidence
 
-Filled at build: one row per PROJ-001 success criterion, with its evidence.
+Filled at build: one row per PROJ-001 success criterion, with its evidence. CI run 49698836100 (workflow CI) and run 49698836101 (workflow oracle) are on the build PR's head `ddc184f` (all jobs green).
 
 | Criterion (PROJ-001 brief) | Evidence | Timing |
 |---|---|---|
-| Published on crates.io under `MIT OR Apache-2.0`, MSRV 1.90, empty `[dependencies]` | `Cargo.toml`; `msrv` and `zero-deps` jobs on the build PR; publish | `[now]` + `[cut]` |
-| Every oracle tolerance row passes, each comparison shown red with a passing control | oracle workflow run on the build PR; the self-test cases named in `docs/` | `[now]` |
-| Fuzz clean: 10 minutes in CI on every change, 24 hours before release; security fixtures return typed errors | `fuzz` job on the build PR; `docs/fuzzing.md` run 49021168841 at `5bf01be`; `src/` unchanged since `7a9c7a9`; the security fixture tests | `[now]` |
-| Bit-identical on x86_64 and aarch64; wasm32 build and tests pass | `test` jobs on both architectures (the digests), `wasm-build`, `wasm-test` | `[now]` |
-| Release gate: `no_std` and wasm32 builds, zero runtime dependencies, licence policy, numeric contract and encoding note at the top of the docs | `nostd`, `wasm-build`, `zero-deps`, `deny` jobs; the crate docs and README | `[now]` |
-| Benchmarks in CI, throughput recorded per CPU (DEC-010 as amended) | `bench` jobs on the build PR; `docs/benchmarks.md` | `[now]` |
+| Published on crates.io under `MIT OR Apache-2.0`, MSRV 1.90, empty `[dependencies]` | `Cargo.toml` (`license`, `rust-version = "1.90"`, empty `[dependencies]`); run 49698836100 jobs `msrv` 153090805194 and `zero-deps` 153090804981 green; the dry run above; publish | `[now]` + `[cut]` |
+| Every oracle tolerance row passes, each comparison shown red with a passing control | run 49698836101, jobs `native` on ubuntu-24.04 153090805558, ubuntu-24.04-arm 153090805115, macos-15 153090805532 and `container` 153090805573; the self-test cases in `oracle/selftest.sh` and `oracle/native-selftest.sh`; `gates self-test` job 153090868269 | `[now]` |
+| Fuzz clean: 10 minutes in CI on every change, 24 hours before release; security fixtures return typed errors | `fuzz` job 153090868247 (10 minutes per target, then the memory bound); `docs/fuzzing.md` run 49021168841 at `5bf01be`, every target clean at 86,405 s; `git diff 7a9c7a9 HEAD -- src/` is doc comments and the `cfg(doctest)` item only, so the run tested the released code; the security fixtures in `tests/security.rs` run in the `test` jobs | `[now]` |
+| Bit-identical on x86_64 and aarch64; wasm32 build and tests pass | `test` jobs 153090805105 (x86_64) and 153090805113 (aarch64), both running the pinned digests; `wasm-build` 153090805231; `wasm-test` 153090805250 | `[now]` |
+| Release gate: `no_std` and wasm32 builds, zero runtime dependencies, licence policy, numeric contract and encoding note at the top of the docs | `nostd` 153090805380, `wasm-build` 153090805231, `zero-deps` 153090804981, `deny` 153090805261 jobs; crate docs (`src/lib.rs`) and `README.md` open with "Numeric contract" then "Encoding note"; `package` 153090805306 and `docs` 153090805466 jobs | `[now]` |
+| Benchmarks in CI, throughput recorded per CPU (DEC-010 as amended) | `bench` jobs 153090868314 (x86_64) and 153090868319 (aarch64); `docs/benchmarks.md` | `[now]` |
 
 ## The cut (for the user, after the build PR and verify)
 

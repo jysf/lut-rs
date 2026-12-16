@@ -1,17 +1,65 @@
 # Changelog
 
-All notable changes to this app. Newest at top.
-
-Keep an `## [Unreleased]` section on top and add entries under it as you work —
-the patch lane files fixes here (`[Unreleased] → Fixed`), and a release spec
-(DEC-006) promotes the section to a version heading when it cuts the tag.
+All notable changes to lut-rs, newest first. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
 ### Added
 
-- Crate skeleton (`no_std + alloc`, no dependencies, `forbid(unsafe_code)`, deny-level panic lints) and CI gates in `ci/gates.sh`, each shown red by `ci/gates-selftest.sh` (SPEC-001).
-
 ### Changed
 
 ### Fixed
+
+## [0.1.0] - 2026-12-15
+
+The first release: a small, pure-Rust library for `.cube` colour lookup tables. It reads, writes,
+builds, evaluates and applies them, and gives the same bits on every supported platform.
+
+### Added
+
+#### Reading
+
+- Read `.cube` files in the Adobe/IRIDAS and DaVinci Resolve dialects (1D, 3D, and a 1D shaper with a 3D table) with `parse`, in lenient or strict mode.
+- Each error and warning is typed and gives its line and column, and hostile sizes are refused before any allocation.
+
+#### Writing
+
+- Write either dialect with `write`, with fixed decimals or round-trip digits that read back bit for bit, and the same bytes on every platform.
+
+#### Tables
+
+- Build tables with `Lut1d` and `Lut3d`: `identity`, `bake` and `from_table`, which validate size, length and finiteness.
+
+#### Evaluation
+
+- Evaluate a 1D table, a 3D table with trilinear or tetrahedral interpolation, or a whole `Cube` (shaper, then 3D table).
+- The numeric contract uses only IEEE-754 basic operations, so output is bit-identical on x86_64, aarch64 and wasm32 (except the bits of a NaN result, which arises only from non-finite input).
+
+#### Apply
+
+- Apply a cube to `f32`, `u16` and `u8` pixel buffers (RGB, RGBA, BGRA) with a uniform or per-pixel strength, leaving alpha untouched. The integer paths equal the `f32` path, then rounding half up.
+
+#### GPU export
+
+- Export a 3D table for the GPU as RGBA `f32` or binary16 bits, with the sampling rules and the parity tolerance documented.
+
+#### Encoding metadata
+
+- Record the colour encoding a table expects and produces in a versioned header comment, `# lut-rs v1: input=<space> output=<space>`. This is metadata only: the crate never converts between encodings.
+
+#### Example and docs
+
+- An example grades video between two ffmpeg commands, and `docs/video.md` says when ffmpeg alone is enough.
+- The crate docs and the README open with the numeric contract and the encoding note.
+
+#### Quality
+
+- Each of the five fuzz targets ran 24 hours clean, and a 10-minute run gates every change.
+- Results agree with OpenColorIO and ffmpeg on the test corpus.
+- Throughput is benchmarked in CI, and a change that makes any path more than 10% slower, or moves an output bit, is stopped.
+- The crate has zero runtime dependencies, is `no_std + alloc`, has `forbid(unsafe_code)`, and its MSRV is 1.90.
+- Every CI gate, including the package contents and the docs build, is shown to fail on a deliberate violation.
+
+### Breaking / action required
+
+None; this is the first release.

@@ -292,6 +292,30 @@ add_second_limit() {
 v_fuzz_limit_literal() { add_second_limit 2; }
 v_fuzz_limit_literal_other() { add_second_limit 64; }
 
+# The `include` list is the whole of what is published (SPEC-026). Each violation edits the copy's
+# Cargo.toml, never the real one, and the gate must name the path it objects to.
+v_package_extra_file() {
+    sed 's|^include = \[|include = ["/tests/**", |' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    grep -q '^include = \["/tests/\*\*", ' Cargo.toml
+}
+v_package_missing_file() {
+    sed '/^ *"\/LICENSE-MIT",$/d' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    ! grep -q '"/LICENSE-MIT"' Cargo.toml
+}
+# Without the leading slash the pattern matches a README.md at every depth.
+v_package_unanchored() {
+    sed 's|"/README.md"|"README.md"|' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    grep -q '"README.md"' Cargo.toml
+}
+# A link rustdoc cannot resolve, in a doc comment on a public item.
+v_docs_broken_link() {
+    append_lib '/// See [`no_such_item_anywhere`].
+pub fn documented() {}'
+}
+
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
@@ -318,6 +342,12 @@ run_case msrv msrv '1\.99' v_msrv
 run_case nostd nostd 'E0463' v_nostd
 run_case wasm-build wasm-build 'error: x' v_wasm_build
 run_case wasm-test wasm-test 'failed to run main module' v_wasm_test
+
+run_case package-extra-file package 'package: unexpected path: tests/' v_package_extra_file
+run_case package-missing-file package 'package: missing path: LICENSE-MIT' v_package_missing_file
+# A nested README.md is named, whichever of the repository's READMEs the copy lists first.
+run_case package-unanchored package 'package: unexpected path: (guidance/agents|tests/corpus)/README\.md' v_package_unanchored
+run_case docs-broken-link docs 'unresolved link to .no_such_item_anywhere.' v_docs_broken_link
 
 # The gate pins its own compiler and asserts it is exactly 1.90.0; pointing it at
 # another toolchain must fail it. The control runs without the override.

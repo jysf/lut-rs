@@ -2,15 +2,38 @@
 
 A small, pure-Rust library for `.cube` colour lookup tables.
 
-`lut-rs` reads, writes, builds and evaluates 1D and 3D LUTs, and is designed to be
+`lut-rs` reads, writes, builds, evaluates and applies 1D and 3D LUTs, and is designed to be
 embedded: in desktop and mobile apps, batch and server pipelines, the browser through
 WebAssembly, and other crates. It does one thing — `.cube` tables — and aims to do it
 small, safe and exact rather than broad.
 
-> **Status: pre-release.** The crate is not yet on crates.io. The reader, writer, table
-> types, evaluation, applying LUTs to pixel buffers and GPU table export are in place, and
-> the benchmarks run in CI, with throughput recorded per CPU
-> ([`docs/benchmarks.md`](docs/benchmarks.md)). The API may change until v0.1.
+## Numeric contract
+
+The rules below are the whole promise; the crate does not claim more. The decision record is
+[DEC-006](https://github.com/jysf/lut-rs/blob/main/decisions/DEC-006-numeric-contract-and-determinism.md).
+
+- **Same bits everywhere.** Evaluation, applying and writing use only IEEE-754 basic operations
+  (`+ - * /`), comparisons and conversions. Output is bit-identical on x86_64, aarch64 and
+  wasm32, except the bits of a NaN result, which arises only from non-finite input.
+- **Domain mapping.** An input is mapped to the table's domain and clamped to [0, 1]; NaN maps to 0.
+- **Grid nodes.** The result at a grid node is exact only where the scaled coordinate
+  `s = t * (N - 1)` computes to an integer; otherwise it is within a bound that the crate's
+  tests measure.
+- **Integer paths.** `apply_u16` and `apply_u8` equal `apply_f32` on `v / max`, then rounding
+  half up and saturating, bit for bit.
+- **Strength.** A strength of 0 leaves the pixel untouched, and a strength of 1 writes the LUT's
+  output as it is, bit for bit. Strength is clamped to [0, 1], and NaN counts as 0.
+
+## Encoding note
+
+A `.cube` file has no field for the colour encoding of the data it expects. The crate records
+one, in a versioned header comment (`# lut-rs v1: input=<space> output=<space>`), and never
+converts between encodings. It is metadata only.
+
+A table applied to data in another encoding gives wrong colours, even when every number is
+right: a look made for display-encoded sRGB or Rec.709 input is not a look for scene-linear or
+camera-log data. The input domain and the encoding are different things. The domain says which
+numeric range the table covers, and the encoding says what those numbers mean.
 
 ## Why lut-rs
 
@@ -34,19 +57,41 @@ small, safe and exact rather than broad.
   size, length and finiteness.
 - **Evaluate** a 1D table, a 3D table with `Interp::Trilinear` or `Interp::Tetrahedral`, or
   a whole `Cube` (shaper, then 3D table).
+- **Apply** a cube to an interleaved pixel buffer in place with `Cube::apply_f32`, `apply_u16`
+  and `apply_u8` (RGB, RGBA or BGRA, alpha untouched), with a uniform or per-pixel `Strength`
+  blend. The integer paths equal the `f32` path, then rounding.
+- **Export for the GPU** with `Lut3d::to_rgba_f32`, `to_rgba_f16_bits` and
+  `to_rgba_f16_bits_saturating`, with the addressing formulas and the parity tolerance
+  documented.
 - **Encoding metadata.** A cube can record the colour encoding it expects and produces
   (`Encoding`, `Space`) in a versioned header comment,
   `# lut-rs v1: input=<space> output=<space>`. This is metadata only: the crate never
   converts between colour encodings.
+- **Checked.** Each of the five fuzz targets ran 24 hours clean
+  ([`docs/fuzzing.md`](docs/fuzzing.md)); results agree with OpenColorIO and ffmpeg on the test
+  corpus; benchmarks run in CI, with throughput recorded per CPU
+  ([`docs/benchmarks.md`](docs/benchmarks.md)).
+- **An example** grades video between two ffmpeg commands
+  ([`examples/raw_video.rs`](examples/raw_video.rs), [`docs/video.md`](docs/video.md), which
+  also says when ffmpeg alone is enough).
 - **Thread-friendly.** Public types are `Send + Sync`, and output depends only on each
   input, so callers can split work across threads and get identical results.
 
-Planned for v0.1: the release. Done: a 24-hour clean run of every fuzz target
-([docs/fuzzing.md](docs/fuzzing.md)), benchmarks (a slowdown gate,
-throughput recorded per CPU), `apply_*` over `f32`, `u16`
-and `u8` pixel buffers (RGB, RGBA and BGRA, with a strength blend), and GPU table export
-(`Lut3d::to_rgba_f32`, `to_rgba_f16_bits`, `to_rgba_f16_bits_saturating`) with the addressing
-formulas and the parity tolerance documented.
+
+## Install
+
+```toml
+[dependencies]
+lut-rs = "0.1"
+```
+
+The crate is `no_std + alloc` and has no dependencies. `default-features` is empty; the optional
+`std` feature only adds `extern crate std`:
+
+```toml
+lut-rs = { version = "0.1", default-features = false }  # no_std + alloc, the default
+lut-rs = { version = "0.1", features = ["std"] }        # also links std
+```
 
 ## Usage
 

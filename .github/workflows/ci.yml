@@ -219,6 +219,36 @@ jobs:
       - name: zero-deps
         run: ./ci/gates.sh zero-deps
 
+  package:
+    name: gate package (the published files are exactly ci/package-files.txt)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: package
+        run: ./ci/gates.sh package
+
+  docs:
+    name: gate docs (rustdoc with warnings denied)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: docs
+        run: ./ci/gates.sh docs
+
   # Whether this change needs the slow jobs below. On a pull request the answer comes from
   # ci/slow-gates-needed.sh; on a push to main or a manual run it is always yes. The slow
   # jobs also run if this job fails or gives no answer.
