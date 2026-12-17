@@ -258,7 +258,7 @@ questions:
   - id: corpus-identity-65-not-committed
     question: "A 65-point identity .cube is about 7 MB of text; should DEC-009 tier 1 still commit it, or generate it on demand as SPEC-005 does?"
     priority: low
-    status: open
+    status: answered
     raised_by: claude
     raised_at: 2026-12-03
     assigned_to: null
@@ -268,8 +268,9 @@ questions:
       oracle.py gen-identity both make any size). Recommended: keep it generated.
       SPEC-005 build: kept generated. identity_65_in_memory builds it and asserts it is over the 4 MiB
       corpus budget; the manifest header names it.
-
-
+      Answered at the PROJ-001 close 2026-12-16 (user): keep it generated. The 65-point identity is
+      built in memory by identity_65_in_memory and by oracle.py gen-identity, as SPEC-005 shipped it;
+      it is not committed. v0.1.0 shipped this way.
   - id: native-oracle-dec
     question: "DEC-009 says external oracles run in a pinned container in CI. SPEC-006 runs the same pinned inputs natively (cache on the host or runner) and keeps the container as an optional mode and one CI job; does the architect accept that as a new DEC, and should the container job stay a required check?"
     priority: medium
