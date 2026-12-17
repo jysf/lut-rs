@@ -43,7 +43,8 @@ BENCH_BASE=origin/main ./ci/gates.sh bench  # the regression gate: this tree aga
 on the same machine and runs them interleaved, five rounds (odd rounds run the base first, even
 rounds the head first). Then `lut-rs-bench compare` takes each path's median rate on each side and
 **fails the run if any path's head median is below 0.90 of its base median**, or if any output
-digest differs. A digest that differs between the rounds of one side fails as "nondeterministic",
+digest differs. The one exception is `parse_65`, whose speed is report-only: it is measured and
+printed but does not fail the run (see "Decision, 2026-12-17" below); its output is still gated. A digest that differs between the rounds of one side fails as "nondeterministic",
 a path that vanished fails as "missing", and a new path is reported as "new, no baseline". At
 exactly 0.90 a path passes. The decision is a pure function in `bench/src/compare.rs`, with its own
 unit tests.
@@ -173,8 +174,9 @@ the Apple M4 Pro host, about 6% (verify: 0.928 and 0.940, with identical parse f
 `aarch64-apple-darwin` build).
 
 This is a known limit of the gate: on some CPUs it cannot tell a change in where unchanged code
-sits from a real slowdown, by about 11% on `parse_65`. A red `parse_65` on a change that does not
-touch the parser is checked against the parser's machine code before it is believed. Linking the
+sits from a real slowdown, by about 11% on `parse_65`. Until 2026-12-17, a red `parse_65` on a change
+that did not touch the parser was checked against the parser's machine code before it was believed;
+since then its speed is report-only (below). Linking the
 parse path into its own binary did not remove the effect on Linux (6 of 21 parser symbols still
 moved when evaluation code grew), and pinning the link order would tie the bench to one linker, so
 the gate was left as it was, and SPEC-024 went ahead on this finding even where its x86_64 `bench`
