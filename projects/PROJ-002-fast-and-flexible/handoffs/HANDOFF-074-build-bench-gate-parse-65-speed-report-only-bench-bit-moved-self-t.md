@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-16
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: PATCH-002
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 60
+  branch: patch/patch-002-bench-gate-parse-65
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-17               # YYYY-MM-DD
+  notes: "orchestrator records subagent_tokens from the Agent result"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -141,49 +141,37 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `patch/patch-002-bench-gate-parse-65`, pushed; PR opened by the orchestrator
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** Yes for the fix and bench gates. Environment limits on gates: see Deviations.
+- **Existing tests edited:** none. Tests that assert on `parse_65` (`faster_passes`, `digest_change_in_one_head_round_fails`, `missing_path_fails`) still hold unchanged; tests that use `side()` with a slow `parse_65` still fail through the other paths.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator records subagent_tokens from the Agent result
+- **Estimated USD:** null
+- **Duration (minutes):** about 60 (mostly waiting on gates-selftest)
+- **Source of the number:** harness report (Agent result)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none (DEC-010 amended)
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The self-test regression for "a third path also slower" was not simulated with a log fixture; `check_bench_bit_moved` no longer reads the count, and the table-printing branch was changed but not exercised by a deliberately failing check.
+  - The report gains one line, `report-only (speed): parse_65`, before the `bench:` line.
+  - Local environment (Homebrew rustc 1.99.1, no extra targets): root `cargo clippy` fails on `tests/*.rs` (expect_used etc.; files untouched), so `just gates` stops at clippy. Run separately: fmt, test, msrv, deny, zero-deps, package, docs pass; nostd, wasm-build, wasm-test fail with E0463 (targets not installed). gates-selftest: 18 passed, 8 failed (the lint-* controls, same clippy cause), 21 skipped (missing targets, cargo-fuzz). bench-slowdown, bench-bit-moved, bench-check-fails all PASS.
+- **Follow-up work identified:** none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Whether the "third path" self-test case needed a fixture; I treated the relaxed check as the coverage.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — That the local toolchain may not match CI (clippy version, missing targets).
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Check the baseline gate state on the local toolchain first, and run only the bench self-test cases.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — actionability

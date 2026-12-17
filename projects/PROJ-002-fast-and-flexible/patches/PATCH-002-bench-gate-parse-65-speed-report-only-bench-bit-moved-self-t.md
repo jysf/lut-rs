@@ -11,7 +11,7 @@
 task:
   id: PATCH-002
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: patch                     # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
   priority: medium
   complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
@@ -133,11 +133,11 @@ Run in a separate session from the patch pass.
 
 *Filled at the end of the patch pass, before verify.*
 
-- **Branch / PR:**
-- **Fix summary:**
+- **Branch / PR:** `patch/patch-002-bench-gate-parse-65` (PR opened by the orchestrator)
+- **Fix summary:** `bench/src/compare.rs` gains `REPORT_ONLY` (`["parse_65"]`) and `Verdict::SlowerReported` (renders `PASS slower (report-only)`, not counted by `failures()`); the report adds a `report-only (speed): parse_65` line. Nondeterminism, output change and missing still fail for every path. `ci/gates-selftest.sh`: `check_bench_bit_moved` checks both u16 rows show `FAIL output changed` and a `bench: FAIL` line, not an exact count; `run_bench_case` prints the comparison table on a failed check. DEC-010 and `docs/benchmarks.md` amended.
 - **New decision emitted:** none new; DEC-010 amended (user decision 2026-12-17)
-- **Reflection (1 line):**
-- **Defect-catch-stage:**
+- **Reflection (1 line):** The three new tests pinned the behaviour cleanly; the root clippy gate fails in this environment on code this patch does not touch (see handoff notes).
+- **Defect-catch-stage:** build
 
 ## Ship
 

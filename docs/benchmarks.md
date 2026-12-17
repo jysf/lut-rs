@@ -62,9 +62,11 @@ docs. On a pull request the base is the base branch's tip; on a push to main it 
 before the push. The gate self-test (`ci/gates-selftest.sh`) shows it red three times, each beside
 a passing control:
 - `bench-slowdown` (every pixel goes through the per-pixel code twice) fails all six apply paths as
-  slower and not `parse_65`.
+  slower and not `parse_65` (whose speed is report-only; see below).
 - `bench-bit-moved` (every `u16` result code below 65535 is one higher) fails `tetrahedral_u16_rgb`
-  and `trilinear_u16_rgb` as "output changed".
+  and `trilinear_u16_rgb` as "output changed". The case checks those two rows and that the gate
+  failed, not an exact path count, so a noisy third path does not fail the self-test. On any failed
+  case the self-test prints the comparison table.
 - `bench-check-fails` (the workload applies with `Layout::Rgba`) passes the comparison, because both
   sides run the head's bench sources, and still fails the gate on the bench crate's pinned unit tests.
   A failed fmt, clippy or unit-test check is recorded, the comparison still runs so its report prints,
@@ -175,9 +177,17 @@ sits from a real slowdown, by about 11% on `parse_65`. A red `parse_65` on a cha
 touch the parser is checked against the parser's machine code before it is believed. Linking the
 parse path into its own binary did not remove the effect on Linux (6 of 21 parser symbols still
 moved when evaluation code grew), and pinning the link order would tie the bench to one linker, so
-the gate is left as it is, and SPEC-024 goes ahead on this finding even where its x86_64 `bench`
-check is red (user decision 2026-12-12). If `parse_65` raises false alarms again, making it report-only
-or giving it its own threshold is a DEC-010 decision.
+the gate was left as it was, and SPEC-024 went ahead on this finding even where its x86_64 `bench`
+check was red (user decision 2026-12-12).
+
+**Decision, 2026-12-17.** `parse_65` raised false alarms twice more (PATCH-001, SPEC-027, run
+49607291073: 0.897 with no library or bench change), so its speed is now report-only (DEC-010
+amended, PATCH-002). The gate still measures it and prints its ratio, rendered `PASS slower
+(report-only)` when it is under 0.90, and the report names the report-only paths. A changed output,
+nondeterminism or a missing `parse_65` still fails the gate; only "slower" stops counting. Every other
+path keeps the 0.90 threshold. The list is `REPORT_ONLY` in `bench/src/compare.rs`. A spec that
+changes the parser must remove `parse_65` from that list (or give it a threshold) as part of the
+spec, so the change is gated.
 
 Tetrahedral `u16` on the EPYC 9V45: 43.2 and 42.2 MP/s (1.89x), under the dropped 50 MP/s figure
 like the other x86_64 CPUs.

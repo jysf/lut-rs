@@ -623,7 +623,8 @@ check_bench_slowdown() {
     grep -Fq 'bench: FAIL (6 paths)' "$1"
 }
 
-# Output changed for the two u16 apply paths and for no other path.
+# Output changed for the two u16 apply paths, and the gate failed. The path count is not checked:
+# on a noisy runner another path can dip under 0.90 as well, which is not what this case tests.
 check_bench_bit_moved() {
     for path in tetrahedral_u16_rgb trilinear_u16_rgb; do
         if ! grep -Eq "^$path .*FAIL output changed" "$1"; then
@@ -631,7 +632,10 @@ check_bench_bit_moved() {
             return 1
         fi
     done
-    grep -Fq 'bench: FAIL (2 paths)' "$1"
+    if ! grep -Eq '^bench: FAIL' "$1"; then
+        echo "no 'bench: FAIL' line"
+        return 1
+    fi
 }
 
 # The bench crate's own pinned tests fail while the comparison passes: both sides run the head's
@@ -730,7 +734,9 @@ run_bench_case() {
     fi
     if ! reason=$($check "$dir.violation.log"); then
         echo "FAIL $id: gate 'bench' failed, but not for the expected reason: $reason"
-        sed -n '1,60p' "$dir.violation.log"
+        # The comparison table (path header row through the bench: line), as the passing branch prints it.
+        grep -E '^(path|[a-z0-9_]+) +(unit|MP/s|MB/s) |^bench: ' "$dir.violation.log" | sed 's/^/    /'
+        tail -n 5 "$dir.violation.log"
         failed=$((failed + 1))
         return 0
     fi

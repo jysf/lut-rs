@@ -7,6 +7,12 @@ use std::fmt::Write as _;
 /// At exactly this value it passes.
 pub const THRESHOLD: f64 = 0.90;
 
+/// Paths whose speed is reported but never fails the gate (DEC-010, user decision 2026-12-17):
+/// `parse_65` fell under [`THRESHOLD`] three times on unchanged parser code, from code placement.
+/// Their output, determinism and presence are still gated. A spec that changes the parser removes
+/// the path from this list (or sets a threshold) as part of that spec.
+pub const REPORT_ONLY: [&str; 1] = ["parse_65"];
+
 /// The fewest runs a side may have: a median of fewer is not a median.
 pub const MIN_RUNS: usize = 3;
 
@@ -45,6 +51,8 @@ pub enum Verdict {
     /// In head only: reported, never failed.
     New,
     Slower,
+    /// Slower than [`THRESHOLD`] on a [`REPORT_ONLY`] path: reported, never failed.
+    SlowerReported,
     OutputChanged,
     Nondeterministic(Side),
     Missing,
@@ -53,7 +61,7 @@ pub enum Verdict {
 impl Verdict {
     fn fails(self) -> bool {
         match self {
-            Verdict::Pass | Verdict::New => false,
+            Verdict::Pass | Verdict::New | Verdict::SlowerReported => false,
             Verdict::Slower
             | Verdict::OutputChanged
             | Verdict::Nondeterministic(_)
@@ -67,6 +75,7 @@ impl Verdict {
             Verdict::Pass => "PASS".to_string(),
             Verdict::New => "PASS new, no baseline".to_string(),
             Verdict::Slower => "FAIL slower".to_string(),
+            Verdict::SlowerReported => "PASS slower (report-only)".to_string(),
             Verdict::OutputChanged => "FAIL output changed".to_string(),
             Verdict::Nondeterministic(side) => {
                 format!("FAIL nondeterministic ({})", side.name())
@@ -130,6 +139,10 @@ impl Report {
                 row.verdict.text()
             );
         }
+        text.push_str(&format!(
+            "report-only (speed): {}\n",
+            REPORT_ONLY.join(", ")
+        ));
         if self.passed() {
             text.push_str("bench: PASS\n");
         } else {
@@ -242,7 +255,7 @@ fn digests_agree(rows: &[&Row]) -> bool {
 /// Compares the runs of the base side with the runs of the head side.
 ///
 /// Per path on both sides: the medians of each side's rates, `ratio = head / base`, and the
-/// digests. A path in base only fails as missing; a path in head only passes as new.
+/// digests. A path in [`REPORT_ONLY`] below the threshold passes as reported, not failed. A path in base only fails as missing; a path in head only passes as new.
 ///
 /// # Errors
 ///
@@ -284,6 +297,8 @@ pub fn compare(base: &[Run], head: &[Run]) -> Result<Report, String> {
             Verdict::Nondeterministic(Side::Head)
         } else if h[0].digest != b[0].digest {
             Verdict::OutputChanged
+        } else if ratio < THRESHOLD && REPORT_ONLY.contains(&path.as_str()) {
+            Verdict::SlowerReported
         } else if ratio < THRESHOLD {
             Verdict::Slower
         } else {
@@ -408,6 +423,62 @@ mod tests {
         let exact =
             compare(&base, &side_with("tetrahedral_u16_rgb", &[90.0; 5])).expect("valid input");
         assert!(exact.passed(), "{}", exact.render());
+    }
+
+    #[test]
+    fn parse_65_slower_is_reported_not_failed() {
+        // User decision 2026-12-17 (DEC-010): parse_65's speed is report-only.
+        let report =
+            compare(&side(&[100.0; 5]), &side_with("parse_65", &[85.0; 5])).expect("valid input");
+        assert_eq!(row_of(&report, "parse_65").verdict, Verdict::SlowerReported);
+        assert_eq!(report.failures(), 0);
+        assert!(report.passed(), "{}", report.render());
+        let text = report.render();
+        let line = text
+            .lines()
+            .find(|l| l.starts_with("parse_65"))
+            .expect("a row");
+        assert!(line.contains("0.850"), "{line}");
+        assert!(line.contains("PASS slower (report-only)"), "{line}");
+        assert!(text.trim_end().ends_with("bench: PASS"), "{text}");
+        assert!(text.contains("report-only (speed): parse_65"), "{text}");
+    }
+
+    #[test]
+    fn parse_65_output_change_still_fails() {
+        let head: Vec<Run> = (0..5)
+            .map(|_| {
+                run_with(
+                    |p| if p == "parse_65" { 85.0 } else { 100.0 },
+                    |p| {
+                        if p == "parse_65" {
+                            "0xdeadbeefdeadbeef".to_string()
+                        } else {
+                            digest_of(p)
+                        }
+                    },
+                )
+            })
+            .collect();
+        let report = compare(&side(&[100.0; 5]), &head).expect("valid input");
+        assert_eq!(row_of(&report, "parse_65").verdict, Verdict::OutputChanged);
+        assert_eq!(report.failures(), 1);
+        assert!(report.render().contains("bench: FAIL (1 paths)"));
+    }
+
+    #[test]
+    fn gated_path_slower_still_fails() {
+        let report = compare(
+            &side(&[100.0; 5]),
+            &side_with("trilinear_f32_rgb", &[85.0; 5]),
+        )
+        .expect("valid input");
+        assert_eq!(
+            row_of(&report, "trilinear_f32_rgb").verdict,
+            Verdict::Slower
+        );
+        assert_eq!(report.failures(), 1);
+        assert!(report.render().contains("FAIL slower"));
     }
 
     #[test]
