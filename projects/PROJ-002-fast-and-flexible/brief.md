@@ -52,6 +52,10 @@ roadmap:
     kind: goal
     horizon: later
     resume_when: "a real use appears"
+  - item: "YUV input (raised by SPEC-027's raw-video example). Not in the core crate: it needs colour-matrix conversion, which the crate leaves out. Options when it returns: a separate add-on crate, or keep the ffmpeg RGB round trip the example already uses"
+    kind: goal
+    horizon: later
+    resume_when: "a user request or a concrete use appears; decide then between an add-on crate and staying out"
 ---
 
 # PROJ-002: fast-and-flexible (lut-rs v0.2)
@@ -102,7 +106,7 @@ purpose so that the one general path could be verified first; it now is.
 - The v0.2 release (a release spec).
 
 ### Explicitly out of scope
-- YUV or other non-RGB input (it needs colour-matrix conversion, and colour-space conversion is out of scope for the crate).
+- YUV or other non-RGB input (it needs colour-matrix conversion, and colour-space conversion is out of scope for the crate). Recorded on the roadmap above, to decide how to handle it if a request or use appears.
 - Opt-in linear extrapolation beyond the domain; clamping stays the only rule until a real use appears (question `extrapolation-setting`).
 - Perceptual colour differences in `compare` (they need a colour space; left to downstream code).
 - Image decoding or encoding, including for Hald CLUTs.
