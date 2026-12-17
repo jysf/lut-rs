@@ -11,7 +11,7 @@ Instructions for any AI agent working in this repository. Read this file first, 
 - **Repo (the app):** lut-rs
 - **Purpose:** A small, pure-Rust library for `.cube` colour lookup tables: read, write, build, evaluate and apply 1D and 3D LUTs with documented, bit-identical numerics.
 - **Primary stakeholders:** Developers embedding LUT processing in desktop and mobile apps, batch and server pipelines, browser/wasm builds, and other crates.
-- **Active project:** PROJ-001 — safe-exact-core (v0.1)
+- **Active project:** PROJ-002 — fast-and-flexible (v0.2); PROJ-001 safe-exact-core (v0.1) shipped 2026-12-16
 
 See `.repo-context.yaml` for structured metadata.
 
