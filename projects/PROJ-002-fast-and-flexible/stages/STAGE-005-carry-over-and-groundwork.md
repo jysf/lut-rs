@@ -30,7 +30,7 @@ value_contribution:
     found at the v0.1 release, before STAGE-006 and STAGE-007 lean on them, and
     the context an implementer reads cold gets smaller before the feature specs.
   delivers:
-    - "A bench gate whose self-test shows why it failed, and a `parse_65` rule (report-only or its own threshold) recorded in DEC-010 (user decision)"
+    - "A bench gate whose self-test shows why it failed, and `parse_65` speed report-only, recorded in DEC-010 (user decision 2026-12-17)"
     - "A `package` gate that fails when `/README.md` leaves `include`, and a `docs` gate that fails on a repo-relative link in crate docs"
     - "A deny gate that checks dev-dependencies, so any dev-dependency proposed in STAGE-006 to STAGE-008 meets the licence policy in CI"
     - "A smaller cold read for build and verify sessions, with every rule still in one findable place"
@@ -84,7 +84,7 @@ session in the project, so cutting it first pays back across STAGE-006 to STAGE-
 
 ## Success Criteria
 
-- **Bench gate:** the `bench-bit-moved` self-test passes when both `u16` paths report "output changed", whatever the other paths do, and prints the comparison table when it fails; shown red against a run where one `u16` path does not change and green on the existing control. `parse_65` follows the rule the user picks in a DEC-010 amendment (report-only, or its own threshold), and the self-test covers it.
+- **Bench gate:** the `bench-bit-moved` self-test passes when both `u16` paths report "output changed", whatever the other paths do, and prints the comparison table when it fails; shown red against a run where one `u16` path does not change and green on the existing control. `parse_65`'s speed is report-only per a DEC-010 amendment (user decision 2026-12-17) while its output stays gated, and the self-test covers both.
 - **Release gates:** the `package` gate fails when `/README.md` is removed from `include` in `Cargo.toml`, and the `docs` gate fails on a repo-relative link in a crate doc comment; each shown red in `ci/gates-selftest.sh` with a passing control.
 - **Deny gate:** CI runs the licence policy over dev-dependencies (for example on a manifest copy with dev-dependencies promoted), shown red against a dev-dependency under a disallowed licence and green on today's manifest.
 - **Cold read:** the text a build session and a verify session must read before work is measured before and after (lines and tokens, method recorded), it shrinks by an amount the design sets, and no rule is lost: each rule removed from `AGENTS.md` is listed with its new location.
@@ -111,8 +111,8 @@ session in the project, so cutting it first pays back across STAGE-006 to STAGE-
 Ordered. IDs are assigned by `just frame-stage STAGE-005` once you confirm the list.
 
 **Runs first, on the patch lane (not a spec, no stage bookkeeping):** PATCH-002, the
-`bench-bit-moved` self-test fix and the `parse_65` DEC-010 amendment. It needs the
-user's choice between report-only and its own threshold before the patch cycle starts.
+`bench-bit-moved` self-test fix and the `parse_65` DEC-010 amendment. User decision
+2026-12-17: `parse_65`'s speed is report-only (its output is still gated).
 
 - [ ] (not yet written) [S] Release-gate gaps: the `package` gate checks `include` in `Cargo.toml` for `/README.md` (cargo always packages the `readme` file, so the package listing alone cannot show it), and the `docs` gate greps crate doc comments for links that are neither `http(s)` nor rustdoc paths; both shown red in `ci/gates-selftest.sh`
 - [ ] (not yet written) [S] Deny-gate dev-dependency check: the licence policy applied to dev-dependencies (cargo-deny 0.19.9 skips them), shown red against a disallowed-licence dev-dependency, documented in DEC-001's amendment trail
@@ -141,7 +141,7 @@ in parallel after PATCH-002.
 
 ### Depends on
 - PROJ-001: the CI gates and `ci/gates-selftest.sh`, the bench crate and its gate (DEC-010), the deny gate (DEC-001), SPEC-026's ship record of the gate gaps.
-- User decisions: `parse_65` report-only or its own threshold (PATCH-002); DEC-013.
+- User decisions: `parse_65` speed report-only (PATCH-002, decided 2026-12-17); DEC-013 (open).
 
 ### Enables
 - STAGE-006 and STAGE-007: trustworthy gates for the new numerics and the fast paths, a cleared path for any dev-dependency, and a smaller cold read for their build and verify sessions.
