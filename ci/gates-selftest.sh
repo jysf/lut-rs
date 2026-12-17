@@ -125,12 +125,14 @@ run_case() {
     passed=$((passed + 1))
 }
 
-# run_control <id> <gate> [<pattern>]: the gate passes on an unmodified copy, and its log
-# matches the extended regular expression <pattern> (the flags a run must have used).
+# run_control <id> <gate> [<pattern> [<setup-function>]]: the gate passes on a copy, and its log
+# matches the extended regular expression <pattern> (the flags a run must have used). With a setup
+# function, it is applied to the copy first: a change the gate must accept, not a violation.
 run_control() {
     id=$1
     gate=$2
     pattern=${3:-}
+    setup=${4:-}
 
     reason=$(missing_prereq "$gate")
     if [ -n "$reason" ]; then
@@ -147,6 +149,11 @@ run_control() {
     casen=$((casen + 1))
     fresh_copy "case-$casen"
     dir=$WORK/case-$casen
+    if [ -n "$setup" ] && ! (cd "$dir" && "$setup"); then
+        echo "FAIL $id: could not apply the setup"
+        failed=$((failed + 1))
+        return 0
+    fi
     if (cd "$dir" && sh ci/gates.sh "$gate") >"$dir.control.log" 2>&1; then
         if [ -n "$pattern" ] && ! grep -Eq -- "$pattern" "$dir.control.log"; then
             echo "FAIL $id: the log does not match ($pattern)"
@@ -316,6 +323,52 @@ v_docs_broken_link() {
 pub fn documented() {}'
 }
 
+# `include` must name every published path (SPEC-028). Cargo adds the `readme` file whatever
+# `include` says, so dropping "/README.md" changes nothing in the listing, and so does dropping
+# the `readme` key (cargo then finds README.md by default).
+v_package_readme_not_included() {
+    sed '/^ *"\/README.md",$/d' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    ! grep -q '"/README.md"' Cargo.toml
+}
+v_package_readme_key_removed() {
+    sed -e '/^ *"\/README.md",$/d' -e '/^readme = /d' Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    ! grep -q '"/README.md"' Cargo.toml && ! grep -q '^readme' Cargo.toml
+}
+
+# Links in crate doc comments work on docs.rs only as http(s) URLs, #fragments and rustdoc paths
+# (SPEC-028). Rustdoc passes a repo-relative link, so only the docs gate's own check catches these.
+v_docs_relative_link() {
+    append_lib '/// See [the guide](docs/benchmarks.md).
+pub fn documented_a() {}'
+}
+v_docs_relative_no_slash() {
+    append_lib '/// See [the log](CHANGELOG.md#unreleased).
+pub fn documented_b() {}'
+}
+# A reference-style link in `//!` lines, which are only valid above every item.
+v_docs_relative_reference() {
+    {
+        printf '//! See [the guide].\n//! [the guide]: ../README.md\n'
+        cat src/lib.rs
+    } >src/lib.rs.new
+    mv src/lib.rs.new src/lib.rs
+}
+v_docs_relative_example() {
+    {
+        printf '//! See [the docs](docs/x.md).\n'
+        cat examples/raw_video.rs
+    } >examples/raw_video.rs.new
+    mv examples/raw_video.rs.new examples/raw_video.rs
+}
+# One link of each allowed form; every target resolves, so the two `cargo doc` runs stay green.
+v_docs_valid_links() {
+    append_lib '/// Links: [a](https://example.com/a.md), [b](#errors), [c](crate::parse),
+/// [d](Lut3d::table()), [e](fn@crate::parse), [f](core::write!).
+pub fn documented_c() {}'
+}
+
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
@@ -348,6 +401,14 @@ run_case package-missing-file package 'package: missing path: LICENSE-MIT' v_pac
 # A nested README.md is named, whichever of the repository's READMEs the copy lists first.
 run_case package-unanchored package 'package: unexpected path: (guidance/agents|tests/corpus)/README\.md' v_package_unanchored
 run_case docs-broken-link docs 'unresolved link to .no_such_item_anywhere.' v_docs_broken_link
+run_case package-readme-not-included package 'package: published but not named by include: README\.md' v_package_readme_not_included
+run_case package-readme-key-removed package 'package: published but not named by include: README\.md' v_package_readme_key_removed
+run_control package-include-control package '^package: every published path is named by include$'
+run_case docs-relative-link docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: docs/benchmarks\.md' v_docs_relative_link
+run_case docs-relative-no-slash docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: CHANGELOG\.md#unreleased' v_docs_relative_no_slash
+run_case docs-relative-reference docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: \.\./README\.md' v_docs_relative_reference
+run_case docs-relative-example docs 'docs: link target is neither http\(s\) nor a rustdoc path: examples/raw_video\.rs:[0-9]+: docs/x\.md' v_docs_relative_example
+run_control docs-valid-links docs '^docs: [1-9][0-9]* links in [1-9][0-9]* published \.rs files' v_docs_valid_links
 
 # The gate pins its own compiler and asserts it is exactly 1.90.0; pointing it at
 # another toolchain must fail it. The control runs without the override.
