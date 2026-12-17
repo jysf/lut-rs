@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: agent-result                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  basis: transcript                        # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 4066637             # REAL combined count — what cost-audit reads
+  estimated_usd: 1.37              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 43
   branch: patch/patch-002-bench-gate-parse-65
   pr: null
   completed_at: 2026-12-17               # YYYY-MM-DD
-  notes: "orchestrator records subagent_tokens from the Agent result"                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (40 messages deduped by message.id, max output each: input 94, cache creation 324,726 (all 5m), cache read 3,723,401, output 18,416). Priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok). The Agent result's subagent_tokens (121,918) is a different quantity and is not used. Duration from the Agent result (2,590,888 ms). Orchestrator reran the gates on the rustup toolchain (rustc 1.100.1): clippy, nostd, wasm-build, wasm-test exit 0; gates-selftest 47 passed, 0 failed, 0 skipped. The builder's red lint, nostd and wasm results came from Homebrew rustc 1.99.1 first on PATH."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 

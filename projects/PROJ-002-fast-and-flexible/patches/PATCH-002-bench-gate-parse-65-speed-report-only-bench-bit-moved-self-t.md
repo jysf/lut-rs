@@ -33,11 +33,21 @@ references:
 # Cost: patch + verify are the metered cycles — `just cost-audit` requires a
 # real tokens_total on both for a shipped patch. ship is main-loop (null-with-note).
 cost:
-  sessions: []
+  sessions:
+    - cycle: patch
+      handoff: HANDOFF-074
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 4066637
+      estimated_usd: 1.37
+      duration_minutes: 43
+      recorded_at: 2026-12-17
+      notes: "re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (40 messages deduped by message.id, max output each: input 94, cache creation 324,726 (all 5m), cache read 3,723,401, output 18,416). Priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok). The Agent result's subagent_tokens (121,918) is a different quantity and is not used. Duration from the Agent result (2,590,888 ms). Orchestrator reran the gates on the rustup toolchain (rustc 1.100.1): clippy, nostd, wasm-build, wasm-test exit 0; gates-selftest 47 passed, 0 failed, 0 skipped. The builder's red lint, nostd and wasm results came from Homebrew rustc 1.99.1 first on PATH."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 4066637
+    estimated_usd: 1.37
+    session_count: 1
 ---
 
 # PATCH-002: Bench gate: parse_65 speed report-only, bench-bit-moved self-test without an exact count
