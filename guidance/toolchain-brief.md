@@ -95,7 +95,8 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
   workload once; `docs/benchmarks.md` has the workload, the gate rule and the recorded numbers.
 - **The gate.** `BENCH_BASE=<commit> ./ci/gates.sh bench` (not part of `all`) builds that commit and
   the working tree, runs them interleaved for 5 rounds and fails on a path more than 10% slower or any
-  moved output bit. The threshold (0.90) is in `bench/src/compare.rs`, the round count in `ci/gates.sh`.
+  moved output bit. `parse_65`'s speed is report-only (`REPORT_ONLY`, DEC-010 as amended 2026-12-17):
+  it prints `PASS slower (report-only)` instead of failing; its output is still gated. The threshold (0.90) is in `bench/src/compare.rs`, the round count in `ci/gates.sh`.
   Its self-test cases are `bench-slowdown`, `bench-bit-moved` and `bench-check-fails` (host and CI,
   no network). A failed fmt, clippy or unit-test check of the bench crate does not stop the gate: the
   comparison still runs and prints, then the gate fails.

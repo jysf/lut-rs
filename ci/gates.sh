@@ -410,7 +410,8 @@ gate_fuzz() {
 # The benchmark gate (SPEC-023, DEC-010 as amended 2026-12-11): the change against its base commit,
 # built and run on this one machine, so the runner's hardware drops out of the ratio. It fails if
 # any path is more than 10% slower (the threshold is in bench/src/compare.rs) or any output bit
-# moved. The number of rounds is set here and nowhere else.
+# moved. parse_65's speed is report-only (REPORT_ONLY in compare.rs, DEC-010 as amended
+# 2026-12-17); its output is still gated. The number of rounds is set here and nowhere else.
 BENCH_ROUNDS=5
 BENCH_RESULTS=bench/results
 
