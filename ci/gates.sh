@@ -510,6 +510,14 @@ gate_bench() {
 #
 # `.cargo_vcs_info.json` is written by cargo only when the checkout is a git repository, so it is
 # compared on neither side; the other 29 paths are the same in a checkout and in a plain copy.
+#
+# The comparison above cannot see `include` lose a path that cargo adds anyway (SPEC-028): cargo
+# always packages the file named by `readme`, whatever `include` says, so dropping "/README.md" from
+# `include` leaves the listing unchanged. Then the next change to `readme` would drop the README
+# without a gate noticing. So the gate lists the package a second time, in a copy of the tree with
+# `readme = false`, where the listing follows `include` alone, and any path that only the first
+# listing has is a path `include` does not name. This works in a copy without .git too, as the
+# self-test runs it.
 package_files() {
     # Two steps, so a failing cargo fails the gate (in a pipeline only the last status counts).
     cargo package --list --locked --allow-dirty >"$1/listed.raw" 2>"$1/listed.err" || {
@@ -527,6 +535,51 @@ gate_package() {
     gate_package_in "$package_tmp" || package_status=$?
     rm -rf "$package_tmp"
     return "$package_status"
+}
+
+# Lists the package of a copy of the working tree with `readme = false` (the second listing), into
+# $1/listed-no-readme, sorted like package_files does. The copy lives under $1, so gate_package's
+# rm -rf removes it.
+package_files_no_readme() {
+    mkdir "$1/no-readme"
+    tar -cf "$1/tree.tar" --exclude=./.git --exclude=./target --exclude=./.claude \
+        --exclude=./bench/target --exclude=./fuzz/target .
+    (cd "$1/no-readme" && tar -xf "$1/tree.tar")
+    # Every `readme =` line goes, and one `readme = false` follows `[package]`: a single line that
+    # `include` cannot be blamed for, whether or not the manifest had a `readme` key.
+    awk '/^readme[ \t]*=/ { next } { print } /^\[package\]/ { print "readme = false" }' \
+        "$1/no-readme/Cargo.toml" >"$1/Cargo.toml.new"
+    mv "$1/Cargo.toml.new" "$1/no-readme/Cargo.toml"
+    if [ "$(grep -c '^readme = false$' "$1/no-readme/Cargo.toml" || true)" -ne 1 ]; then
+        printf 'package: could not set readme = false in the copy\n' >&2
+        return 1
+    fi
+    (cd "$1/no-readme" && cargo package --list --locked --allow-dirty) \
+        >"$1/listed-no-readme.raw" 2>"$1/listed-no-readme.err" || {
+        cat "$1/listed-no-readme.err" >&2
+        printf 'package: cargo package --list failed with readme = false\n' >&2
+        return 1
+    }
+    LC_ALL=C sort "$1/listed-no-readme.raw" | grep -v '^\.cargo_vcs_info\.json$' >"$1/listed-no-readme" || true
+}
+
+# Every published path is named by `include`: the listing with `readme = false` equals the real one.
+package_include_check() {
+    printf '+ cargo package --list --locked --allow-dirty (readme = false, in a copy)\n'
+    package_files_no_readme "$1" || return 1
+    comm -23 "$1/listed" "$1/listed-no-readme" >"$1/implicit"
+    comm -13 "$1/listed" "$1/listed-no-readme" >"$1/only-without-readme"
+    include_differs=0
+    while IFS= read -r path; do
+        printf 'package: published but not named by include: %s\n' "$path" >&2
+        include_differs=1
+    done <"$1/implicit"
+    while IFS= read -r path; do
+        printf 'package: listed only with readme = false: %s\n' "$path" >&2
+        include_differs=1
+    done <"$1/only-without-readme"
+    [ "$include_differs" -eq 0 ] || return 1
+    printf 'package: every published path is named by include\n'
 }
 
 gate_package_in() {
@@ -549,6 +602,7 @@ gate_package_in() {
         return 1
     fi
     printf 'package: %s paths, as in ci/package-files.txt\n' "$(wc -l <"$1/listed" | tr -d ' ')"
+    package_include_check "$1" || return 1
     # Builds the packaged crate on its own, from the files above and nothing else.
     run cargo package --locked --allow-dirty
 }
@@ -556,7 +610,63 @@ gate_package_in() {
 # The docs gate (SPEC-026): rustdoc runs with warnings denied, as docs.rs does not, so a broken or
 # ambiguous intra-doc link fails here instead of rendering as plain text on the published page.
 # With and without --all-features, as docs.rs builds with all of them (Cargo.toml).
+#
+# Rustdoc cannot see one fault (SPEC-028): a repo-relative link such as `](docs/x.md)` in a `//!` or
+# `///` comment works on GitHub, but on docs.rs it is a plain URL that leads nowhere, and rustdoc
+# passes it even with warnings denied. So the published .rs files are scanned first; a link target
+# must be an http(s) URL, a #fragment or a rustdoc path. README.md is not scanned: crates.io resolves
+# its relative links against `repository`.
+#
+# A doc line is one whose first non-blank characters are `//!` or `///`. An inline link target runs
+# from after `](` to the first `)`, `(`, space or tab, keeping a trailing `()`; a reference
+# definition is `[label]: target` after the comment marker. /** */ blocks and #[doc] attributes are
+# not scanned; the published files use neither.
+docs_link_check() {
+    docs_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-docs.XXXXXX")
+    grep '\.rs$' ci/package-files.txt >"$docs_tmp/files" || true
+    docs_files=$(wc -l <"$docs_tmp/files" | tr -d ' ')
+    if [ "$docs_files" -eq 0 ]; then
+        rm -rf "$docs_tmp"
+        printf 'docs: ci/package-files.txt lists no .rs files\n' >&2
+        return 1
+    fi
+    # The file names hold no blanks, so word splitting is exact.
+    # shellcheck disable=SC2046
+    awk '
+        function check(target) {
+            n++
+            if (target ~ /^https?:\/\// || target ~ /^#/) return
+            if (target ~ /^([a-z]+@)?[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*(<[A-Za-z0-9_:<>,]*>)?(!|\(\))?$/) return
+            printf "docs: link target is neither http(s) nor a rustdoc path: %s:%d: %s\n", FILENAME, FNR, target
+        }
+        /^[ \t]*\/\/[\/!]/ {
+            line = $0
+            sub(/^[ \t]*\/\/[\/!]/, "", line)
+            if (match(line, /^[ \t]*\[[^]]*\]:[ \t]+/)) {
+                rest = substr(line, RSTART + RLENGTH)
+                sub(/[ \t].*$/, "", rest)
+                check(rest)
+            }
+            while (match(line, /\]\([^ \t()]*(\(\))?/)) {
+                check(substr(line, RSTART + 2, RLENGTH - 2))
+                line = substr(line, RSTART + RLENGTH)
+            }
+        }
+        END { printf "LINKS %d\n", n }
+    ' $(cat "$docs_tmp/files") >"$docs_tmp/out"
+    links=$(sed -n 's/^LINKS //p' "$docs_tmp/out")
+    grep -v '^LINKS ' "$docs_tmp/out" >"$docs_tmp/bad" || true
+    if [ -s "$docs_tmp/bad" ]; then
+        cat "$docs_tmp/bad" >&2
+        rm -rf "$docs_tmp"
+        return 1
+    fi
+    rm -rf "$docs_tmp"
+    printf 'docs: %s links in %s published .rs files, all http(s), #fragment or rustdoc paths\n' "$links" "$docs_files"
+}
+
 gate_docs() {
+    docs_link_check || return 1
     RUSTDOCFLAGS="-D warnings"
     export RUSTDOCFLAGS
     run cargo doc --no-deps --locked
