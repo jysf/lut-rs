@@ -115,7 +115,7 @@ purpose so that the one general path could be verified first; it now is.
 
 ## Stage Plan
 
-- [ ] STAGE-005 (not yet framed) Carry-over and groundwork: bench self-test patch and DEC-010 amendment, package and docs gate gaps, deny-gate dev-dependency check, DEC-013, cold-read context cost
+- [ ] STAGE-005 (framed 2026-12-16, proposed) Carry-over and groundwork: PATCH-002 (bench self-test and `parse_65` DEC-010 amendment), release-gate gaps, deny-gate dev-dependency check, cold-read context cut, DEC-013 decision
 - [ ] STAGE-006 (not yet framed) Derived tables: `resample`, `compose`, `lut_from_hald`, their numeric rules, fuzz targets and agreement checks
 - [ ] STAGE-007 (not yet framed) Fast integer paths: precomputed `u8` and `u16` paths bit-identical to the general path, strided `apply_*`, benchmarks
 - [ ] STAGE-008 (not yet framed) Compare, canonical bytes and release: `compare`, versioned `canonical_bytes` with its DEC, the 24-hour fuzz run, v0.2 release
