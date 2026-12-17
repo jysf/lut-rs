@@ -51,13 +51,13 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  tokens_total: 4654343            # REAL combined count — what cost-audit reads
+  estimated_usd: 2.06              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 28
   branch: patch/patch-002-bench-gate-parse-65
   pr: https://github.com/jysf/lut-rs/pull/144
   completed_at: 2026-12-17         # YYYY-MM-DD
-  notes: "tokens_total left null: the verifier cannot read its own transcript totals; the orchestrator re-sums it from this verify session's transcript per docs/cost-tracking.md. Verdict at e93160874386d5a5039bd4c0e273b352987dac55 (code at 012e856). Code is correct; the punch list is three stale statements of the gate rule in docs/comments."
+  notes: "re-summed by the orchestrator from the verifier transcript per docs/cost-tracking.md (45 messages deduped by message.id, max output each: input 92, cache creation 131,837 (all 5m), cache read 4,497,570, output 24,844). Priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok). The Agent result's subagent_tokens (133,862) is a different quantity and is not used. Duration from the Agent result (1,663,163 ms). Verdict PUNCH LIST at e931608 (code at 012e856): code correct; three stale statements of the gate rule in guidance/toolchain-brief.md, ci/gates.sh and docs/benchmarks.md."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 

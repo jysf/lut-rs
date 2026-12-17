@@ -44,10 +44,20 @@ cost:
       duration_minutes: 43
       recorded_at: 2026-12-17
       notes: "re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (40 messages deduped by message.id, max output each: input 94, cache creation 324,726 (all 5m), cache read 3,723,401, output 18,416). Priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok). The Agent result's subagent_tokens (121,918) is a different quantity and is not used. Duration from the Agent result (2,590,888 ms). Orchestrator reran the gates on the rustup toolchain (rustc 1.100.1): clippy, nostd, wasm-build, wasm-test exit 0; gates-selftest 47 passed, 0 failed, 0 skipped. The builder's red lint, nostd and wasm results came from Homebrew rustc 1.99.1 first on PATH."
+    - cycle: verify
+      handoff: HANDOFF-075
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 4654343
+      estimated_usd: 2.06
+      duration_minutes: 28
+      recorded_at: 2026-12-17
+      notes: "re-summed by the orchestrator from the verifier transcript per docs/cost-tracking.md (45 messages deduped by message.id, max output each: input 92, cache creation 131,837 (all 5m), cache read 4,497,570, output 24,844). Priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok). The Agent result's subagent_tokens (133,862) is a different quantity and is not used. Duration from the Agent result (1,663,163 ms). Verdict PUNCH LIST at e931608 (code at 012e856): code correct; three stale statements of the gate rule in guidance/toolchain-brief.md, ci/gates.sh and docs/benchmarks.md."
   totals:
-    tokens_total: 4066637
-    estimated_usd: 1.37
-    session_count: 1
+    tokens_total: 8720980
+    estimated_usd: 3.43
+    session_count: 2
 ---
 
 # PATCH-002: Bench gate: parse_65 speed report-only, bench-bit-moved self-test without an exact count
