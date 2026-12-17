@@ -10,6 +10,9 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 
 ### Fixed
 
+- The benchmark gate no longer fails when `parse_65` runs slower only because unchanged code moved in the binary: its speed is now reported, not gated, and its output is still checked (DEC-010, PATCH-002).
+- The benchmark gate's self-test no longer fails when a third path happens to run slower, and it now shows the comparison table when it fails (PATCH-002).
+
 ## [0.1.0] - 2026-12-16
 
 The first release: a small, pure-Rust library for `.cube` colour lookup tables. It reads, writes,

@@ -514,23 +514,23 @@ signals:
     summary: "The same-job A/B bench gate cannot tell a change in where unchanged code sits from a real slowdown: identical parser machine code measured about 11% slower on one runner CPU when evaluation code grew beside it."
     evidence: "SPEC-024: the x86_64 bench job drew an AMD EPYC 9V45 twice and failed parse_65 at 0.888 and 0.885 (run 48904128235); every parse function's x86_64 instructions were identical at base 03d8dbd and head 15b5978 while Lut3d::eval grew from 12 to 474 instructions; the six other x86_64 jobs and the aarch64 jobs measured parse_65 at 1.00 to 1.07; verify found the same effect on the Apple M4 Pro host, about 6% (0.928, 0.940). PATCH-001 (PR #123, closed unmerged; builder 11,419,874 tokens, Sonnet 5.5) linked the parse path into its own binary: the parse binary held no evaluation code, but 6 of 21 parser symbols still moved on Linux, and two existing self-test cases began flagging parse_65; SPEC-027: PR #133 changed no library or bench code at all, and the x86_64 bench job failed parse_65 at 0.897 (run 49607291073); a re-run of the failed job was green on x86_64 and aarch64"
     bar: null
-    status: accepted
+    status: done
     disposition_at: project-close
     first_flagged: 2026-12-12
-    last_touched: 2026-12-16
+    last_touched: 2026-12-17
     raised_by: claude
-    notes: "User decision 2026-12-12: the gate is unchanged and the limit is recorded in docs/benchmarks.md; a red parse_65 on a change that does not touch the parser is checked against the parser's machine code before it is believed. Link-order pinning (GNU ld, --sort-section=name) was tried on PR #123 but not measured before the PR was closed, and was judged to tie the bench to one linker. If it recurs, making parse_65 report-only or giving it its own threshold is a DEC-010 decision for the user. Stage-close STAGE-004 2026-12-16: carried to project close for the user: three events (SPEC-024, PATCH-001, SPEC-027); whether parse_65 becomes report-only or gets its own threshold is a DEC-010 decision. Project-close PROJ-001 2026-12-16: accept-and-schedule (user): a first PROJ-002 patch brings a DEC-010 amendment for the user's approval, making parse_65 report-only or giving it its own threshold."
+    notes: "User decision 2026-12-12: the gate is unchanged and the limit is recorded in docs/benchmarks.md; a red parse_65 on a change that does not touch the parser is checked against the parser's machine code before it is believed. Link-order pinning (GNU ld, --sort-section=name) was tried on PR #123 but not measured before the PR was closed, and was judged to tie the bench to one linker. If it recurs, making parse_65 report-only or giving it its own threshold is a DEC-010 decision for the user. Stage-close STAGE-004 2026-12-16: carried to project close for the user: three events (SPEC-024, PATCH-001, SPEC-027); whether parse_65 becomes report-only or gets its own threshold is a DEC-010 decision. Project-close PROJ-001 2026-12-16: accept-and-schedule (user): a first PROJ-002 patch brings a DEC-010 amendment for the user's approval, making parse_65 report-only or giving it its own threshold. Done 2026-12-17 by PATCH-002 (PR #144): user decision 2026-12-17, parse_65's speed is report-only (REPORT_ONLY in bench/src/compare.rs, DEC-010 amended); its output, nondeterminism and missing checks stay gated; verified independently (HANDOFF-075)."
   - id: bench-selftest-exact-count
     type: process-debt
     summary: "The bench-bit-moved self-test case requires exactly two failing paths and prints only the first 60 lines of the gate log, which end before the comparison table, so a third path dipping under 0.90 fails the case without showing why."
     evidence: "SPEC-024: run 48932802551's self-test failed bench-bit-moved with an empty reason (the '2 paths' match failed); the rerun passed 39 of 39; the failing log could not show the path count (verify confirmed); SPEC-026: run 49706296982 on 5f88f42, a markdown-only commit, failed bench-bit-moved on the first attempt with no reason shown and passed on gh run rerun --failed; the verifier could not read the failing line from the log"
     bar: null
-    status: accepted
+    status: done
     disposition_at: project-close
     first_flagged: 2026-12-12
-    last_touched: 2026-12-16
+    last_touched: 2026-12-17
     raised_by: claude
-    notes: "Candidate fix: check that the two u16 paths report 'output changed' without requiring an exact path count, and print the comparison table (the grep the passing branch uses) on failure. Project-close PROJ-001 2026-12-16: accept-and-schedule (user): the same first PROJ-002 patch makes bench-bit-moved check that the two u16 paths report 'output changed' without an exact path count, and print the comparison table on failure."
+    notes: "Candidate fix: check that the two u16 paths report 'output changed' without requiring an exact path count, and print the comparison table (the grep the passing branch uses) on failure. Project-close PROJ-001 2026-12-16: accept-and-schedule (user): the same first PROJ-002 patch makes bench-bit-moved check that the two u16 paths report 'output changed' without an exact path count, and print the comparison table on failure. Done 2026-12-17 by PATCH-002 (PR #144): check_bench_bit_moved checks both u16 rows show 'FAIL output changed' and a 'bench: FAIL' line, no exact count; run_bench_case prints the comparison table on failure; the verifier exercised both (HANDOFF-075)."
   - id: hosted-job-cap-includes-setup
     type: lesson
     summary: "A GitHub-hosted job's 6-hour limit counts checkout, toolchain installs, cargo install and the build, not just the step that does the work; size a long step from a measured job duration and set timeout-minutes below the cap."

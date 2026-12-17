@@ -11,10 +11,12 @@
 task:
   id: PATCH-002
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: ship  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
   priority: medium
   complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
+  verify_verdict: punch-list  # docs-only punch list fixed at ship (22b8a93), no second round
+  verify_rounds: [punch-list]
 
 project:
   id: PROJ-002
@@ -54,10 +56,19 @@ cost:
       duration_minutes: 28
       recorded_at: 2026-12-17
       notes: "re-summed by the orchestrator from the verifier transcript per docs/cost-tracking.md (45 messages deduped by message.id, max output each: input 92, cache creation 131,837 (all 5m), cache read 4,497,570, output 24,844). Priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok). The Agent result's subagent_tokens (133,862) is a different quantity and is not used. Duration from the Agent result (1,663,163 ms). Verdict PUNCH LIST at e931608 (code at 012e856): code correct; three stale statements of the gate rule in guidance/toolchain-brief.md, ci/gates.sh and docs/benchmarks.md."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-17
+      notes: "orchestrator ship session, main-loop, not separately metered. Includes the HANDOFF-075 punch-list fix (22b8a93): the parse_65 report-only exception stated in guidance/toolchain-brief.md, ci/gates.sh and docs/benchmarks.md."
   totals:
     tokens_total: 8720980
     estimated_usd: 3.43
-    session_count: 2
+    session_count: 3
 ---
 
 # PATCH-002: Bench gate: parse_65 speed report-only, bench-bit-moved self-test without an exact count
