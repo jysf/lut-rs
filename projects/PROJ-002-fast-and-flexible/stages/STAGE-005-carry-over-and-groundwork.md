@@ -110,15 +110,17 @@ session in the project, so cutting it first pays back across STAGE-006 to STAGE-
 
 Ordered. IDs are assigned by `just frame-stage STAGE-005` once you confirm the list.
 
-**Runs first, on the patch lane (not a spec, no stage bookkeeping):** PATCH-002, the
-`bench-bit-moved` self-test fix and the `parse_65` DEC-010 amendment. User decision
-2026-12-17: `parse_65`'s speed is report-only (its output is still gated).
+**Patch lane (not a spec, no stage bookkeeping): PATCH-002 shipped 2026-12-17** (PR #144):
+the `bench-bit-moved` self-test fix and the `parse_65` DEC-010 amendment. User decision
+2026-12-17: `parse_65`'s speed is report-only (its output is still gated). Verify: punch
+list (three stale statements of the gate rule), fixed at ship. Signals
+`bench-placement-false-alarm` and `bench-selftest-exact-count` are done.
 
-- [ ] (not yet written) [S] Release-gate gaps: the `package` gate checks `include` in `Cargo.toml` for `/README.md` (cargo always packages the `readme` file, so the package listing alone cannot show it), and the `docs` gate greps crate doc comments for links that are neither `http(s)` nor rustdoc paths; both shown red in `ci/gates-selftest.sh`
-- [ ] (not yet written) [S] Deny-gate dev-dependency check: the licence policy applied to dev-dependencies (cargo-deny 0.19.9 skips them), shown red against a disallowed-licence dev-dependency, documented in DEC-001's amendment trail
-- [ ] (not yet written) [M] Cold-read context cut: measure what a build and a verify session read today, move cycle-specific rules (`AGENTS.md` section 15, about 200 of its 887 lines) and stack gotchas to files the handoff template names, re-measure, and list each moved rule with its new home
+- [ ] SPEC-028 (frame) [S] Release-gate gaps: README in the package include list, repo-relative links in crate docs
+- [ ] SPEC-029 (frame) [S] Deny gate checks dev-dependency licences
+- [ ] SPEC-030 (frame) [M] Cold-read context cut for build and verify sessions
 
-**Count:** 0 shipped / 0 active / 3 pending
+**Count:** 0 shipped / 3 active / 0 pending
 
 **Decision, no spec:** DEC-013 (native oracle mode, `proposed` since 2026-12-03, confidence
 0.7). The open point is whether the container job must stay a required check or the
