@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-028
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 75
+  branch: feat/spec-028-release-gate-gaps
+  pr: 147
+  completed_at: 2026-12-17               # YYYY-MM-DD
+  notes: "tokens_total left null for the orchestrator to re-sum from the transcript. docs-second-link-same-line was green on arrival (round 1 already scanned every link on a line); the other three were red."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -130,10 +130,12 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** feat/spec-028-release-gate-gaps, PR #147 (not opened here)
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes
+- **Commits:** 1285a6e (tests first), then the fix commit
+- **Red evidence:** `package-license-file-not-included`: gate passed on the violation. `docs-reference-no-blank`: gate passed on the violation. `docs-listed-file-missing`: failed for the wrong reason (awk could not open the file, empty count `docs:  links in 22`, no "not readable" line). `docs-second-link-same-line`: green on arrival; round 1 already scanned every link on a line, so it is a regression guard.
+- **Gates:** `just gates` green (package: 29 paths, every published path named by include; docs: 14 links in 22 files). `just gates-selftest`: 59 passed, 0 failed, 0 skipped. `just validate` green.
 
 ### Cost self-report
 
@@ -141,30 +143,30 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (orchestrator re-sums from the transcript)
+- **Estimated USD:** null
+- **Duration (minutes):** about 75
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
   - `DEC-NNN` — <title> (if any)
 - **Deviations from spec:**
-  - [list]
+  - `docs-second-link-same-line` could not be seen red (see above). Cargo accepted a manifest with `license-file` and no `license`, so no STOP.
 - **Follow-up work identified:**
   - [any new specs that should be added to the stage's backlog]
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Make the case list filterable, to run single cases quickly.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -172,7 +174,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — none
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
