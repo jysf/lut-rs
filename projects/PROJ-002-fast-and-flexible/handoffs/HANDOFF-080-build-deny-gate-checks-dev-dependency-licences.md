@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  tokens_total: 4717093               # REAL combined count — what cost-audit reads
+  estimated_usd: 1.02              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 37
   branch: feat/spec-029-deny-dev-dependencies
-  pr: null
+  pr: https://github.com/jysf/lut-rs/pull/150
   completed_at: 2026-12-17         # YYYY-MM-DD
-  notes: "tokens_total left null for the orchestrator to re-sum from the transcript. No existing test or self-test case was edited."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (42 messages deduped by message.id, max output each: input 86, cache creation 134,602 (all 5m), cache read 4,559,748, output 22,657), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (134,682) not used; duration from the Agent result (2,247,262 ms). PR opened by the orchestrator. Orchestrator reran the deny and package gates on rustc 1.100.1 and cargo-deny 0.19.9: both pass, deny logs (0 tables)."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-080: Deny gate checks dev-dependency licences

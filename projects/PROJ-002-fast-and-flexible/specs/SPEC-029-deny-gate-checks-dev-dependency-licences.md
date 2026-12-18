@@ -7,7 +7,7 @@
 task:
   id: SPEC-029
   type: story                      # epic | story | task | bug | chore
-  cycle: design  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -69,11 +69,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: null
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-080
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4717093
+      estimated_usd: 1.02
+      duration_minutes: 37
+      recorded_at: 2026-12-17
+      notes: "Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (42 messages deduped by message.id, max output each: input 86, cache creation 134,602 (all 5m), cache read 4,559,748, output 22,657), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (134,682) not used; duration from the Agent result (2,247,262 ms). PR opened by the orchestrator. Orchestrator reran the deny and package gates on rustc 1.100.1 and cargo-deny 0.19.9: both pass, deny logs (0 tables)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 4717093
+    estimated_usd: 1.02
+    session_count: 1
 ---
 
 # SPEC-029: Deny gate checks dev-dependency licences

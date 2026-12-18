@@ -117,7 +117,7 @@ list (three stale statements of the gate rule), fixed at ship. Signals
 `bench-placement-false-alarm` and `bench-selftest-exact-count` are done.
 
 - [x] SPEC-028 (shipped on 2026-12-17) [S] Release-gate gaps: the `package` gate fails on any published path `include` does not name (a second listing with `readme = false` and no `license-file`), and the `docs` gate rejects doc link targets that are not `http(s)`, `#fragment` or rustdoc paths; 12 new self-test cases (59 in all); two verify rounds
-- [~] SPEC-029 (design) [S] Deny gate checks dev-dependency licences
+- [~] SPEC-029 (verify) [S] Deny gate checks dev-dependency licences
 - [ ] SPEC-030 (frame) [M] Cold-read context cut for build and verify sessions
 
 **Count:** 1 shipped / 1 active / 1 pending
