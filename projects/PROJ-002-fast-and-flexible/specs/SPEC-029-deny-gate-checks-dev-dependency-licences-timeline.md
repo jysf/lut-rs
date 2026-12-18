@@ -13,5 +13,5 @@ Cycle prompts live in `prompts/SPEC-029-<cycle>.md`.
   - the lockfile stays valid;
   - dotted-key and inline forms need a fail-closed refusal.
 - [x] **build**: prompt `prompts/SPEC-029-build.md`, handoff HANDOFF-080. Tests first: seven self-test cases, then `gate_deny`.
-- [ ] **verify**: handoff HANDOFF-081, round 1
+- [x] **verify**: handoff HANDOFF-081, round 1: PUNCH LIST at bb41240, 3 items (build-dependency refusal misses commented, indented and dotted forms; no two-table case; no checkout-untouched check). Gates and self-test 66 of 66 green.
 - [ ] **ship**
