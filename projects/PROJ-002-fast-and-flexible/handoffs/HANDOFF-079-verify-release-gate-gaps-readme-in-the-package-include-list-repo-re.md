@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 45
+  tokens_total: 4942490               # REAL combined count — what cost-audit reads
+  estimated_usd: 3.94              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 32
   branch: feat/spec-028-release-gate-gaps
   pr: 147
   completed_at: 2026-12-17         # YYYY-MM-DD
-  notes: "Verified at d5cda06 (code identical to a779b22). tokens_total is null: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript (basis: transcript). No punch items; residue listed in the Handback." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verified at d5cda06 (code identical to a779b22). tokens_total is null: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript (basis: transcript). No punch items; residue listed in the Handback. Orchestrator re-sum from the verifier transcript (46 messages deduped by message.id, max output each: input 98, cache creation 500,134 (all 5m), cache read 4,414,397, output 27,861), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (134,436) not used; duration from the Agent result (1,947,676 ms)."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-079: Release-gate gaps: README in the package include list, repo-relative links in crate docs (verify, round 2)

@@ -100,10 +100,20 @@ cost:
       duration_minutes: 34
       recorded_at: 2026-12-17
       notes: "Round-2 rework for the verify round-1 punch list. Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (38 messages deduped by message.id, max output each: input 78, cache creation 85,884 (all 5m), cache read 3,678,025, output 14,936), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (116,366) not used; duration from the Agent result (2,044,418 ms). docs-second-link-same-line was green against the round-1 gate (it already checked every link on a line); it guards against a first-link-only regression. gates-selftest 59 passed, 0 failed, 0 skipped."
+    - cycle: verify
+      handoff: HANDOFF-079
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4942490
+      estimated_usd: 3.94
+      duration_minutes: 32
+      recorded_at: 2026-12-17
+      notes: "Verified at d5cda06 (code identical to a779b22). tokens_total is null: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript (basis: transcript). No punch items; residue listed in the Handback. Orchestrator re-sum from the verifier transcript (46 messages deduped by message.id, max output each: input 98, cache creation 500,134 (all 5m), cache read 4,414,397, output 27,861), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (134,436) not used; duration from the Agent result (1,947,676 ms)."
   totals:
-    tokens_total: 15782863
-    estimated_usd: 4.94
-    session_count: 3
+    tokens_total: 20725353
+    estimated_usd: 8.88
+    session_count: 4
 ---
 
 # SPEC-028: Release-gate gaps: README in the package include list, repo-relative links in crate docs
