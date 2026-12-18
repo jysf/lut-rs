@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-028
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                    # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 45
+  branch: feat/spec-028-release-gate-gaps
+  pr: 147
+  completed_at: 2026-12-17         # YYYY-MM-DD
+  notes: "Verified at d5cda06 (code identical to a779b22). tokens_total is null: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript (basis: transcript). No punch items; residue listed in the Handback." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -149,49 +149,96 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-028-release-gate-gaps`, https://github.com/jysf/lut-rs/pull/147 (base `design/spec-028`). Verified at `d5cda06f1d3547d074cc729bb8aee8a6c0a8f62f`. Its `ci/` and `Cargo.toml` are identical to `a779b22`; `git diff a779b22 d5cda06` touches only the handoff and the timeline.
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** Yes. All four round-1 punch items are fixed, and each has a case that catches round 1's behaviour.
+- **For `verify`:** ✅ APPROVED (at d5cda06).
+
+All commands ran with `export PATH=$HOME/.cargo/bin:$PATH` (`rustc 1.100.1`), on BSD awk 20200816 and bsdtar 3.5.3. Scratch work was under `/private/tmp/claude-501/s/948065006017/scratchpad/verify028r2`, in a `git archive HEAD` copy with no `.git`. The checkout was not edited apart from this handoff and the timeline.
+
+**Harness.** Docs mutants ran through a harness that extracts `docs_link_check` from a variant `gates.sh` and runs it on a fresh copy after one input is applied. Package mutants ran the full `sh ci/gates.sh package` in a fresh copy, with the variant copied to `ci/gates.sh`. The inputs are the bodies of the new self-test setup functions.
+
+**1. Round-1 punch items: each one fixed, and each round-1 behaviour caught.**
+
+| item | input | HEAD | round-1 behaviour rebuilt | caught by |
+|---|---|---|---|---|
+| 1 | `/// [a](crate::parse) and [b](docs/two.md).` | exit 1, `src/lib.rs:151: docs/two.md` | `while` → `if`: exit 0. On the unmodified tree it counts 13 links, not 14, but `docs-valid-links` only checks `[1-9]` | `docs-second-link-same-line` |
+| 2 | `rm examples/raw_video.rs` (also with a bad link added to `src/lib.rs`) | exit 1, `not readable: examples/raw_video.rs` | awk status ignored **and** readable check skipped: exit 0, `awk: can't open file`, `docs:  links in 22` (empty count), as in round 1 | `docs-listed-file-missing` |
+| 3 | `license-file = "LICENSE-MIT"`, `"/LICENSE-MIT",` dropped from `include` | exit 1, `published but not named by include: LICENSE-MIT` | override drops only `readme`: exit 0, `every published path is named by include`. Round 1's own `gates.sh` (321aa57) gives the same result | `package-license-file-not-included` |
+| 4 | `//! [r3]:docs/r3.md` | exit 1, `src/lib.rs:1: docs/r3.md` | `[ \t]+` after the colon: exit 0, 14 links | `docs-reference-no-blank` |
+
+Item 2, each half alone:
+- Skipping only the readable check: awk fails, the gate exits 1 with `docs: the link scan failed`, but not with the `not readable` line. The case's pattern catches it.
+- Ignoring only awk's status: exits 1 with `not readable` on every input I tried, so it survives the self-test. It is equivalent given the readable check. I paired it with a second fault, the skipped readable check, and that pair is caught (row above). I found no readable regular file that makes awk fail, so it stays as defence in depth. Residue.
+
+**2. New edges from round 2.**
+- **A listed path that is a directory** (`examples/raw_video.rs` replaced by a directory): exit 1, `not readable`. Round 1 passed with 14 links.
+- **Symlinks:**
+  - A symlink to a readable file passes (14 links).
+  - A symlink to a file with `/// [a](docs/sym.md)` is reported at `examples/raw_video.rs:395: docs/sym.md`.
+  - A dangling symlink or a `chmod 000` file gives exit 1, `not readable`. Round 1 passed both with an empty count.
+- **Two missing files:** both are named, then the gate fails, as the spec says.
+- **`license-file` with blanks around `=`:** `license-file   =   "LICENSE-MIT"`, `license-file="LICENSE-MIT"` and tab-separated forms, each with `/LICENSE-MIT` dropped from `include`, all exit 1 with `published but not named by include: LICENSE-MIT`.
+- **A `license-file` that `include` does name:** `license-file = "LICENSE-MIT"`, and a tab variant, with `include` unchanged. The full `package` gate exits 0: 29 paths, `every published path is named by include`, and `cargo package` builds.
+- **`[x]:` with nothing after it:** exit 1, reporting an empty target (`src/lib.rs:1: `). Round 1 skipped this line; with a trailing blank (`[x]: `), round 1 already reported the same empty target.
+  - It fails closed, and no published file has such a line.
+  - CommonMark allows the destination on the next line (`//! [x]:` then `//!     https://...`). There the gate would block a valid doc with an unhelpful message, and it never checks the continuation line in either round.
+  - This is the same class as round 1's accepted empty-target residue (`[a]()`), so it is residue and not made materially worse.
+  - `//! [x]:crate::parse` is allowed (15 links).
+- **Does `docs: the link scan failed` fire on a normal tree?** No.
+  - `just gates`, the harness on the unmodified copy, and CI on ubuntu-26.04 all print `docs: 14 links in 22 published .rs files`.
+  - It fired only when I removed the readable check and a file was missing.
+
+**3. No regressions.**
+- `just gates`: exit 0. The log has `package: 29 paths, as in ci/package-files.txt`, `package: every published path is named by include` and `docs: 14 links in 22 published .rs files, all http(s), #fragment or rustdoc paths`.
+- `just gates-selftest`: exit 0, `gates-selftest: 59 passed, 0 failed, 0 skipped`. All four new cases print PASS, as do the eight round-1 cases.
+- `just validate`: exit 0 (31 artifacts).
+- CI on #147 at d5cda06: `gate package` and `gate docs` succeeded on ubuntu-26.04. I read both job logs with `gh api repos/jysf/lut-rs/actions/jobs/<id>/logs` (jobs 154880627290 and 154880627318). They show the same two package lines and `docs: 14 links in 22 published .rs files`. All other completed gates were green. The self-test, fuzz and oracle jobs were still in progress when I checked.
+
+**4. Docs against code.**
+- The `Cargo.toml` comment now names both `readme` and `license-file`, and says both keys are removed with `readme = false` added. That matches `package_files_no_readme`.
+- The `gates.sh` comments above `package_files` and `docs_link_check` match the code, and so does the amended spec (lines 159, 164, 181 and 191-194): the readable check, the `the link scan failed` message, and zero or more blanks after the colon.
+- Cosmetic: "The file names hold no blanks, so word splitting is exact" now sits above the new readable loop rather than the `$(cat ...)` it refers to.
+- `[[:space:]]` in the spec is `[ \t]` in the code, which is equivalent (noted in round 1).
+- `git diff main...HEAD -- .github` is empty.
+
+**5. Decision drift.** `just decisions-audit --changed main`: exit 0. It flags DEC-012 and DEC-014 on `ci/gates.sh` and `ci/gates-selftest.sh`.
+- DEC-012 holds: one script, and every new check is shown red after a passing control.
+- DEC-014 is untouched.
+- No new dependencies (DEC-001), and the content is public-friendly (DEC-011).
+- Item 3 was fixed in code, as the user decided.
+
+**6. Verdict: ✅ APPROVED at d5cda06f1d3547d074cc729bb8aee8a6c0a8f62f.**
+
+Round-1 residue is unchanged, and none of it is made worse. New residue:
+- The awk-status check is redundant behind the readable check (paired as shown above).
+- `[x]:` with nothing after it is reported as an empty target, as described above.
+- The misplaced word-splitting comment.
+- The gate's success line "every published path is named by include" is also loose for `Cargo.toml`, `Cargo.toml.orig` and `Cargo.lock`, which cargo always adds. They are in both listings, so the check is unaffected.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. This session cannot read its own transcript totals; the orchestrator re-sums them from the verifier transcript (basis: transcript).
+- **Estimated USD:** null (follows from the re-sum)
+- **Duration (minutes):** about 45, most of it the 30-minute self-test (19:38 to 20:09)
+- **Source of the number:** none available in-session; transcript re-sum by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none
+- **Follow-up work identified:** none required. Optional: skip an empty reference-definition target, or make its message clearer; move the word-splitting comment.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing much. The handoff named each round-1 behaviour to rebuild, which made the mutants direct.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the 30-minute self-test before anything else, as I did. I would also run the package-gate edges in parallel copies to save a few minutes.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — none
