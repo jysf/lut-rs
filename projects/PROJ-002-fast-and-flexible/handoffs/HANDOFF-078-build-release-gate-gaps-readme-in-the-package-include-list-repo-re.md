@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 75
+  tokens_total: 3778923               # REAL combined count — what cost-audit reads
+  estimated_usd: 0.73              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 34
   branch: feat/spec-028-release-gate-gaps
-  pr: 147
+  pr: https://github.com/jysf/lut-rs/pull/147
   completed_at: 2026-12-17               # YYYY-MM-DD
-  notes: "tokens_total left null for the orchestrator to re-sum from the transcript. docs-second-link-same-line was green on arrival (round 1 already scanned every link on a line); the other three were red."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Round-2 rework for the verify round-1 punch list. Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (38 messages deduped by message.id, max output each: input 78, cache creation 85,884 (all 5m), cache read 3,678,025, output 14,936), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (116,366) not used; duration from the Agent result (2,044,418 ms). docs-second-link-same-line was green against the round-1 gate (it already checked every link on a line); it guards against a first-link-only regression. gates-selftest 59 passed, 0 failed, 0 skipped."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-078: Release-gate gaps: README in the package include list, repo-relative links in crate docs (rework, round 2)

@@ -7,7 +7,7 @@
 task:
   id: SPEC-028
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 32
       recorded_at: 2026-12-17
       notes: "Verified at d39014c. tokens_total is null here: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript per docs/cost-tracking.md. Four punch-list items, all low severity; none affects today's tree. Orchestrator re-sum from the verifier transcript (69 messages deduped by message.id, max output each: input 140, cache creation 159,292 (all 5m), cache read 7,979,488, output 44,632), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (161,271) not used; duration from the Agent result (1,918,466 ms). Orchestrator reproduced punch items 1, 2 and 4 in a scratch copy."
+    - cycle: build
+      handoff: HANDOFF-078
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3778923
+      estimated_usd: 0.73
+      duration_minutes: 34
+      recorded_at: 2026-12-17
+      notes: "Round-2 rework for the verify round-1 punch list. Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (38 messages deduped by message.id, max output each: input 78, cache creation 85,884 (all 5m), cache read 3,678,025, output 14,936), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (116,366) not used; duration from the Agent result (2,044,418 ms). docs-second-link-same-line was green against the round-1 gate (it already checked every link on a line); it guards against a first-link-only regression. gates-selftest 59 passed, 0 failed, 0 skipped."
   totals:
-    tokens_total: 12003940
-    estimated_usd: 4.21
-    session_count: 2
+    tokens_total: 15782863
+    estimated_usd: 4.94
+    session_count: 3
 ---
 
 # SPEC-028: Release-gate gaps: README in the package include list, repo-relative links in crate docs
