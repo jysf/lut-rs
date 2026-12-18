@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 80
+  tokens_total: 5791322               # REAL combined count — what cost-audit reads
+  estimated_usd: 2.59              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 34
   branch: feat/spec-029-deny-dev-dependencies
   pr: https://github.com/jysf/lut-rs/pull/150
   completed_at: 2026-12-18         # YYYY-MM-DD
-  notes: "Verify round 1 at bb41240: PUNCH LIST, 3 items (1 code+tests, 2 tests). tokens_total is null here: the verify session cannot read its own transcript totals, and the orchestrator re-sums it from the transcript per docs/cost-tracking.md. just gates exit 0; just gates-selftest 66 passed, 0 failed, 0 skipped; just validate, decisions-index --check and decisions-audit --changed main exit 0; CI deny job logs (0 tables)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify round 1 at bb41240: PUNCH LIST, 3 items (1 code+tests, 2 tests). tokens_total is null here: the verify session cannot read its own transcript totals, and the orchestrator re-sums it from the transcript per docs/cost-tracking.md. just gates exit 0; just gates-selftest 66 passed, 0 failed, 0 skipped; just validate, decisions-index --check and decisions-audit --changed main exit 0; CI deny job logs (0 tables). Orchestrator re-sum from the verifier transcript (49 messages deduped by message.id, max output each: input 98, cache creation 150,702 (all 5m), cache read 5,604,908, output 35,614), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (152,586) not used; duration from the Agent result (2,047,850 ms). Orchestrator reproduced punch item 1 (an all-MIT manifest with `[build-dependencies] # for build.rs` and `[dev-dependencies]`: duplicate key, gate blames a dev-dependency)."
+  synced_at: 2026-12-18
 ---
 
 # HANDOFF-081: Deny gate checks dev-dependency licences (verify, round 1)
