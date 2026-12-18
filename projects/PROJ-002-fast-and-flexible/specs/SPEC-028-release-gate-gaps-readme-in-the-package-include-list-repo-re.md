@@ -7,19 +7,19 @@
 task:
   id: SPEC-028
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -80,10 +80,20 @@ cost:
       duration_minutes: 36
       recorded_at: 2026-12-17
       notes: "re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (37 messages deduped by message.id, max output each: input 76, cache creation 123,459 (all 5m), cache read 3,672,410, output 24,443). Priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok). The Agent result's subagent_tokens (124,703) is a different quantity and is not used. Duration from the Agent result (2,141,968 ms). PR opened by the orchestrator against design/spec-028 (#146 unmerged). Orchestrator reran the package and docs gates on rustc 1.100.1: both pass with the new log lines."
+    - cycle: verify
+      handoff: HANDOFF-077
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 8183552
+      estimated_usd: 3.29
+      duration_minutes: 32
+      recorded_at: 2026-12-17
+      notes: "Verified at d39014c. tokens_total is null here: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript per docs/cost-tracking.md. Four punch-list items, all low severity; none affects today's tree. Orchestrator re-sum from the verifier transcript (69 messages deduped by message.id, max output each: input 140, cache creation 159,292 (all 5m), cache read 7,979,488, output 44,632), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (161,271) not used; duration from the Agent result (1,918,466 ms). Orchestrator reproduced punch items 1, 2 and 4 in a scratch copy."
   totals:
-    tokens_total: 3820388
-    estimated_usd: 0.92
-    session_count: 1
+    tokens_total: 12003940
+    estimated_usd: 4.21
+    session_count: 2
 ---
 
 # SPEC-028: Release-gate gaps: README in the package include list, repo-relative links in crate docs
