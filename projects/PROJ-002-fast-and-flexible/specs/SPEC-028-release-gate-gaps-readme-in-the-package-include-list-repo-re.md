@@ -7,7 +7,7 @@
 task:
   id: SPEC-028
   type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  cycle: design  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -32,12 +32,12 @@ repo:
   id: lut-rs
 
 handoff:
-  from_agent: claude-opus-4-7  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
-  created_at: null
+  from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
+  to_agent: claude-sonnet-5-5      # filled when HANDOFF is created (any agent — see docs/porting.md)
+  created_at: 2026-12-17
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
+  decisions: [DEC-012]            # [DEC-NNN, DEC-MMM]
   constraints: []                  # [constraint-id-1, constraint-id-2]
   related_specs: []                # [SPEC-NNN]
 
@@ -78,11 +78,6 @@ cost:
 
 # SPEC-028: Release-gate gaps: README in the package include list, repo-relative links in crate docs
 
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-028]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
-
 ## Context
 
 STAGE-005 (PROJ-002), first of three backlog specs. At the v0.1 release (SPEC-026, PROJ-001), two
@@ -107,60 +102,115 @@ check is shown red in `ci/gates-selftest.sh` against a deliberate fault, with a 
 
 ## Inputs
 
-What the implementer will read or consume.
+- **Files to read:**
+  - `ci/gates.sh`: `package_files`, `gate_package`, `gate_package_in`, `gate_docs`.
+  - `ci/gates-selftest.sh`: `run_case`, `run_control`, `append_lib`, and the `package-*` and `docs-broken-link` cases.
+  - `Cargo.toml`: `readme`, `include` and the comment above `include`.
+  - `ci/package-files.txt`.
+  - DEC-012.
+  - SPEC-026's ship record (`projects/PROJ-001-safe-exact-core/specs/done/SPEC-026-*.md`, the residue note), for the history.
+- **External APIs:** none. Both checks run offline, like today's `package` and `docs` gates.
 
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+### What the design probe found (2026-12-17, rustc 1.100.1, cargo 1.100)
+
+These were run on scratch copies of the tree, not the checkout:
+
+1. **Removing `/README.md` from `include`:** the `package` gate passes. The output is `package: 29 paths, as in ci/package-files.txt`, and `README.md` is still listed. Cargo adds the `readme` file whatever `include` says. Removing the `readme` key changes nothing either, because cargo then finds `README.md` by default.
+2. **With `readme = false`:** the listing follows `include` alone. Without `/README.md` in `include`, `README.md` is not listed. With it, `README.md` is listed.
+3. **`/// See [the guide](docs/benchmarks.md).` appended to `src/lib.rs`:** `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked` exits 0. Rustdoc does not object to the link.
+4. **Links in the published `.rs` files today:** I ran a prototype of the token rule below over the 22 published `.rs` files. It found 14 link targets and no reference definitions, and all 14 are allowed. One is an `https://github.com/...` URL; the others are rustdoc paths (`crate::parse`, `Lut3d::table`, `super::diag::NumberError`, ...). The same prototype rejects `docs/benchmarks.md`, `CHANGELOG.md#unreleased`, `../README.md`, the empty target, `HTTPS://...` and `mailto:...`. It accepts every form the `docs-valid-links` case uses, and `Vec<u8>` too. The new docs check therefore passes on today's tree.
+
+Finding 1 means that today, dropping `/README.md` changes nothing in the published crate. The risk is that `include`, which `Cargo.toml` describes as exactly what is published, stops saying so. Then the next change to `readme` (to `false`, or to another file) silently drops the README. The check below is general: it fails for **any** published path that `include` does not name, not only `README.md`.
 
 ## Outputs
 
-What the implementer will produce.
+- **Files modified:**
+  - `ci/gates.sh`: two new checks.
+    - **The `package` gate's include check.** After today's comparison with `ci/package-files.txt` passes, the gate lists the package a second time with `readme` disabled. It copies the working tree into the gate's temporary directory, using `tar` with `--exclude` for `./.git`, `./target`, `./.claude`, `./bench/target` and `./fuzz/target`. In the copy's `Cargo.toml` it deletes every line matching `^readme[[:space:]]*=` and inserts `readme = false` on the line after `[package]`. It confirms the copy has exactly one `readme = false` line, and otherwise fails with `package: could not set readme = false in the copy`. It then runs `cargo package --list --locked --allow-dirty` in the copy and sorts the result like `package_files` does.
+      - A path in the real listing that is missing from this one prints `package: published but not named by include: <path>`, one line per path, and the gate fails.
+      - A path only in this listing prints `package: listed only with readme = false: <path>`, and the gate fails.
+      - When the listings are equal, it prints `package: every published path is named by include`.
+      - Then `cargo package --locked --allow-dirty` runs as today, on the real tree.
+    - **The `docs` gate's link check**, run before the two `cargo doc` runs. It scans each path in `ci/package-files.txt` that ends in `.rs` (today `src/**` and `examples/raw_video.rs`), reading from the working tree. Lines whose first non-blank characters are `//!` or `///` are doc lines. In each doc line it finds the link targets (token rule below) and checks each against the allowed forms.
+      - Each target that is not allowed prints `docs: link target is neither http(s) nor a rustdoc path: <file>:<line>: <target>`, and the gate fails once all files are scanned.
+      - Otherwise it prints `docs: <N> links in <M> published .rs files, all http(s), #fragment or rustdoc paths`.
+    - Update the comment above `gate_docs` and the one above the `package` functions to say what each check adds and why: rustdoc passes a repo-relative link, and cargo adds the `readme` file whatever `include` says.
+  - `ci/gates-selftest.sh`:
+    - `run_control` gains an optional fourth argument, a setup function applied to the copy before the gate runs. It is used by the pass case below, and existing calls are unchanged.
+    - Eight new cases (Failing Tests).
+  - `Cargo.toml`: the comment above `include` also says that every published path must be named here, and that the `package` gate lists the package again with `readme = false` to check this. `include` and `readme` are unchanged.
+- **Files created:** none.
+- **New functions:** in `ci/gates.sh`, one function per check, named by the builder. Each is POSIX sh, with no bashisms, and captures command output to a file before inspecting it, as the rest of the script does.
+- **New flags / options:** none. There are no new environment variables and no test-only hooks.
+- **CI job names in `.github/workflows/ci.yml` are not renamed.** They are check names that branch protection may require.
 
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+### Token rule: a doc link target (owned by the `docs` gate)
+
+- **Doc line:** a line of a published `.rs` file whose first non-blank characters are `//!` or `///`. Block doc comments (`/** */`, `/*! */`) and `#[doc = ...]` attributes are not scanned. Neither is used in the published files today, and the only `#[doc = include_str!("../README.md")]` is behind `#[cfg(doctest)]`, so docs.rs does not render it.
+- **Inline link:** the target starts right after `](`. It ends before the first `)`, `(`, space or tab. If the next two characters are then `()`, they belong to the target, so `Lut3d::table()` is one target. As an extended regular expression: `\]\(([^ \t()]*(\(\))?)`. Text after a space, such as a link title, is not part of the target. Every match on a line is checked.
+- **Reference definition:** a doc line whose text after `//!` or `///` and optional blanks starts with `[label]:` followed by one or more blanks. The target runs from there to the next blank or the end of the line.
+- **Allowed targets:** a target is allowed when any one of these holds:
+  1. It starts with `http://` or `https://` (lower case).
+  2. It starts with `#`, a fragment on the same page.
+  3. It is a rustdoc path, matching the whole of `^([a-z]+@)?[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*(<[A-Za-z0-9_:<>,]*>)?(!|\(\))?$`. The optional prefix is a disambiguator, as in `fn@` or `struct@`.
+- **Everything else fails**, the empty target included. That covers `docs/x.md`, `./x.md`, `../README.md`, `CHANGELOG.md`, `x.md#frag`, `mailto:...` and `HTTPS://...`.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] **README dropped from `include`:** the `package` gate fails with `package: published but not named by include: README.md` when `"/README.md"` is removed from `include`, and when the `readme` key is removed as well.
+- [ ] **Any implicitly added path:** the include check names every published path that `include` does not name, not only `README.md`. Pinning `README.md` as a literal does not meet this criterion.
+- [ ] **Package gate on today's tree:** the `package` gate passes on today's tree, and its log contains `package: every published path is named by include`. The existing package cases (`package-extra-file`, `package-missing-file`, `package-unanchored`) still fail with their existing messages.
+- [ ] **Bad doc link targets:** the `docs` gate fails on a target that is not allowed, naming the file, line and target. This holds in a `///` or a `//!` line, in an inline link or a reference definition, in `src/` or in `examples/raw_video.rs`, and for a target without a `/`.
+- [ ] **Allowed doc link targets:** the `docs` gate passes on today's tree, logging a link count of at least 1. It also passes on a copy with added links of each allowed form: `https://`, `#fragment`, `crate::` path, `Type::method()`, a disambiguator, and a macro `!`.
+- [ ] **Existing docs case:** `docs-broken-link` still fails for its existing reason.
+- [ ] **Self-test totals:** `just gates-selftest` passes every case, with the eight new ones included. `just gates` passes.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Write these first, in `ci/gates-selftest.sh`, and see the new red cases fail before the gates change. A red case "fails" before the fix in one of two ways: because the gate passed on the violation, or because its log does not match the pattern.
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
-
-Before the handoff, walk the design checklist in AGENTS.md §15 ("During
-design"). In this section that means: each rule's nearest wrong behaviour has
-a test that tells them apart; a token rule names its start, end delimiter and
-owning layer; a new checker or gate lists its own red cases, each with its own
-named cause; and each case says whether only the container, CI or the network
-can show it.
+- **`ci/gates-selftest.sh`**: new cases, each `run_case <id> <gate> <pattern> <setup>` unless marked.
+  - **`package-readme-not-included`** (`package`). Deletes the `"/README.md",` line from the copy's `include`.
+    - Pattern: `package: published but not named by include: README\.md`.
+    - The control is the unmodified copy (passes).
+    - Nearest wrong behaviour: a gate that only compares the listing with `ci/package-files.txt` passes here. That is today's gate, as the probe found.
+  - **`package-readme-key-removed`** (`package`). Deletes the `readme = ` line **and** the `"/README.md",` line.
+    - Pattern: the same as above.
+    - Nearest wrong behaviour: a gate that only rewrites an existing `readme =` line. Cargo then finds `README.md` by default, so that gate would pass.
+  - **`package-include-control`** (`run_control package`).
+    - Pattern: `^package: every published path is named by include$`.
+    - This shows the new check ran and was green on today's tree.
+  - **`docs-relative-link`** (`docs`). `append_lib '/// See [the guide](docs/benchmarks.md).'` followed by a `pub fn` it documents.
+    - Pattern: `docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: docs/benchmarks\.md`.
+  - **`docs-relative-no-slash`** (`docs`). Appends `/// See [the log](CHANGELOG.md#unreleased).` the same way.
+    - Pattern: `...: src/lib\.rs:[0-9]+: CHANGELOG\.md#unreleased`.
+    - Nearest wrong behaviour: a check that only rejects targets containing `/`, or that accepts any target containing `#`.
+  - **`docs-relative-reference`** (`docs`). Appends a reference-style link: `//! See [the guide].` and then `//! [the guide]: ../README.md` as the next line. The crate-level `//!` text has to go where `//!` is valid, so put both lines at the **top** of the copy's `src/lib.rs`, above every item, with `sed '1i\'` or by writing a new file.
+    - Pattern: `...: src/lib\.rs:[0-9]+: \.\./README\.md`.
+    - Nearest wrong behaviour: a check that scans only `///` lines, or only inline links.
+  - **`docs-relative-example`** (`docs`). Inserts a `//! See [the docs](docs/x.md).` line at the top of the copy's `examples/raw_video.rs`.
+    - Pattern: `...: examples/raw_video\.rs:[0-9]+: docs/x\.md`.
+    - Nearest wrong behaviour: a check that scans `src/` only, instead of the published `.rs` files.
+  - **`docs-valid-links`** (`run_control docs` with a setup function, the new fourth argument).
+    - Setup: appends one documented `pub fn` whose `///` lines hold an inline link of each allowed form: `https://example.com/a.md`, `#errors`, `crate::parse`, `Lut3d::table()`, `fn@crate::parse`, and `core::write!`. Every one must resolve, so the two existing `cargo doc` runs stay green. If an item does not resolve on this toolchain, use another target of the same form that does.
+    - Pattern: `^docs: [1-9][0-9]* links in [1-9][0-9]* published \.rs files`.
+    - Nearest wrong behaviour: an allow-list too narrow for the forms rustdoc accepts.
+- **Where they run:** all eight run on the host and in CI, offline, with no container. There are no test-only hooks.
 
 ## Non-Goals
 
-Explicit scope limits. If the implementer thinks any of these need to
-happen, they should create a new spec (in this stage's backlog), not
-expand this one.
-
-- ...
+- **Other link checks:** checking that `http(s)` links resolve (it needs the network), and checking links in `README.md`, which crates.io resolves against `repository`.
+- **Other doc forms:** scanning `/** */` doc blocks, `#[doc = ...]` attributes, or autolinks like `<docs/x.md>`. None is used in the published files.
+- **Changing what is published:** no change to `include`, `readme` or `ci/package-files.txt`.
+- **CI jobs:** no new CI job, and no renamed CI job.
+- **Other gates and the library:** no change to the other gates or to `src/`, beyond the self-test's throwaway copies.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- **Toolchain:** on the design machine, Homebrew `rustc` 1.99.1 comes before rustup on PATH. Run everything with `export PATH=$HOME/.cargo/bin:$PATH`.
+- **Running the cases:** `just gates-selftest` copies the tree once per case, and the full run takes a long time. While iterating, run the gates directly against a scratch copy. Run the whole self-test once at the end.
+- **The include check's temporary copy:** put it under the gate's existing `mktemp -d` directory, so the existing `rm -rf` cleans it up. A self-test case runs the gate inside a copy that has no `.git`, and the include check must work there too: `cargo package --list --allow-dirty` works without VCS.
+- **`sed` portability:** `sed -i` differs between BSD and GNU. Write to a new file and `mv` it, as the self-test does.
 
 ---
 
