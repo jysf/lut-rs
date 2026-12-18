@@ -146,18 +146,18 @@ Finding 1 means that today, dropping `/README.md` changes nothing in the publish
 
 - **Files modified:**
   - `ci/gates.sh`: two new checks.
-    - **The `package` gate's include check.** After today's comparison with `ci/package-files.txt` passes, the gate lists the package a second time with `readme` disabled. It copies the working tree into the gate's temporary directory, using `tar` with `--exclude` for `./.git`, `./target`, `./.claude`, `./bench/target` and `./fuzz/target`. In the copy's `Cargo.toml` it deletes every line matching `^readme[[:space:]]*=` and inserts `readme = false` on the line after `[package]`. It confirms the copy has exactly one `readme = false` line, and otherwise fails with `package: could not set readme = false in the copy`. It then runs `cargo package --list --locked --allow-dirty` in the copy and sorts the result like `package_files` does.
+    - **The `package` gate's include check.** After today's comparison with `ci/package-files.txt` passes, the gate lists the package a second time with `readme` disabled. It copies the working tree into the gate's temporary directory, using `tar` with `--exclude` for `./.git`, `./target`, `./.claude`, `./bench/target` and `./fuzz/target`. In the copy's `Cargo.toml` it deletes every line matching `^readme[[:space:]]*=` or `^license-file[[:space:]]*=` (cargo adds both files whatever `include` says; verify round 1, punch item 3) and inserts `readme = false` on the line after `[package]`. It confirms the copy has exactly one `readme = false` line, and otherwise fails with `package: could not set readme = false in the copy`. It then runs `cargo package --list --locked --allow-dirty` in the copy and sorts the result like `package_files` does.
       - A path in the real listing that is missing from this one prints `package: published but not named by include: <path>`, one line per path, and the gate fails.
       - A path only in this listing prints `package: listed only with readme = false: <path>`, and the gate fails.
       - When the listings are equal, it prints `package: every published path is named by include`.
       - Then `cargo package --locked --allow-dirty` runs as today, on the real tree.
-    - **The `docs` gate's link check**, run before the two `cargo doc` runs. It scans each path in `ci/package-files.txt` that ends in `.rs` (today `src/**` and `examples/raw_video.rs`), reading from the working tree. Lines whose first non-blank characters are `//!` or `///` are doc lines. In each doc line it finds the link targets (token rule below) and checks each against the allowed forms.
+    - **The `docs` gate's link check**, run before the two `cargo doc` runs. It scans each path in `ci/package-files.txt` that ends in `.rs` (today `src/**` and `examples/raw_video.rs`), reading from the working tree. Before scanning, each listed path must exist as a readable file; each one that does not prints `docs: listed in ci/package-files.txt but not readable: <path>`, and the gate fails. The scan's own exit status is checked too: if `awk` fails, the gate fails with `docs: the link scan failed` (verify round 1, punch item 2). Lines whose first non-blank characters are `//!` or `///` are doc lines. In each doc line it finds the link targets (token rule below) and checks each against the allowed forms.
       - Each target that is not allowed prints `docs: link target is neither http(s) nor a rustdoc path: <file>:<line>: <target>`, and the gate fails once all files are scanned.
       - Otherwise it prints `docs: <N> links in <M> published .rs files, all http(s), #fragment or rustdoc paths`.
-    - Update the comment above `gate_docs` and the one above the `package` functions to say what each check adds and why: rustdoc passes a repo-relative link, and cargo adds the `readme` file whatever `include` says.
+    - Update the comment above `gate_docs` and the one above the `package` functions to say what each check adds and why: rustdoc passes a repo-relative link, and cargo adds the `readme` and `license-file` files whatever `include` says.
   - `ci/gates-selftest.sh`:
     - `run_control` gains an optional fourth argument, a setup function applied to the copy before the gate runs. It is used by the pass case below, and existing calls are unchanged.
-    - Eight new cases (Failing Tests).
+    - Twelve new cases (Failing Tests): eight from round 1, four from the round-1 punch list.
   - `Cargo.toml`: the comment above `include` also says that every published path must be named here, and that the `package` gate lists the package again with `readme = false` to check this. `include` and `readme` are unchanged.
 - **Files created:** none.
 - **New functions:** in `ci/gates.sh`, one function per check, named by the builder. Each is POSIX sh, with no bashisms, and captures command output to a file before inspecting it, as the rest of the script does.
@@ -168,7 +168,7 @@ Finding 1 means that today, dropping `/README.md` changes nothing in the publish
 
 - **Doc line:** a line of a published `.rs` file whose first non-blank characters are `//!` or `///`. Block doc comments (`/** */`, `/*! */`) and `#[doc = ...]` attributes are not scanned. Neither is used in the published files today, and the only `#[doc = include_str!("../README.md")]` is behind `#[cfg(doctest)]`, so docs.rs does not render it.
 - **Inline link:** the target starts right after `](`. It ends before the first `)`, `(`, space or tab. If the next two characters are then `()`, they belong to the target, so `Lut3d::table()` is one target. As an extended regular expression: `\]\(([^ \t()]*(\(\))?)`. Text after a space, such as a link title, is not part of the target. Every match on a line is checked.
-- **Reference definition:** a doc line whose text after `//!` or `///` and optional blanks starts with `[label]:` followed by one or more blanks. The target runs from there to the next blank or the end of the line.
+- **Reference definition:** a doc line whose text after `//!` or `///` and optional blanks starts with `[label]:` followed by zero or more blanks (verify round 1, punch item 4: CommonMark needs none). The target is the first run of non-blank characters after the colon; it runs from there to the next blank or the end of the line.
 - **Allowed targets:** a target is allowed when any one of these holds:
   1. It starts with `http://` or `https://` (lower case).
   2. It starts with `#`, a fragment on the same page.
@@ -178,12 +178,14 @@ Finding 1 means that today, dropping `/README.md` changes nothing in the publish
 ## Acceptance Criteria
 
 - [ ] **README dropped from `include`:** the `package` gate fails with `package: published but not named by include: README.md` when `"/README.md"` is removed from `include`, and when the `readme` key is removed as well.
+- [ ] **License file dropped from `include`:** with `license` replaced by `license-file = "LICENSE-MIT"` and `"/LICENSE-MIT"` removed from `include`, the `package` gate fails with `package: published but not named by include: LICENSE-MIT`.
 - [ ] **Any implicitly added path:** the include check names every published path that `include` does not name, not only `README.md`. Pinning `README.md` as a literal does not meet this criterion.
 - [ ] **Package gate on today's tree:** the `package` gate passes on today's tree, and its log contains `package: every published path is named by include`. The existing package cases (`package-extra-file`, `package-missing-file`, `package-unanchored`) still fail with their existing messages.
-- [ ] **Bad doc link targets:** the `docs` gate fails on a target that is not allowed, naming the file, line and target. This holds in a `///` or a `//!` line, in an inline link or a reference definition, in `src/` or in `examples/raw_video.rs`, and for a target without a `/`.
+- [ ] **Bad doc link targets:** the `docs` gate fails on a target that is not allowed, naming the file, line and target. This holds in a `///` or a `//!` line, in an inline link or a reference definition (with or without a blank after the colon), in `src/` or in `examples/raw_video.rs`, for a target without a `/`, and for a bad link after a good one on the same line.
+- [ ] **Listed file missing:** the `docs` gate fails, naming the path, when a `.rs` file listed in `ci/package-files.txt` is missing, and it still reports a bad link in another file only if it scans; it never passes with an empty count.
 - [ ] **Allowed doc link targets:** the `docs` gate passes on today's tree, logging a link count of at least 1. It also passes on a copy with added links of each allowed form: `https://`, `#fragment`, `crate::` path, `Type::method()`, a disambiguator, and a macro `!`.
 - [ ] **Existing docs case:** `docs-broken-link` still fails for its existing reason.
-- [ ] **Self-test totals:** `just gates-selftest` passes every case, with the eight new ones included. `just gates` passes.
+- [ ] **Self-test totals:** `just gates-selftest` passes every case, with the twelve new ones included. `just gates` passes.
 
 ## Failing Tests
 
@@ -215,7 +217,20 @@ Write these first, in `ci/gates-selftest.sh`, and see the new red cases fail bef
     - Setup: appends one documented `pub fn` whose `///` lines hold an inline link of each allowed form: `https://example.com/a.md`, `#errors`, `crate::parse`, `Lut3d::table()`, `fn@crate::parse`, and `core::write!`. Every one must resolve, so the two existing `cargo doc` runs stay green. If an item does not resolve on this toolchain, use another target of the same form that does.
     - Pattern: `^docs: [1-9][0-9]* links in [1-9][0-9]* published \.rs files`.
     - Nearest wrong behaviour: an allow-list too narrow for the forms rustdoc accepts.
-- **Where they run:** all eight run on the host and in CI, offline, with no container. There are no test-only hooks.
+- **Round-1 punch list: four more cases** (written first, seen failing against the round-1 gates, then made to pass):
+  - **`package-license-file-not-included`** (`package`). In the copy's `Cargo.toml`, replaces the `license = ` line with `license-file = "LICENSE-MIT"` and deletes the `"/LICENSE-MIT",` line.
+    - Pattern: `package: published but not named by include: LICENSE-MIT`.
+    - Nearest wrong behaviour: an override that drops only `readme`, which is the round-1 gate.
+  - **`docs-second-link-same-line`** (`docs`). Appends `/// [a](crate::parse) and [b](docs/two.md).` and a `pub fn` it documents.
+    - Pattern: `...: src/lib\.rs:[0-9]+: docs/two\.md`.
+    - Nearest wrong behaviour: a scan that checks only the first link on a line.
+  - **`docs-reference-no-blank`** (`docs`). Inserts `//! [r3]:docs/r3.md` at the top of the copy's `src/lib.rs`.
+    - Pattern: `...: src/lib\.rs:[0-9]+: docs/r3\.md`.
+    - Nearest wrong behaviour: the round-1 rule, which needs a blank after the colon.
+  - **`docs-listed-file-missing`** (`docs`). Deletes the copy's `examples/raw_video.rs`.
+    - Pattern: `docs: listed in ci/package-files\.txt but not readable: examples/raw_video\.rs`.
+    - Nearest wrong behaviour: the round-1 gate, which ignores `awk`'s status and passes with an empty count.
+- **Where they run:** all twelve run on the host and in CI, offline, with no container. There are no test-only hooks.
 
 ## Non-Goals
 
