@@ -16,4 +16,4 @@ Cycle prompts live in `prompts/SPEC-028-<cycle>.md`.
 - [x] **verify**: completed 2026-12-17; HANDOFF-077, round 1; ⚠ punch list at d39014c (4 low items: a second link on one line is untested, a missing listed .rs file passes the docs check, the include check covers `readme` only, a reference definition with no blank is missed); 55 of 55 self-test cases, `just gates` green.
 - [x] **build, round 2**: completed 2026-12-17; prompt prompts/SPEC-028-build-r2.md, handoff HANDOFF-078; 59 of 59 self-test cases
 - [x] **verify, round 2**: completed 2026-12-17; HANDOFF-079; ✅ approved at d5cda06 (all 4 punch items fixed and each round-1 behaviour caught; gates-selftest 59 of 59, `just gates` green)
-- [ ] **ship**
+- [x] **ship**: completed 2026-12-17; reflection, CHANGELOG Fixed, signals general-claim-one-member-test (lesson, N=1) and patch-ids-in-handback-sync-pr-body (process-debt); size S expected, M actual; 20.73M tokens over two builds and two verify rounds

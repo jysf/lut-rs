@@ -7,19 +7,19 @@
 task:
   id: SPEC-028
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -110,10 +110,29 @@ cost:
       duration_minutes: 32
       recorded_at: 2026-12-17
       notes: "Verified at d5cda06 (code identical to a779b22). tokens_total is null: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript (basis: transcript). No punch items; residue listed in the Handback. Orchestrator re-sum from the verifier transcript (46 messages deduped by message.id, max output each: input 98, cache creation 500,134 (all 5m), cache read 4,414,397, output 27,861), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (134,436) not used; duration from the Agent result (1,947,676 ms)."
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-17
+      notes: "orchestrator design session, main-loop, not separately metered (the design, round-2 amendment and the four handoffs)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-17
+      notes: "orchestrator ship session, main-loop, not separately metered."
   totals:
     tokens_total: 20725353
     estimated_usd: 8.88
-    session_count: 4
+    session_count: 6
+shipped_at: 2026-12-17
 ---
 
 # SPEC-028: Release-gate gaps: README in the package include list, repo-relative links in crate docs
@@ -271,38 +290,29 @@ Write these first, in `ci/gates-selftest.sh`, and see the new red cases fail bef
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship** by the coordinator, from the builds (HANDOFF-076, HANDOFF-078) and the two verify rounds (HANDOFF-077, HANDOFF-079). Edit it if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — **Test the claim at its full width.** The design said the include check catches "any implicitly added path", but its tests used only `README.md`. Verify round 1 found `license-file`, which cargo also adds on its own, so the claim was untrue until round 2. When a criterion says "any X", the design should list every member of X it can find (here, every manifest key cargo packages on its own) and give each a case.
+   — **Same-line links:** the round-1 cases never put a second link on one line, so a first-link-only scan would have passed them all.
+   — **What worked:** probing the faults on scratch copies at design (the package listing, `cargo doc -D warnings`, a prototype of the token rule over all 22 files). Nothing in the build surprised anyone.
+   — **Cost:** the spec took 20.73M tokens over two builds and two verify rounds.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **No decision changes.** DEC-012 covers both checks.
+   — **Recorded as signals, not fixed here:**
+     - `general-claim-one-member-test` (lesson, N=1): a "catches any X" criterion tested on one member of X.
+     - `patch-ids-in-handback-sync-pr-body` (process-debt): `just handback-sync` and `just pr-body` reject PATCH IDs, found on PATCH-002. It is template-level.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — **None.** The accepted residue is recorded in HANDOFF-077 and HANDOFF-079. All of it fails safe or is redundant: `////` and `v[0](1)` false positives, an empty `[x]:` target, the tar exclude depth, a misplaced comment, and the log line that is loose about `Cargo.toml` and `Cargo.lock`.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — none (CI gates only; the published crate is unchanged).
+     Technical:
+     - **`package` gate:** a second listing with `readme = false` and no `license-file` fails on any published path that `include` does not name.
+     - **`docs` gate:** it scans the `//!` and `///` lines of the 22 published `.rs` files (14 links today) and rejects targets that are not `http(s)`, `#fragment` or rustdoc paths. It fails on an unreadable listed file or a failed scan.
+     - **Self-test:** 59 cases, 12 of them new. Run on BSD awk and bsdtar locally, and on Ubuntu in CI.
