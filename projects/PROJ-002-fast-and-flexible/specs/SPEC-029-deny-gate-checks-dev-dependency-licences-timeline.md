@@ -12,6 +12,6 @@ Cycle prompts live in `prompts/SPEC-029-<cycle>.md`.
   - in a copy with `dev-dependencies` headers renamed to `build-dependencies`, it fails (exit 4), in the plain, target and dotted-table forms;
   - the lockfile stays valid;
   - dotted-key and inline forms need a fail-closed refusal.
-- [~] **build**: prompt `prompts/SPEC-029-build.md`, handoff HANDOFF-080. Tests first: seven self-test cases, then `gate_deny`.
+- [x] **build**: prompt `prompts/SPEC-029-build.md`, handoff HANDOFF-080. Tests first: seven self-test cases, then `gate_deny`.
 - [ ] **verify**
 - [ ] **ship**
