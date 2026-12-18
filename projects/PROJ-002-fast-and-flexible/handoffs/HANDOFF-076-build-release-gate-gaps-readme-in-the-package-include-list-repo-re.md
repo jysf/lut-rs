@@ -50,15 +50,15 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: estimate                  # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  basis: transcript                  # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 3820388               # REAL combined count — what cost-audit reads
+  estimated_usd: 0.92              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 36
   branch: feat/spec-028-release-gate-gaps
-  pr: null
+  pr: https://github.com/jysf/lut-rs/pull/147
   completed_at: 2026-12-17         # YYYY-MM-DD
-  notes: "Token figure is an estimate: the transcript was not readable from the session; orchestrator to re-sum. PR not opened by the build session (orchestrator opens it)."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (37 messages deduped by message.id, max output each: input 76, cache creation 123,459 (all 5m), cache read 3,672,410, output 24,443). Priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok). The Agent result's subagent_tokens (124,703) is a different quantity and is not used. Duration from the Agent result (2,141,968 ms). PR opened by the orchestrator against design/spec-028 (#146 unmerged). Orchestrator reran the package and docs gates on rustc 1.100.1: both pass with the new log lines."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-076: Release-gate gaps: README in the package include list, repo-relative links in crate docs

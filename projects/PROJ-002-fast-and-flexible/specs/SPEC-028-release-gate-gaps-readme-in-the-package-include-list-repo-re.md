@@ -7,7 +7,7 @@
 task:
   id: SPEC-028
   type: story                      # epic | story | task | bug | chore
-  cycle: design  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -69,11 +69,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: null
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-076
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3820388
+      estimated_usd: 0.92
+      duration_minutes: 36
+      recorded_at: 2026-12-17
+      notes: "re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (37 messages deduped by message.id, max output each: input 76, cache creation 123,459 (all 5m), cache read 3,672,410, output 24,443). Priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok). The Agent result's subagent_tokens (124,703) is a different quantity and is not used. Duration from the Agent result (2,141,968 ms). PR opened by the orchestrator against design/spec-028 (#146 unmerged). Orchestrator reran the package and docs gates on rustc 1.100.1: both pass with the new log lines."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 3820388
+    estimated_usd: 0.92
+    session_count: 1
 ---
 
 # SPEC-028: Release-gate gaps: README in the package include list, repo-relative links in crate docs

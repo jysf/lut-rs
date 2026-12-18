@@ -116,7 +116,7 @@ the `bench-bit-moved` self-test fix and the `parse_65` DEC-010 amendment. User d
 list (three stale statements of the gate rule), fixed at ship. Signals
 `bench-placement-false-alarm` and `bench-selftest-exact-count` are done.
 
-- [~] SPEC-028 (design) [S] Release-gate gaps: README in the package include list, repo-relative links in crate docs
+- [~] SPEC-028 (verify) [S] Release-gate gaps: README in the package include list, repo-relative links in crate docs
 - [ ] SPEC-029 (frame) [S] Deny gate checks dev-dependency licences
 - [ ] SPEC-030 (frame) [M] Cold-read context cut for build and verify sessions
 
