@@ -11,9 +11,10 @@ keywords = ["lut", "cube", "color", "grading", "no-std"]
 categories = ["multimedia::images", "graphics", "no-std", "parser-implementations"]
 # Exactly what is published. Every pattern is anchored with a leading `/`: a bare `README.md` also
 # matches every README.md in the tree. ci/package-files.txt is the list this must produce
-# (the `package` gate). Every published path must be named here: cargo adds the `readme` file
-# whatever `include` says, so the `package` gate lists the package again with `readme = false`
-# and fails on any path that only the first listing has.
+# (the `package` gate). Every published path must be named here: cargo adds the `readme` and
+# `license-file` files whatever `include` says, so the `package` gate lists the package again
+# with both keys removed (and `readme = false`) and fails on any path that only the first
+# listing has.
 include = [
     "/src/**/*.rs",
     "/examples/raw_video.rs",

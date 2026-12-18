@@ -516,8 +516,9 @@ gate_bench() {
 # `include` leaves the listing unchanged. Then the next change to `readme` would drop the README
 # without a gate noticing. So the gate lists the package a second time, in a copy of the tree with
 # `readme = false`, where the listing follows `include` alone, and any path that only the first
-# listing has is a path `include` does not name. This works in a copy without .git too, as the
-# self-test runs it.
+# listing has is a path `include` does not name. Cargo adds the `license-file` file the same way,
+# so that key is removed in the copy as well (verify round 1). This works in a copy without .git
+# too, as the self-test runs it.
 package_files() {
     # Two steps, so a failing cargo fails the gate (in a pipeline only the last status counts).
     cargo package --list --locked --allow-dirty >"$1/listed.raw" 2>"$1/listed.err" || {
@@ -545,9 +546,10 @@ package_files_no_readme() {
     tar -cf "$1/tree.tar" --exclude=./.git --exclude=./target --exclude=./.claude \
         --exclude=./bench/target --exclude=./fuzz/target .
     (cd "$1/no-readme" && tar -xf "$1/tree.tar")
-    # Every `readme =` line goes, and one `readme = false` follows `[package]`: a single line that
-    # `include` cannot be blamed for, whether or not the manifest had a `readme` key.
-    awk '/^readme[ \t]*=/ { next } { print } /^\[package\]/ { print "readme = false" }' \
+    # Every `readme =` and `license-file =` line goes (cargo packages both files whatever `include`
+    # says), and one `readme = false` follows `[package]`: a single line that `include` cannot be
+    # blamed for, whether or not the manifest had a `readme` key.
+    awk '/^(readme|license-file)[ \t]*=/ { next } { print } /^\[package\]/ { print "readme = false" }' \
         "$1/no-readme/Cargo.toml" >"$1/Cargo.toml.new"
     mv "$1/Cargo.toml.new" "$1/no-readme/Cargo.toml"
     if [ "$(grep -c '^readme = false$' "$1/no-readme/Cargo.toml" || true)" -ne 1 ]; then
@@ -619,7 +621,9 @@ gate_package_in() {
 #
 # A doc line is one whose first non-blank characters are `//!` or `///`. An inline link target runs
 # from after `](` to the first `)`, `(`, space or tab, keeping a trailing `()`; a reference
-# definition is `[label]: target` after the comment marker. /** */ blocks and #[doc] attributes are
+# definition is `[label]:` and then the target, with or without a blank between them, after the
+# comment marker. Each listed .rs file must be a readable file, and a failing awk fails the gate, so
+# the check cannot pass with an empty count. /** */ blocks and #[doc] attributes are
 # not scanned; the published files use neither.
 docs_link_check() {
     docs_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-docs.XXXXXX")
@@ -631,6 +635,17 @@ docs_link_check() {
         return 1
     fi
     # The file names hold no blanks, so word splitting is exact.
+    docs_unreadable=0
+    while IFS= read -r docs_path; do
+        if [ ! -f "$docs_path" ] || [ ! -r "$docs_path" ]; then
+            printf 'docs: listed in ci/package-files.txt but not readable: %s\n' "$docs_path" >&2
+            docs_unreadable=1
+        fi
+    done <"$docs_tmp/files"
+    if [ "$docs_unreadable" -ne 0 ]; then
+        rm -rf "$docs_tmp"
+        return 1
+    fi
     # shellcheck disable=SC2046
     awk '
         function check(target) {
@@ -642,7 +657,7 @@ docs_link_check() {
         /^[ \t]*\/\/[\/!]/ {
             line = $0
             sub(/^[ \t]*\/\/[\/!]/, "", line)
-            if (match(line, /^[ \t]*\[[^]]*\]:[ \t]+/)) {
+            if (match(line, /^[ \t]*\[[^]]*\]:[ \t]*/)) {
                 rest = substr(line, RSTART + RLENGTH)
                 sub(/[ \t].*$/, "", rest)
                 check(rest)
@@ -653,7 +668,11 @@ docs_link_check() {
             }
         }
         END { printf "LINKS %d\n", n }
-    ' $(cat "$docs_tmp/files") >"$docs_tmp/out"
+    ' $(cat "$docs_tmp/files") >"$docs_tmp/out" || {
+        rm -rf "$docs_tmp"
+        printf 'docs: the link scan failed\n' >&2
+        return 1
+    }
     links=$(sed -n 's/^LINKS //p' "$docs_tmp/out")
     grep -v '^LINKS ' "$docs_tmp/out" >"$docs_tmp/bad" || true
     if [ -s "$docs_tmp/bad" ]; then
