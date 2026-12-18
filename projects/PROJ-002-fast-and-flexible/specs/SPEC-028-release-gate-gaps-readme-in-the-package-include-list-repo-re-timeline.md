@@ -13,5 +13,5 @@ Cycle prompts live in `prompts/SPEC-028-<cycle>.md`.
   - `cargo doc -D warnings` passes on a repo-relative link;
   - a prototype of the token rule allows all 14 link targets in the 22 published `.rs` files.
 - [x] **build**: completed 2026-12-17; PR #147; 55 of 55 self-test cases; 3.82M tokens. Prompt `prompts/SPEC-028-build.md`, handoff HANDOFF-076. Tests first: eight self-test cases, then the include check and the link check.
-- [ ] **verify**: handoff HANDOFF-077, round 1
+- [x] **verify**: completed 2026-12-17; HANDOFF-077, round 1; ⚠ punch list at d39014c (4 low items: a second link on one line is untested, a missing listed .rs file passes the docs check, the include check covers `readme` only, a reference definition with no blank is missed); 55 of 55 self-test cases, `just gates` green.
 - [ ] **ship**

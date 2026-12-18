@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-028
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 45
+  branch: feat/spec-028-release-gate-gaps
+  pr: 147
+  completed_at: 2026-12-17         # YYYY-MM-DD
+  notes: "Verified at d39014c. tokens_total is null here: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript per docs/cost-tracking.md. Four punch-list items, all low severity; none affects today's tree."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -154,49 +154,122 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-028-release-gate-gaps`, https://github.com/jysf/lut-rs/pull/147 (base `design/spec-028`, #146). Verified at `d39014cdd2bacbf472bc798a23477873d27b0ff4`.
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** Yes, as the spec's Failing Tests define them. AC "Any implicitly added path" holds for the `readme` file only (punch item 3).
+- **For `verify`:** ⚠ PUNCH LIST (4 items, all low severity, none affects today's tree).
+
+All commands ran with `export PATH=$HOME/.cargo/bin:$PATH` (`rustc 1.100.1`). Scratch work was under `/private/tmp/claude-501/s/948065006017/scratchpad/verify028`. The checkout was never edited apart from this handoff and the timeline.
+
+**1. Gates.**
+- `just gates`: exit 0. Every gate in `all` passed. The log has `package: 29 paths, as in ci/package-files.txt`, `package: every published path is named by include` and `docs: 14 links in 22 published .rs files, all http(s), #fragment or rustdoc paths`.
+- `just gates-selftest`: exit 0, `gates-selftest: 55 passed, 0 failed, 0 skipped` (17:44 to 18:13). All eight new cases and `docs-broken-link` print PASS.
+- `just validate`: exit 0 (31 artifacts).
+- CI on #147 at d39014c (ubuntu-26.04, GNU tar, the runner's default awk): `gate package` and `gate docs` succeeded. I read the job logs with `gh api .../actions/jobs/<id>/logs`. They show the same two package lines and `docs: 14 links in 22 published .rs files`. The CI self-test job was still in progress when I checked.
+
+**2. Red evidence, re-run.** I made a scratch copy with `git archive HEAD`, which has no `.git`. Each case ran the full gate twice: once with `design/spec-028`'s `ci/gates.sh` (old) and once with HEAD's (new). The setup functions were extracted verbatim from `ci/gates-selftest.sh`.
+
+| case | old gate | new gate |
+|---|---|---|
+| package-readme-not-included | exit 0, pattern absent | exit 1, `published but not named by include: README.md` |
+| package-readme-key-removed | exit 0, pattern absent | exit 1, same line |
+| package-include-control | exit 0, pattern absent | exit 0, pattern present |
+| docs-relative-link | exit 0 | exit 1, `src/lib.rs:152: docs/benchmarks.md` |
+| docs-relative-no-slash | exit 0 | exit 1, `src/lib.rs:152: CHANGELOG.md#unreleased` |
+| docs-relative-reference | exit 0 | exit 1, `src/lib.rs:2: ../README.md` |
+| docs-relative-example | exit 0 | exit 1, `examples/raw_video.rs:1: docs/x.md` |
+| docs-valid-links | exit 0, pattern absent | exit 0, `docs: 20 links in 22 published .rs files` (both `cargo doc` runs green) |
+
+**3. Nearest wrong behaviour.** I rebuilt all nine of the builder's versions as `sed` mutants of `ci/gates.sh`. The docs mutants ran through a harness that executes only `docs_link_check`. Every one was caught by its named case:
+- rewrite-only `readme =`, keeping the sanity grep: `package-readme-key-removed` fails (`could not set readme = false`);
+- rewrite-only without the grep: `package-readme-key-removed` fails (the gate passes);
+- reject only `/`: `docs-relative-no-slash` fails;
+- accept any `#`: `docs-relative-no-slash` fails;
+- `///` only: `docs-relative-reference` and `docs-relative-example` fail;
+- inline only: `docs-relative-reference` fails;
+- `src/` only: `docs-relative-example` fails;
+- no disambiguator, no `!`, no `()`: `docs-valid-links` fails each time.
+
+My own mutants. Each survives all eight cases. The real code is correct on each input:
+- **`while` changed to `if` (only the first link on a line):** survives. This is punch item 1.
+- **allow anything containing `::`:** survives. On `[a](docs::x.md)` the real code rejects. Exotic input, so residue.
+- **target ends at `(` and drops `()`:** survives. The verdict is unchanged for every input I tried. The message differs on `[a](docs/x.md())`, which prints `docs/x.md` instead of `docs/x.md()`. Second fault paired: `[a](Foo::bar()docs/x.md)` gives the same result under both. Residue.
+- **reference definition with at most one space after `//!`:** survives. On `//!    [r2]: docs/r2.md` and `//!\t[r4]: docs/r4.md` the real code rejects; the mutant misses both. Indented definitions are rare. Residue.
+- **case-insensitive `https?://`, and accepting the empty target:** both survive. The real code rejects `HTTPS://EXAMPLE.COM/x` and `[a]()`, but no case pins either. Residue.
+- **`////` lines:** they are scanned, because `////` starts with `///`. `//// [a](docs/four.md)` fails the gate. Rustdoc does not render `////`, so this is a false positive. It fails closed and matches the spec's literal wording, so it is residue. I would not scan them, but it is harmless.
+
+**4. Token rule against the `awk`.** Read and run on BSD awk 20200816. **Neither gawk nor mawk is installed here**, and I installed nothing, so I judged portability by reading.
+- **Start delimiter:** `](`.
+- **End:** the first `)`, `(`, space or tab, with a trailing `()` kept.
+- **Every match on a line:** yes. The loop advances by `RSTART + RLENGTH`, and `RLENGTH >= 2`, so it always makes progress.
+- **Empty target:** reported. `[a]()` gives `...:160: ` with an empty target. `[a]( docs/eight.md)` also reports an empty target: it fails closed, but the message is unhelpful.
+- **Upper case:** `HTTPS://` is rejected. awk regexes are case-sensitive.
+- **Other inputs:** with a title, `[a](docs/seven.md "title")` reports `docs/seven.md`. `<docs/eleven.md>`, `mailto:`, `./x.md` and `x.md#frag` are rejected. `Vec<u8>`, `struct@Lut3d`, `#frag` and `http://a` are allowed.
+- **Portability:** the code uses only POSIX awk features: `match`, `RSTART`/`RLENGTH`, `FILENAME`/`FNR`, `sub`, `substr`, and ERE without interval expressions or character classes. `[^]]` is POSIX-literal, and mawk and gawk both accept it. CI's green docs job on ubuntu-26.04 shows the pass path there. The red paths in CI were not yet visible.
+- **Doc code false positive:** a line like `/// let y = v[0](1);` is reported with target `1`. It fails closed, and no published file has such a line today. Residue.
+
+**5. Known gap (missing listed file): yes, a defect.** This is punch item 2.
+
+**6. The include check's copy.**
+- **Clean-up:** with `TMPDIR` pointed at an empty scratch directory, a passing package run, a failing package run and a failing docs run each left it empty.
+- **Without `.git`:** every package run above used a `git archive` copy with no `.git`, and the include check passed or failed as expected.
+- **BSD vs GNU tar: they do not behave the same.**
+  - bsdtar 3.5.3: `--exclude=./target` also drops `./src/target/` and `./bench/target/`. It matches a `target` directory at any depth; the same holds for `./.git` and `./.claude`.
+  - GNU tar (default unanchored matching, names starting with `./`): drops only the top-level entries. Read, not run, since gtar is not installed.
+  - The difference matters only for a published path under a directory named `target`, `.git` or `.claude`. None exists, and the check then fails closed on macOS. Correctness does not depend on the excludes, because `include` alone decides the listing. Residue.
+
+**7. Docs against code.**
+- The `gates.sh` comments above `package_files` and `docs_link_check` match the code.
+- The spec's `^readme[[:space:]]*=` became `^readme[ \t]*=`. That is equivalent, and better for old mawk.
+- The `Cargo.toml` comment's "Every published path must be named here" overclaims. See item 3.
+- `git diff main...HEAD -- .github` is empty, so the CI job names are unchanged.
+
+**8. Decision drift.** `just decisions-audit --changed main`, exit 0. It flags DEC-012 and DEC-014 on `ci/gates.sh` and `ci/gates-selftest.sh`.
+- DEC-012 holds: one script, each new check shown red after a passing control.
+- DEC-014 (fuzz) is untouched; the only fuzz-related change is excluding `./fuzz/target`.
+- No new dependencies (DEC-001). The content is public-friendly (DEC-011).
+
+**9. Verdict: ⚠ PUNCH LIST**
+
+1. **(tests) No case puts a bad link after a good one on the same line.** The mutant `while (match(...))` → `if (match(...))` passes all 55 cases. Input: `/// L1 [a](crate::parse) and [b](docs/two.md).` The real code reports `docs/two.md`; the mutant passes it. A real doc line can easily contain this. Fix: add a case, or add a second link to an existing red case.
+2. **(code) A `.rs` path in `ci/package-files.txt` that is missing from the tree makes the docs check pass without scanning.** awk's exit status is ignored, and only stdout is redirected.
+   - Input: delete `examples/raw_video.rs` (the first `.rs` path) and append `/// [a](docs/bad.md)` plus `pub fn z() {}` to `src/lib.rs`.
+   - Result on BSD awk: `awk: can't open file examples/raw_video.rs`, then `docs:  links in 22 published .rs files, ...` (empty count, wrong file count). The status is 0, and the bad link is not reported, because awk stopped at the first file. mawk also stops at an unreadable file; gawk warns and goes on.
+   - The package gate still fails (`missing path`), so all-gates CI stays red. Low severity, but the docs gate's own result and log are wrong.
+3. **(text, design-level) "every published path is named by include" is true only for the `readme` file.**
+   - Input: `license = ...` replaced by `license-file = "LICENSE-MIT"`, and `"/LICENSE-MIT",` removed from `include`.
+   - Result: the package gate exits 0 and logs `package: every published path is named by include`. Cargo adds `license-file` whatever `include` says, and the copy keeps it.
+   - Fix: narrow the wording of the AC, the `Cargo.toml` comment and the log line to the `readme` file. Or, in code, also drop `license-file` in the copy. Not exposed today: the manifest uses `license`.
+4. **(text and code, from the spec's Token rule) A reference definition with no blank after the colon is not checked.**
+   - Input: `//! [r3]:docs/r3.md`. CommonMark accepts it as a reference definition; the check skips it.
+   - The code follows the spec's "followed by one or more blanks". Fix: change it to "zero or more" in the Token rule and the regex.
+
+Accepted residue, with the inputs tried, is listed under step 3 above: `docs::x.md`, `docs/x.md()`, indented reference definitions, `HTTPS://`, the empty target, `////`, `v[0](1)`, and bsdtar's nested excludes.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. This session cannot read its own transcript totals; the orchestrator re-sums them from the verifier transcript (basis: transcript).
+- **Estimated USD:** null (follows from the re-sum)
+- **Duration (minutes):** about 45 (17:43 to 18:28), most of it the 30-minute self-test
+- **Source of the number:** none available in-session; transcript re-sum by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none in the build. `[[:space:]]` became `[ \t]` (equivalent).
+- **Follow-up work identified:** the four punch items above. Items 3 and 4 come from the spec's own wording and may be better as a design note than a build fix.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Little. The handoff's checklist was precise. "Every published path" in AC2 reads more broadly than the mechanism the spec prescribes, and I had to decide which one to hold the build to.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. A note that bsdtar's `--exclude` matches at any depth would have saved a probe.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would write the link-check-only harness first. It turned each docs mutant into a run of under a second, compared with a full gate run.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+   — clarity
