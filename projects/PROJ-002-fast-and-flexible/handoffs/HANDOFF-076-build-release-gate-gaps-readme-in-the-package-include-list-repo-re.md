@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-028
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  basis: transcript                  # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 3820388               # REAL combined count — what cost-audit reads
+  estimated_usd: 0.92              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 36
+  branch: feat/spec-028-release-gate-gaps
+  pr: https://github.com/jysf/lut-rs/pull/147
+  completed_at: 2026-12-17         # YYYY-MM-DD
+  notes: "re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (37 messages deduped by message.id, max output each: input 76, cache creation 123,459 (all 5m), cache read 3,672,410, output 24,443). Priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok). The Agent result's subagent_tokens (124,703) is a different quantity and is not used. Duration from the Agent result (2,141,968 ms). PR opened by the orchestrator against design/spec-028 (#146 unmerged). Orchestrator reran the package and docs gates on rustc 1.100.1: both pass with the new log lines."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-076: Release-gate gaps: README in the package include list, repo-relative links in crate docs
@@ -146,9 +146,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
+- **Branch / PR:** `feat/spec-028-release-gate-gaps` (cut from `design/spec-028`); PR opened by the orchestrator
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
 
 ### Cost self-report
@@ -157,30 +157,29 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null in the front-matter's sense: no transcript figure was available to the session; the orchestrator re-sums
+- **Estimated USD:** null
+- **Duration (minutes):** about 45, most of it the full gate runs
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** none. Existing tests or self-test cases edited: none; `run_control` gained an optional fourth argument (existing calls unchanged). The docs link check returns before the two `cargo doc` runs when it fails.
+- **Red evidence (before the fix, unchanged gates, commit 181eec8):** `package-readme-not-included`, `package-readme-key-removed`, `docs-relative-link`, `docs-relative-no-slash`, `docs-relative-reference`, `docs-relative-example`: the gate passed on the violation. `package-include-control` and `docs-valid-links`: the log did not match the pattern.
+- **Nearest wrong behaviour (each built in a scratch edit of gates.sh, caught, restored):** rewrite-only `readme =` line (sed): `package-readme-key-removed` fails. Reject only targets with `/`, and accept any target containing `#`: `docs-relative-no-slash` fails in both. Scan `///` only: `docs-relative-reference` and `docs-relative-example` fail. Inline links only: `docs-relative-reference` fails. Scan `src/` only: `docs-relative-example` fails. Allow-list without the disambiguator, without `!`, or without `()`: `docs-valid-links` fails each time.
+- **Follow-up work identified:** none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material; the probe findings in the spec held exactly (29 paths, 14 links in 22 files).
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing; the single-case scratch self-test (10 s) made the red runs cheap.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -188,7 +187,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — none
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

@@ -575,3 +575,27 @@ signals:
     last_touched: 2026-12-16
     raised_by: claude
     notes: "N=1. Candidate addition to the release spec template: list every Cargo.lock in the repository under the version bump, and read the CHANGELOG preamble as published text. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close."
+
+  # --- SPEC-028 ship (PROJ-002, STAGE-005) ------------------------------------
+  - id: general-claim-one-member-test
+    type: lesson
+    summary: "A criterion that says a check catches any member of a set (any implicitly packaged path) was tested on one member only, so the claim was untrue for the others until verify found one."
+    evidence: "SPEC-028: AC 'Any implicitly added path' was tested with README.md only; verify round 1 found license-file, which cargo also packages whatever include says (punch item 3, fixed in code in round 2); the same round found no case with two links on one line (punch item 1)"
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-17
+    last_touched: 2026-12-17
+    raised_by: claude
+    notes: "N=1. Related to pinned-list-same-file and value-independent-checks-limits. Candidate design-checklist line: when a criterion says 'any X', list the members of X found by a probe or the tool's documentation and give each a case, or narrow the claim."
+  - id: patch-ids-in-handback-sync-pr-body
+    type: process-debt
+    summary: "just handback-sync and just pr-body reject PATCH IDs, so a patch's delegated cost and its PR body are written by hand."
+    evidence: "PATCH-002 (2026-12-17): both recipes refused PATCH-002; the cost session went into the patch file by hand and the PR body was written by hand; just new-handoff accepts PATCH IDs with cycle build or verify"
+    bar: null
+    status: watch
+    disposition_at: project-close
+    first_flagged: 2026-12-17
+    last_touched: 2026-12-17
+    raised_by: claude
+    notes: "Template-level: the fix belongs in the template repository's scripts (accept PATCH-NNN where SPEC-NNN is accepted). Carry to the PROJ-002 template feedback."

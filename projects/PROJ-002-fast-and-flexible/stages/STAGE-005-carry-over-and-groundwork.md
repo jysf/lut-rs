@@ -116,11 +116,11 @@ the `bench-bit-moved` self-test fix and the `parse_65` DEC-010 amendment. User d
 list (three stale statements of the gate rule), fixed at ship. Signals
 `bench-placement-false-alarm` and `bench-selftest-exact-count` are done.
 
-- [~] SPEC-028 (design) [S] Release-gate gaps: README in the package include list, repo-relative links in crate docs
+- [x] SPEC-028 (shipped on 2026-12-17) [S] Release-gate gaps: the `package` gate fails on any published path `include` does not name (a second listing with `readme = false` and no `license-file`), and the `docs` gate rejects doc link targets that are not `http(s)`, `#fragment` or rustdoc paths; 12 new self-test cases (59 in all); two verify rounds
 - [ ] SPEC-029 (frame) [S] Deny gate checks dev-dependency licences
 - [ ] SPEC-030 (frame) [M] Cold-read context cut for build and verify sessions
 
-**Count:** 0 shipped / 3 active / 0 pending
+**Count:** 1 shipped / 0 active / 2 pending
 
 **Decision, no spec:** DEC-013 (native oracle mode, `proposed` since 2026-12-03, confidence
 0.7). The open point is whether the container job must stay a required check or the

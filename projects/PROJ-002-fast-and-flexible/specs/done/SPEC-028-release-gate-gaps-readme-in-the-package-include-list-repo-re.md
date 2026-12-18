@@ -7,19 +7,19 @@
 task:
   id: SPEC-028
   type: story                      # epic | story | task | bug | chore
-  cycle: design  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -69,11 +69,70 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: null
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-076
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3820388
+      estimated_usd: 0.92
+      duration_minutes: 36
+      recorded_at: 2026-12-17
+      notes: "re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (37 messages deduped by message.id, max output each: input 76, cache creation 123,459 (all 5m), cache read 3,672,410, output 24,443). Priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok). The Agent result's subagent_tokens (124,703) is a different quantity and is not used. Duration from the Agent result (2,141,968 ms). PR opened by the orchestrator against design/spec-028 (#146 unmerged). Orchestrator reran the package and docs gates on rustc 1.100.1: both pass with the new log lines."
+    - cycle: verify
+      handoff: HANDOFF-077
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 8183552
+      estimated_usd: 3.29
+      duration_minutes: 32
+      recorded_at: 2026-12-17
+      notes: "Verified at d39014c. tokens_total is null here: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript per docs/cost-tracking.md. Four punch-list items, all low severity; none affects today's tree. Orchestrator re-sum from the verifier transcript (69 messages deduped by message.id, max output each: input 140, cache creation 159,292 (all 5m), cache read 7,979,488, output 44,632), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (161,271) not used; duration from the Agent result (1,918,466 ms). Orchestrator reproduced punch items 1, 2 and 4 in a scratch copy."
+    - cycle: build
+      handoff: HANDOFF-078
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3778923
+      estimated_usd: 0.73
+      duration_minutes: 34
+      recorded_at: 2026-12-17
+      notes: "Round-2 rework for the verify round-1 punch list. Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (38 messages deduped by message.id, max output each: input 78, cache creation 85,884 (all 5m), cache read 3,678,025, output 14,936), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (116,366) not used; duration from the Agent result (2,044,418 ms). docs-second-link-same-line was green against the round-1 gate (it already checked every link on a line); it guards against a first-link-only regression. gates-selftest 59 passed, 0 failed, 0 skipped."
+    - cycle: verify
+      handoff: HANDOFF-079
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4942490
+      estimated_usd: 3.94
+      duration_minutes: 32
+      recorded_at: 2026-12-17
+      notes: "Verified at d5cda06 (code identical to a779b22). tokens_total is null: this session cannot read its own transcript totals; the orchestrator re-sums it from the verifier transcript (basis: transcript). No punch items; residue listed in the Handback. Orchestrator re-sum from the verifier transcript (46 messages deduped by message.id, max output each: input 98, cache creation 500,134 (all 5m), cache read 4,414,397, output 27,861), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (134,436) not used; duration from the Agent result (1,947,676 ms)."
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-17
+      notes: "orchestrator design session, main-loop, not separately metered (the design, round-2 amendment and the four handoffs)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-17
+      notes: "orchestrator ship session, main-loop, not separately metered."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 20725353
+    estimated_usd: 8.88
+    session_count: 6
+shipped_at: 2026-12-17
 ---
 
 # SPEC-028: Release-gate gaps: README in the package include list, repo-relative links in crate docs
@@ -126,18 +185,18 @@ Finding 1 means that today, dropping `/README.md` changes nothing in the publish
 
 - **Files modified:**
   - `ci/gates.sh`: two new checks.
-    - **The `package` gate's include check.** After today's comparison with `ci/package-files.txt` passes, the gate lists the package a second time with `readme` disabled. It copies the working tree into the gate's temporary directory, using `tar` with `--exclude` for `./.git`, `./target`, `./.claude`, `./bench/target` and `./fuzz/target`. In the copy's `Cargo.toml` it deletes every line matching `^readme[[:space:]]*=` and inserts `readme = false` on the line after `[package]`. It confirms the copy has exactly one `readme = false` line, and otherwise fails with `package: could not set readme = false in the copy`. It then runs `cargo package --list --locked --allow-dirty` in the copy and sorts the result like `package_files` does.
+    - **The `package` gate's include check.** After today's comparison with `ci/package-files.txt` passes, the gate lists the package a second time with `readme` disabled. It copies the working tree into the gate's temporary directory, using `tar` with `--exclude` for `./.git`, `./target`, `./.claude`, `./bench/target` and `./fuzz/target`. In the copy's `Cargo.toml` it deletes every line matching `^readme[[:space:]]*=` or `^license-file[[:space:]]*=` (cargo adds both files whatever `include` says; verify round 1, punch item 3) and inserts `readme = false` on the line after `[package]`. It confirms the copy has exactly one `readme = false` line, and otherwise fails with `package: could not set readme = false in the copy`. It then runs `cargo package --list --locked --allow-dirty` in the copy and sorts the result like `package_files` does.
       - A path in the real listing that is missing from this one prints `package: published but not named by include: <path>`, one line per path, and the gate fails.
       - A path only in this listing prints `package: listed only with readme = false: <path>`, and the gate fails.
       - When the listings are equal, it prints `package: every published path is named by include`.
       - Then `cargo package --locked --allow-dirty` runs as today, on the real tree.
-    - **The `docs` gate's link check**, run before the two `cargo doc` runs. It scans each path in `ci/package-files.txt` that ends in `.rs` (today `src/**` and `examples/raw_video.rs`), reading from the working tree. Lines whose first non-blank characters are `//!` or `///` are doc lines. In each doc line it finds the link targets (token rule below) and checks each against the allowed forms.
+    - **The `docs` gate's link check**, run before the two `cargo doc` runs. It scans each path in `ci/package-files.txt` that ends in `.rs` (today `src/**` and `examples/raw_video.rs`), reading from the working tree. Before scanning, each listed path must exist as a readable file; each one that does not prints `docs: listed in ci/package-files.txt but not readable: <path>`, and the gate fails. The scan's own exit status is checked too: if `awk` fails, the gate fails with `docs: the link scan failed` (verify round 1, punch item 2). Lines whose first non-blank characters are `//!` or `///` are doc lines. In each doc line it finds the link targets (token rule below) and checks each against the allowed forms.
       - Each target that is not allowed prints `docs: link target is neither http(s) nor a rustdoc path: <file>:<line>: <target>`, and the gate fails once all files are scanned.
       - Otherwise it prints `docs: <N> links in <M> published .rs files, all http(s), #fragment or rustdoc paths`.
-    - Update the comment above `gate_docs` and the one above the `package` functions to say what each check adds and why: rustdoc passes a repo-relative link, and cargo adds the `readme` file whatever `include` says.
+    - Update the comment above `gate_docs` and the one above the `package` functions to say what each check adds and why: rustdoc passes a repo-relative link, and cargo adds the `readme` and `license-file` files whatever `include` says.
   - `ci/gates-selftest.sh`:
     - `run_control` gains an optional fourth argument, a setup function applied to the copy before the gate runs. It is used by the pass case below, and existing calls are unchanged.
-    - Eight new cases (Failing Tests).
+    - Twelve new cases (Failing Tests): eight from round 1, four from the round-1 punch list.
   - `Cargo.toml`: the comment above `include` also says that every published path must be named here, and that the `package` gate lists the package again with `readme = false` to check this. `include` and `readme` are unchanged.
 - **Files created:** none.
 - **New functions:** in `ci/gates.sh`, one function per check, named by the builder. Each is POSIX sh, with no bashisms, and captures command output to a file before inspecting it, as the rest of the script does.
@@ -148,7 +207,7 @@ Finding 1 means that today, dropping `/README.md` changes nothing in the publish
 
 - **Doc line:** a line of a published `.rs` file whose first non-blank characters are `//!` or `///`. Block doc comments (`/** */`, `/*! */`) and `#[doc = ...]` attributes are not scanned. Neither is used in the published files today, and the only `#[doc = include_str!("../README.md")]` is behind `#[cfg(doctest)]`, so docs.rs does not render it.
 - **Inline link:** the target starts right after `](`. It ends before the first `)`, `(`, space or tab. If the next two characters are then `()`, they belong to the target, so `Lut3d::table()` is one target. As an extended regular expression: `\]\(([^ \t()]*(\(\))?)`. Text after a space, such as a link title, is not part of the target. Every match on a line is checked.
-- **Reference definition:** a doc line whose text after `//!` or `///` and optional blanks starts with `[label]:` followed by one or more blanks. The target runs from there to the next blank or the end of the line.
+- **Reference definition:** a doc line whose text after `//!` or `///` and optional blanks starts with `[label]:` followed by zero or more blanks (verify round 1, punch item 4: CommonMark needs none). The target is the first run of non-blank characters after the colon; it runs from there to the next blank or the end of the line.
 - **Allowed targets:** a target is allowed when any one of these holds:
   1. It starts with `http://` or `https://` (lower case).
   2. It starts with `#`, a fragment on the same page.
@@ -158,12 +217,14 @@ Finding 1 means that today, dropping `/README.md` changes nothing in the publish
 ## Acceptance Criteria
 
 - [ ] **README dropped from `include`:** the `package` gate fails with `package: published but not named by include: README.md` when `"/README.md"` is removed from `include`, and when the `readme` key is removed as well.
+- [ ] **License file dropped from `include`:** with `license` replaced by `license-file = "LICENSE-MIT"` and `"/LICENSE-MIT"` removed from `include`, the `package` gate fails with `package: published but not named by include: LICENSE-MIT`.
 - [ ] **Any implicitly added path:** the include check names every published path that `include` does not name, not only `README.md`. Pinning `README.md` as a literal does not meet this criterion.
 - [ ] **Package gate on today's tree:** the `package` gate passes on today's tree, and its log contains `package: every published path is named by include`. The existing package cases (`package-extra-file`, `package-missing-file`, `package-unanchored`) still fail with their existing messages.
-- [ ] **Bad doc link targets:** the `docs` gate fails on a target that is not allowed, naming the file, line and target. This holds in a `///` or a `//!` line, in an inline link or a reference definition, in `src/` or in `examples/raw_video.rs`, and for a target without a `/`.
+- [ ] **Bad doc link targets:** the `docs` gate fails on a target that is not allowed, naming the file, line and target. This holds in a `///` or a `//!` line, in an inline link or a reference definition (with or without a blank after the colon), in `src/` or in `examples/raw_video.rs`, for a target without a `/`, and for a bad link after a good one on the same line.
+- [ ] **Listed file missing:** the `docs` gate fails, naming the path, when a `.rs` file listed in `ci/package-files.txt` is missing, and it still reports a bad link in another file only if it scans; it never passes with an empty count.
 - [ ] **Allowed doc link targets:** the `docs` gate passes on today's tree, logging a link count of at least 1. It also passes on a copy with added links of each allowed form: `https://`, `#fragment`, `crate::` path, `Type::method()`, a disambiguator, and a macro `!`.
 - [ ] **Existing docs case:** `docs-broken-link` still fails for its existing reason.
-- [ ] **Self-test totals:** `just gates-selftest` passes every case, with the eight new ones included. `just gates` passes.
+- [ ] **Self-test totals:** `just gates-selftest` passes every case, with the twelve new ones included. `just gates` passes.
 
 ## Failing Tests
 
@@ -195,7 +256,20 @@ Write these first, in `ci/gates-selftest.sh`, and see the new red cases fail bef
     - Setup: appends one documented `pub fn` whose `///` lines hold an inline link of each allowed form: `https://example.com/a.md`, `#errors`, `crate::parse`, `Lut3d::table()`, `fn@crate::parse`, and `core::write!`. Every one must resolve, so the two existing `cargo doc` runs stay green. If an item does not resolve on this toolchain, use another target of the same form that does.
     - Pattern: `^docs: [1-9][0-9]* links in [1-9][0-9]* published \.rs files`.
     - Nearest wrong behaviour: an allow-list too narrow for the forms rustdoc accepts.
-- **Where they run:** all eight run on the host and in CI, offline, with no container. There are no test-only hooks.
+- **Round-1 punch list: four more cases** (written first, seen failing against the round-1 gates, then made to pass):
+  - **`package-license-file-not-included`** (`package`). In the copy's `Cargo.toml`, replaces the `license = ` line with `license-file = "LICENSE-MIT"` and deletes the `"/LICENSE-MIT",` line.
+    - Pattern: `package: published but not named by include: LICENSE-MIT`.
+    - Nearest wrong behaviour: an override that drops only `readme`, which is the round-1 gate.
+  - **`docs-second-link-same-line`** (`docs`). Appends `/// [a](crate::parse) and [b](docs/two.md).` and a `pub fn` it documents.
+    - Pattern: `...: src/lib\.rs:[0-9]+: docs/two\.md`.
+    - Nearest wrong behaviour: a scan that checks only the first link on a line.
+  - **`docs-reference-no-blank`** (`docs`). Inserts `//! [r3]:docs/r3.md` at the top of the copy's `src/lib.rs`.
+    - Pattern: `...: src/lib\.rs:[0-9]+: docs/r3\.md`.
+    - Nearest wrong behaviour: the round-1 rule, which needs a blank after the colon.
+  - **`docs-listed-file-missing`** (`docs`). Deletes the copy's `examples/raw_video.rs`.
+    - Pattern: `docs: listed in ci/package-files\.txt but not readable: examples/raw_video\.rs`.
+    - Nearest wrong behaviour: the round-1 gate, which ignores `awk`'s status and passes with an empty count.
+- **Where they run:** all twelve run on the host and in CI, offline, with no container. There are no test-only hooks.
 
 ## Non-Goals
 
@@ -216,38 +290,29 @@ Write these first, in `ci/gates-selftest.sh`, and see the new red cases fail bef
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship** by the coordinator, from the builds (HANDOFF-076, HANDOFF-078) and the two verify rounds (HANDOFF-077, HANDOFF-079). Edit it if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — **Test the claim at its full width.** The design said the include check catches "any implicitly added path", but its tests used only `README.md`. Verify round 1 found `license-file`, which cargo also adds on its own, so the claim was untrue until round 2. When a criterion says "any X", the design should list every member of X it can find (here, every manifest key cargo packages on its own) and give each a case.
+   — **Same-line links:** the round-1 cases never put a second link on one line, so a first-link-only scan would have passed them all.
+   — **What worked:** probing the faults on scratch copies at design (the package listing, `cargo doc -D warnings`, a prototype of the token rule over all 22 files). Nothing in the build surprised anyone.
+   — **Cost:** the spec took 20.73M tokens over two builds and two verify rounds.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **No decision changes.** DEC-012 covers both checks.
+   — **Recorded as signals, not fixed here:**
+     - `general-claim-one-member-test` (lesson, N=1): a "catches any X" criterion tested on one member of X.
+     - `patch-ids-in-handback-sync-pr-body` (process-debt): `just handback-sync` and `just pr-body` reject PATCH IDs, found on PATCH-002. It is template-level.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — **None.** The accepted residue is recorded in HANDOFF-077 and HANDOFF-079. All of it fails safe or is redundant: `////` and `v[0](1)` false positives, an empty `[x]:` target, the tar exclude depth, a misplaced comment, and the log line that is loose about `Cargo.toml` and `Cargo.lock`.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — none (CI gates only; the published crate is unchanged).
+     Technical:
+     - **`package` gate:** a second listing with `readme = false` and no `license-file` fails on any published path that `include` does not name.
+     - **`docs` gate:** it scans the `//!` and `///` lines of the 22 published `.rs` files (14 links today) and rejects targets that are not `http(s)`, `#fragment` or rustdoc paths. It fails on an unreadable listed file or a failed scan.
+     - **Self-test:** 59 cases, 12 of them new. Run on BSD awk and bsdtar locally, and on Ubuntu in CI.
