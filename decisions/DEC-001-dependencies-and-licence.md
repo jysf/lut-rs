@@ -56,7 +56,7 @@ The crate competes on being small and embeddable, including in closed-source pro
 
 - **Positive:** `cargo tree` stays trivially auditable; no transitive licence risk; the release gate "zero runtime dependencies" is mechanical.
 - **Negative:** parsing, f16 conversion and any float formatting are written and verified in-crate.
-- **Neutral:** `cargo deny` is the licence gate for normal and build dependencies. It does not cover dev-dependencies (found by the SPEC-001 design probes and confirmed by the SPEC-001 build, for path and registry crates alike), so each dev-dependency's licences are reviewed in the DEC that adds it, until the gate also checks a manifest copy with dev-dependencies promoted to normal dependencies and that check is shown red. `lut-cube` 0.3.1 needs no `clarify` entry: with no `license` field, cargo-deny matches its licence file as MIT and only warns.
+- **Neutral:** `cargo deny` is the licence gate for normal and build dependencies. It does not cover dev-dependencies on its own (found by the SPEC-001 design probes and confirmed by the SPEC-001 build, for path and registry crates alike). *Amended 2026-12-17 (SPEC-029): the carve-out ends. The `deny` gate now also checks a copy of the tree with the dev-dependency tables promoted to build-dependency tables, shown red for a copyleft dev-dependency in each header form, so a dev-dependency's DEC no longer reviews licences by hand. It still records why the dependency is needed (the `zero-runtime-dependencies` constraint).* `lut-cube` 0.3.1 needs no `clarify` entry: with no `license` field, cargo-deny matches its licence file as MIT and only warns.
 
 ## Validation
 

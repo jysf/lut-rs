@@ -9,19 +9,22 @@
 # cannot slip past the gate.
 all-features = true
 
-# Dev-dependencies are NOT covered (probed on cargo-deny 0.19.9, SPEC-001):
+# Dev-dependencies are checked by the `deny` gate through a promoted copy (SPEC-029), not by
+# cargo-deny on its own. Probed on cargo-deny 0.19.9 (SPEC-001, SPEC-029):
 #   - a GPL-3.0 crate as a normal or build dependency: `licenses` exits 4 (flagged);
 #   - the same crate as a [dev-dependencies] entry, whether a path crate or a registry
 #     crate, with or without `exclude-dev = false`, exits 0 and is absent from
-#     `cargo deny list`, so a copyleft dev-dependency passes silently;
+#     `cargo deny list`, so `licenses` alone lets a copyleft dev-dependency pass silently
+#     (`bans` does see it: a path crate without `version` fails as a wildcard);
 #   - a crates.io crate whose manifest has no `license` field (lut-cube 0.3.1) is
 #     matched from its licence file text as MIT; it only warns (`no-license-field`),
 #     so no `clarify` entry is needed to pass.
-# Consequence for the spec that first adds a dev-dependency: it must review that
-# crate's licence and its transitive licences itself, or extend the `deny` gate in
-# ci/gates.sh to also check a copy of the manifest with `[dev-dependencies]` renamed
-# to `[dependencies]` (probed: that copy is flagged, exit 4), and show it red.
-# There are no dev-dependencies today, so nothing is uncovered yet.
+# So `ci/gates.sh deny` runs `cargo deny check licenses bans sources` a second time on a copy of
+# the tree whose [dev-dependencies] tables (plain, `target.*` and dotted-name forms) are renamed
+# to [build-dependencies], which cargo-deny does check. A failure there is followed by a line
+# saying the dependency is a dev-dependency, because cargo-deny shows it as "(build)". The gate
+# refuses, and fails, when the manifest already has build-dependencies or a dev-dependencies
+# form it cannot rename (a dotted key or an inline table). `ci/gates-selftest.sh` shows each red.
 
 [licenses]
 allow = [

@@ -180,6 +180,10 @@ questions:
       Recorded in deny.toml. The spec that first adds a dev-dependency must review its
       licences by hand or add the manifest-copy check, shown red, and record its own DEC
       (DEC-001). No new superseding DEC: DEC-001 left this open for exactly this spec.
+      Covered 2026-12-17 (SPEC-029): the `deny` gate now checks a copy of the tree with the
+      dev-dependency tables renamed to [build-dependencies] (probed: flagged, exit 4), shown red
+      for the plain, target and dotted-table forms. It fails closed when the manifest already has
+      build-dependencies or a dev-dependencies form it cannot rename.
 
   - id: provenance-adobe-cube-spec-unread
     question: "What terms does the Adobe Cube LUT Specification 1.0 state, and is the CC BY-NC-SA 3.0 claim in the brief correct?"
