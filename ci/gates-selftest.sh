@@ -369,6 +369,32 @@ v_docs_valid_links() {
 pub fn documented_c() {}'
 }
 
+# Round-1 punch list (HANDOFF-077). Cargo also adds the `license-file` file whatever `include`
+# says, so the override must drop that key too.
+v_package_license_file_not_included() {
+    sed -e 's|^license = .*|license-file = "LICENSE-MIT"|' -e '/^ *"\/LICENSE-MIT",$/d' \
+        Cargo.toml >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    grep -q '^license-file = "LICENSE-MIT"$' Cargo.toml && ! grep -q '"/LICENSE-MIT"' Cargo.toml
+}
+# A bad link after a good one on the same line is still found.
+v_docs_second_link_same_line() {
+    append_lib '/// [a](crate::parse) and [b](docs/two.md).
+pub fn documented_d() {}'
+}
+# CommonMark needs no blank after the colon of a reference definition.
+v_docs_reference_no_blank() {
+    {
+        printf '//! [r3]:docs/r3.md\n'
+        cat src/lib.rs
+    } >src/lib.rs.new
+    mv src/lib.rs.new src/lib.rs
+}
+# A listed .rs file that is gone must fail the gate, not pass with an empty count.
+v_docs_listed_file_missing() {
+    rm examples/raw_video.rs
+}
+
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
@@ -409,6 +435,10 @@ run_case docs-relative-no-slash docs 'docs: link target is neither http\(s\) nor
 run_case docs-relative-reference docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: \.\./README\.md' v_docs_relative_reference
 run_case docs-relative-example docs 'docs: link target is neither http\(s\) nor a rustdoc path: examples/raw_video\.rs:[0-9]+: docs/x\.md' v_docs_relative_example
 run_control docs-valid-links docs '^docs: [1-9][0-9]* links in [1-9][0-9]* published \.rs files' v_docs_valid_links
+run_case package-license-file-not-included package 'package: published but not named by include: LICENSE-MIT' v_package_license_file_not_included
+run_case docs-second-link-same-line docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: docs/two\.md' v_docs_second_link_same_line
+run_case docs-reference-no-blank docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: docs/r3\.md' v_docs_reference_no_blank
+run_case docs-listed-file-missing docs 'docs: listed in ci/package-files\.txt but not readable: examples/raw_video\.rs' v_docs_listed_file_missing
 
 # The gate pins its own compiler and asserts it is exactly 1.90.0; pointing it at
 # another toolchain must fail it. The control runs without the override.
