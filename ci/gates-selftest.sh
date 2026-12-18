@@ -224,6 +224,62 @@ v_zero_deps_target() {
 }
 
 v_licence() { set_manifest_line 'license = ' 'license = "GPL-3.0-only"'; }
+
+# SPEC-029: a path crate with a licence and a version (`bans` treats a path crate without a version as
+# a wildcard). add_tiny_crate makes an unlicensed, unversioned one and is left as it is.
+# add_licensed_crate <name> <licence>
+add_licensed_crate() {
+    mkdir "$1"
+    printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\nlicense = "%s"\n' "$1" "$2" >"$1/Cargo.toml"
+    mkdir "$1/src"
+    : >"$1/src/lib.rs"
+}
+
+# A copyleft dev-dependency in each header form the `deny` gate promotes (SPEC-029).
+v_licence_dev() {
+    add_licensed_crate copyleft GPL-3.0-only
+    printf '\n[dev-dependencies]\ncopyleft = { path = "copyleft", version = "0.0.0" }\n' >>Cargo.toml
+    refresh_lock
+}
+
+v_licence_dev_target() {
+    add_licensed_crate copyleft GPL-3.0-only
+    printf '\n[target.%s.dev-dependencies]\ncopyleft = { path = "copyleft", version = "0.0.0" }\n' "'cfg(unix)'" >>Cargo.toml
+    refresh_lock
+}
+
+v_licence_dev_dotted() {
+    add_licensed_crate copyleft GPL-3.0-only
+    printf '\n[dev-dependencies.copyleft]\npath = "copyleft"\nversion = "0.0.0"\n' >>Cargo.toml
+    refresh_lock
+}
+
+# A build dependency already exists, so the gate cannot promote without a second table.
+v_deny_dev_with_build_deps() {
+    add_licensed_crate permissive MIT
+    add_licensed_crate copyleft GPL-3.0-only
+    printf '\n[build-dependencies]\npermissive = { path = "permissive", version = "0.0.0" }\n' >>Cargo.toml
+    printf '\n[dev-dependencies]\ncopyleft = { path = "copyleft", version = "0.0.0" }\n' >>Cargo.toml
+    refresh_lock
+}
+
+# A dotted key in the root table, above [package]: valid cargo, and not a header.
+v_deny_dev_unhandled_form() {
+    add_licensed_crate copyleft GPL-3.0-only
+    {
+        printf 'dev-dependencies.copyleft = { path = "copyleft", version = "0.0.0" }\n'
+        cat Cargo.toml
+    } >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    refresh_lock
+}
+
+# A permissive dev-dependency, which the gate must accept.
+v_deny_dev_permissive() {
+    add_licensed_crate permissive MIT
+    printf '\n[dev-dependencies]\npermissive = { path = "permissive", version = "0.0.0" }\n' >>Cargo.toml
+    refresh_lock
+}
 v_msrv() { set_manifest_line 'rust-version = ' 'rust-version = "1.99"'; }
 # Accepted on the host, rejected on a bare-metal target (E0463): only the
 # --target flag lets the gate tell the difference.
@@ -417,6 +473,14 @@ run_case zero-deps zero-deps 'expected exactly one line' v_zero_deps
 run_case zero-deps-optional zero-deps 'expected exactly one line' v_zero_deps_optional
 run_case zero-deps-target zero-deps 'expected exactly one line' v_zero_deps_target
 run_case licence deny 'GPL-3.0' v_licence
+# SPEC-029: the deny gate also checks dev-dependencies (a promoted copy; cargo-deny alone does not).
+run_case licence-dev deny 'deny: the failure above is in a dev-dependency' v_licence_dev
+run_case licence-dev-target deny 'deny: the failure above is in a dev-dependency' v_licence_dev_target
+run_case licence-dev-dotted deny 'deny: the failure above is in a dev-dependency' v_licence_dev_dotted
+run_case deny-dev-with-build-deps deny 'deny: cannot check dev-dependencies: the manifest already has build-dependencies' v_deny_dev_with_build_deps
+run_case deny-dev-unhandled-form deny 'deny: cannot check dev-dependencies: a form the check does not promote' v_deny_dev_unhandled_form
+run_control deny-dev-control deny '^deny: dev-dependencies checked as build-dependencies in a copy \(0 tables\)$'
+run_control deny-dev-permissive deny '\(1 tables\)$' v_deny_dev_permissive
 run_case msrv msrv '1\.99' v_msrv
 run_case nostd nostd 'E0463' v_nostd
 run_case wasm-build wasm-build 'error: x' v_wasm_build
