@@ -153,14 +153,14 @@ Promoting to `[dependencies]` instead, the signal's first candidate, would colli
     2. Then it runs the **dev-dependency check** in a copy of the working tree. Copy the tree the way `package_files_no_readme` does (tar with the same excludes) into a `mktemp -d` directory that is removed on pass and on fail. Factoring a shared copy helper out of both is allowed if the `package` gate's behaviour and messages do not change.
        - **Promote:** in the copy's `Cargo.toml`, rewrite every table header matching the ERE `^\[(target\.[^]]*\.)?dev-dependencies(\.[^]]*)?\]$` to the same header with `build-dependencies` in place of `dev-dependencies`. Count the headers rewritten (`<N>`).
        - **Refuse what it cannot promote**, failing closed:
-         - If the original manifest already has a header matching `^\[(target\.[^]]*\.)?build-dependencies(\.[^]]*)?\]$`, the gate prints `deny: cannot check dev-dependencies: the manifest already has build-dependencies` and fails. Two `[build-dependencies]` tables would not parse, and merging is left to the spec that first adds a build dependency.
+         - If any line of the original manifest that is not a comment (first non-blank character `#`) contains `build-dependencies`, the gate prints `deny: cannot check dev-dependencies: the manifest already has build-dependencies` and fails. Two `[build-dependencies]` tables would not parse, and merging is left to the spec that first adds a build dependency. (Round 2, verify round 1 punch item 1: the round-1 rule matched only the exact header, so `[build-dependencies] # comment`, an indented header or a root `build-dependencies.x = ...` key reached cargo-deny as a duplicate key, and the gate blamed a dev-dependency.)
          - If, after the rewrite, any line of the copy's `Cargo.toml` that is not a comment (first non-blank character `#`) still contains `dev-dependencies`, the gate prints `deny: cannot check dev-dependencies: a form the check does not promote: <line>` and fails. This covers dotted keys and inline tables.
        - **Check:** run `cargo deny check licenses bans sources` in the copy.
          - If it fails, its output is shown and the gate also prints `deny: the failure above is in a dev-dependency (checked as a build-dependency in a copy, so cargo-deny shows it as "(build)")`, then fails.
          - If it passes, the gate prints `deny: dev-dependencies checked as build-dependencies in a copy (<N> tables)`.
        - **Run it even when `<N>` is 0** (today). The second `cargo deny` run takes seconds, and the log line shows the check ran.
     3. Update the comment above `gate_deny` to say what the copy adds and why, citing finding 1.
-  - **`ci/gates-selftest.sh`:** seven new cases (Failing Tests), plus a helper that adds a path crate with a given licence and a `version`, so `bans` does not fail it as a wildcard. The existing `add_tiny_crate` makes an unlicensed, unversioned crate; leave it as it is.
+  - **`ci/gates-selftest.sh`:** eleven new cases (Failing Tests): seven from round 1 and four from the round-1 punch list, plus a helper that adds a path crate with a given licence and a `version`, so `bans` does not fail it as a wildcard. The existing `add_tiny_crate` makes an unlicensed, unversioned crate; leave it as it is.
   - **`deny.toml`:** rewrite the dev-dependency comment block. Dev-dependencies are now checked by the `deny` gate through a promoted copy. Keep the probe facts: `licenses` alone does not see them, and `lut-cube` has no `license` field.
   - **`decisions/DEC-001-dependencies-and-licence.md`:** a dated amendment (2026-12-17, SPEC-029) to the Neutral consequence. The carve-out ends: the gate now checks dev-dependencies, so a dev-dependency's DEC no longer has to review licences by hand. It still records why the dependency is needed (the `zero-runtime-dependencies` constraint).
   - **`guidance/constraints.yaml`:** `license-policy`'s rule and rationale drop the dev-dependency carve-out.
@@ -176,7 +176,7 @@ Promoting to `[dependencies]` instead, the signal's first candidate, would colli
 - [ ] **A permissive dev-dependency passes:** an `MIT` path crate (with a version) as a dev-dependency passes the gate, logging `(1 tables)`.
 - [ ] **Today's tree passes:** the gate passes on today's tree, logging `deny: dev-dependencies checked as build-dependencies in a copy (0 tables)`.
 - [ ] **Fails closed on what it cannot promote:** the gate fails with its own named message when the manifest already has build-dependencies, and when a `dev-dependencies` form survives the rewrite.
-- [ ] **No regressions:** the existing `licence` case still fails for its own reason, and `just gates` and `just gates-selftest` pass (66 cases: today's 59 plus 7).
+- [ ] **No regressions:** the existing `licence` case still fails for its own reason, and `just gates` and `just gates-selftest` pass (70 cases: 59 before this spec, 7 from round 1, 4 from round 2).
 - [ ] **Claims updated everywhere:** every claim that dev-dependencies are not covered is updated, in `deny.toml`, DEC-001, `constraints.yaml`, `toolchain-brief.md` and `questions.yaml` (from a grep for `dev-dependenc`, outside `projects/` and `feedback/`).
 
 ## Failing Tests
@@ -204,7 +204,22 @@ Write these first in `ci/gates-selftest.sh` and see each fail against today's ga
   - **`deny-dev-permissive`** (`run_control deny` with a setup that adds an `MIT` path crate, with a version, under `[dev-dependencies]`, then `refresh_lock`).
     - Pattern: `\(1 tables\)$`.
     - Nearest wrong behaviour: a check that fails on any dev-dependency.
-- **Where they run:** all seven run on the host and in CI, offline, with path crates only. They need `cargo-deny`, as the existing `licence` case does (`missing_prereq deny`). There are no test-only hooks.
+- **Round-1 punch list: four more cases** (written first, seen failing against the round-1 gate, then made to pass):
+  - **`deny-dev-build-header-comment`** (`deny`). Adds an `MIT` crate under `[build-dependencies] # for build.rs` and another `MIT` crate under `[dev-dependencies]`.
+    - Pattern: `deny: cannot check dev-dependencies: the manifest already has build-dependencies`.
+    - Nearest wrong behaviour: the round-1 exact-header rule. It lets the copy reach cargo-deny with a duplicate key, and then blames a dev-dependency.
+  - **`deny-dev-build-dotted-key`** (`deny`). Inserts `build-dependencies.<mit crate> = { path = ..., version = "0.0.0" }` as the first line of `Cargo.toml`, and adds another `MIT` crate under `[dev-dependencies]`.
+    - Pattern: the same.
+    - Nearest wrong behaviour: a rule that only looks at table headers.
+  - **`licence-dev-two-tables`** (`deny`). Adds an `MIT` crate under `[dev-dependencies]` and the `GPL-3.0-only` crate under `[target.'cfg(unix)'.dev-dependencies]`, in that order.
+    - Pattern: `deny: the failure above is in a dev-dependency`.
+    - Nearest wrong behaviour: a rewrite that renames only the first header (verify round 1, punch item 2).
+  - **`deny-dev-checkout-untouched`**: a new self-test function, not `run_case` or `run_control`.
+    - **Steps:** in a fresh copy, apply the `deny-dev-permissive` setup and save `Cargo.toml` to a file outside the copy. Run `sh ci/gates.sh deny`; it must pass. Then check that `Cargo.toml` is byte-identical to the saved file (`cmp`).
+    - **Outcome:** `PASS deny-dev-checkout-untouched` on success. On a mismatch, print `FAIL deny-dev-checkout-untouched: the gate changed the checkout's Cargo.toml`.
+    - **Nearest wrong behaviour:** a gate that also rewrites the checkout's manifest (verify round 1, punch item 3).
+    - **Missing prerequisite:** it counts as passed/failed/skipped like the other cases, and skips when `cargo-deny` is missing (`missing_prereq deny`).
+- **Where they run:** all eleven run on the host and in CI, offline, with path crates only. They need `cargo-deny`, as the existing `licence` case does (`missing_prereq deny`). There are no test-only hooks.
 
 ## Non-Goals
 
