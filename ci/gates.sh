@@ -538,14 +538,21 @@ gate_package() {
     return "$package_status"
 }
 
+# Copies the working tree (without .git and the target directories) into the existing directory $2,
+# using $1/tree.tar as the intermediate file. Shared by the `package` and `deny` gates, which both
+# edit a manifest in a copy and never in the checkout.
+copy_tree() {
+    tar -cf "$1/tree.tar" --exclude=./.git --exclude=./target --exclude=./.claude \
+        --exclude=./bench/target --exclude=./fuzz/target .
+    (cd "$2" && tar -xf "$1/tree.tar")
+}
+
 # Lists the package of a copy of the working tree with `readme = false` (the second listing), into
 # $1/listed-no-readme, sorted like package_files does. The copy lives under $1, so gate_package's
 # rm -rf removes it.
 package_files_no_readme() {
     mkdir "$1/no-readme"
-    tar -cf "$1/tree.tar" --exclude=./.git --exclude=./target --exclude=./.claude \
-        --exclude=./bench/target --exclude=./fuzz/target .
-    (cd "$1/no-readme" && tar -xf "$1/tree.tar")
+    copy_tree "$1" "$1/no-readme"
     # Every `readme =` and `license-file =` line goes (cargo packages both files whatever `include`
     # says), and one `readme = false` follows `[package]`: a single line that `include` cannot be
     # blamed for, whether or not the manifest had a `readme` key.
@@ -692,6 +699,53 @@ gate_docs() {
     run cargo doc --no-deps --locked --all-features
 }
 
+# The `deny` gate (DEC-001, SPEC-029). cargo-deny 0.19.9 does not check dev-dependencies: a copyleft
+# path crate under [dev-dependencies] passes `cargo deny check licenses bans sources` (exit 0), while
+# the same manifest with the header renamed to [build-dependencies] fails it (exit 4, SPEC-029's
+# design probe, and SPEC-001's before it). So after the check on the checkout, the gate checks a copy
+# of the tree whose dev-dependency tables are promoted to build-dependency tables, which cargo-deny
+# does check. The copy is not a build: only the manifest edit matters, and `bans` and `sources` see
+# the promoted tables too. cargo-deny names such a dependency as "(build)", so a failure there is
+# followed by a line saying it was a dev-dependency.
+#
+# It fails closed on what it cannot promote: a manifest that already has build-dependencies (renaming
+# would create a second table, which does not parse; merging is left to the spec that first adds a
+# build dependency), and any line that still says `dev-dependencies` after the rewrite (a dotted key
+# or an inline table, which are valid cargo and are not headers). Comment lines are not looked at.
+gate_deny() {
+    run cargo deny check licenses bans sources || return 1
+    deny_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-deny.XXXXXX")
+    deny_status=0
+    gate_deny_dev "$deny_tmp" || deny_status=$?
+    rm -rf "$deny_tmp"
+    return "$deny_status"
+}
+
+gate_deny_dev() {
+    dev_header='^\[(target\.[^]]*\.)?dev-dependencies(\.[^]]*)?\]$'
+    build_header='^\[(target\.[^]]*\.)?build-dependencies(\.[^]]*)?\]$'
+    if grep -Eq "$build_header" Cargo.toml; then
+        printf 'deny: cannot check dev-dependencies: the manifest already has build-dependencies\n' >&2
+        return 1
+    fi
+    mkdir "$1/copy"
+    copy_tree "$1" "$1/copy" || return 1
+    # grep -c exits 1 on a count of 0, hence the `|| true`.
+    dev_tables=$(grep -Ec "$dev_header" "$1/copy/Cargo.toml" || true)
+    sed -E "/$dev_header/s/dev-dependencies/build-dependencies/" "$1/copy/Cargo.toml" >"$1/Cargo.toml.new" || return 1
+    mv "$1/Cargo.toml.new" "$1/copy/Cargo.toml"
+    unhandled=$(grep -v '^[[:space:]]*#' "$1/copy/Cargo.toml" | grep 'dev-dependencies' | sed -n '1p' || true)
+    if [ -n "$unhandled" ]; then
+        printf 'deny: cannot check dev-dependencies: a form the check does not promote: %s\n' "$unhandled" >&2
+        return 1
+    fi
+    if ! (cd "$1/copy" && run cargo deny check licenses bans sources); then
+        printf 'deny: the failure above is in a dev-dependency (checked as a build-dependency in a copy, so cargo-deny shows it as "(build)")\n' >&2
+        return 1
+    fi
+    printf 'deny: dev-dependencies checked as build-dependencies in a copy (%s tables)\n' "$dev_tables"
+}
+
 run_gate() {
     case $1 in
         fmt) run cargo fmt --check ;;
@@ -709,7 +763,7 @@ run_gate() {
         nostd) run cargo check --locked --no-default-features --target thumbv7m-none-eabi ;;
         wasm-build) run cargo build --locked --target wasm32-unknown-unknown --release ;;
         wasm-test) gate_wasm_test ;;
-        deny) run cargo deny check licenses bans sources ;;
+        deny) gate_deny ;;
         zero-deps) gate_zero_deps ;;
         package) gate_package ;;
         docs) gate_docs ;;
