@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-18
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-029
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                    # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: transcript                    # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: feat/spec-029-deny-dev-dependencies
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-18             # YYYY-MM-DD
+  notes: "Round 2 build. licence-dev-two-tables already passes against the round-1 gate (its sed renames every header), so it is a regression guard, shown red against a first-header-only scratch gate. Self-test 70 of 70."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -126,10 +126,14 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** feat/spec-029-deny-dev-dependencies (PR #150 updates on push)
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** yes
+- **Red evidence:**
+  - `deny-dev-build-header-comment` and `deny-dev-build-dotted-key`: red against the round-1 gate (duplicate key from cargo-deny, then the dev-dependency note instead of the refusal).
+  - `licence-dev-two-tables`: passes against the round-1 gate, which renames every header. Red against a scratch gate that renames only the first header (`a form the check does not promote: [target.'cfg(unix)'.dev-dependencies]`).
+  - `deny-dev-checkout-untouched`: passes against the round-1 gate. Red against a scratch gate that also rewrites the checkout (`the gate changed the checkout's Cargo.toml`).
+- **Gates:** `just gates` green; `just gates-selftest` 70 passed, 0 failed, 0 skipped.
 
 ### Cost self-report
 
@@ -137,30 +141,30 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator measures from the transcript)
+- **Estimated USD:** null
+- **Duration (minutes):** about 60
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - `licence-dev-two-tables` was not red against the round-1 gate, as noted above.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — none.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — none.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — none.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -168,7 +172,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
