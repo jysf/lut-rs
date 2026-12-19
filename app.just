@@ -55,7 +55,7 @@ bench:
 
 # Write the named AGENTS.md sections whole, in order, to target/agents-section-N-N.md and print that
 # path: the read a build or verify session gets (SPEC-030). A file, not stdout, because a shell
-# output filter can cut long output. `just agents-section 5 6 11 12 13`. No argument exits 2; an
+# output filter can cut long output. `just agents-section 5 6 9 11 12 13`. No argument exits 2; an
 # unknown section exits 1.
 agents-section *SECTIONS:
     sh ci/agents-section.sh --write {{SECTIONS}}

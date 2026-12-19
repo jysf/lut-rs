@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 5928769            # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 70
+  tokens_total: 6489340            # REAL combined count — what cost-audit reads
+  estimated_usd: 1.24               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 35
   branch: feat/spec-030-cold-read-cut
   pr: null
   completed_at: 2026-12-19         # YYYY-MM-DD
-  notes: "Round 2 build. tokens_total is a floor taken before the final handback commit; the orchestrator re-sums it from the transcript. estimated_usd left null for the orchestrator. Self-test 79 of 79 at the end, log in the scratchpad rework030/selftest.log."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Round 2 build. tokens_total re-summed by the orchestrator from the full transcript (the builder reported a 5,928,769 floor); duration from the harness. Self-test 79 of 79. The orchestrator then fixed the app.just recipe comment example to 5 6 9 11 12 13."
+  synced_at: 2026-12-19
 ---
 
 # HANDOFF-086: <Task Title — same as the spec's title>

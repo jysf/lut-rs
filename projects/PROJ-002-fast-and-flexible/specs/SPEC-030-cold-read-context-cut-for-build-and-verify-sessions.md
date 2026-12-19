@@ -7,7 +7,7 @@
 task:
   id: SPEC-030
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 28
       recorded_at: 2026-12-19
       notes: "Verify round 1 at 0bd6b3d: PUNCH LIST, 5 items. tokens_total re-summed by the orchestrator from the transcript; duration from the harness (28 minutes). Main finding: the agents gate has no CI job and the self-test that holds its only CI run is skipped on docs-only PRs, which is every PR that touches AGENTS.md or guidance/ alone. Verify's read also misses AGENTS.md section 16 (confidence below 0.6) and section 9 (timeline markers)."
+    - cycle: build
+      handoff: HANDOFF-086
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 6489340
+      estimated_usd: 1.24
+      duration_minutes: 35
+      recorded_at: 2026-12-19
+      notes: "Round 2 build. tokens_total re-summed by the orchestrator from the full transcript (the builder reported a 5,928,769 floor); duration from the harness. Self-test 79 of 79. The orchestrator then fixed the app.just recipe comment example to 5 6 9 11 12 13."
   totals:
-    tokens_total: 10818848
-    estimated_usd: 4.65
-    session_count: 2
+    tokens_total: 17308188
+    estimated_usd: 5.89
+    session_count: 3
 ---
 
 # SPEC-030: Cold-read context cut for build and verify sessions
