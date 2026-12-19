@@ -312,27 +312,21 @@ jobs:
           if-no-files-found: ignore
 
   # The benchmark gate (SPEC-023, DEC-010 as amended 2026-12-11): the change against its base commit,
-  # built and run interleaved in this one job, on x86_64 and on aarch64. It fails on a path more than
+  # built and run interleaved in one job, on x86_64 and on aarch64. It fails on a path more than
   # 10% slower or on any moved output bit; the gate is not part of `all`. The checkout is full depth so
   # the base commit exists. Pull requests compare with the base branch's tip (the checked-out head is
   # GitHub's merge commit, so the difference is exactly the pull request); a push to main compares with
   # the commit before it; a manual run compares with the first parent.
+  # Two jobs with fixed names, not one matrix job: a job skipped by its `if:` never expands its
+  # matrix, so a skipped `name: ${{ matrix.name }}` job reports one check called `matrix.name` and
+  # the two required bench checks wait forever on a docs-only pull request. Keep the two step
+  # lists the same.
   bench:
-    name: ${{ matrix.name }}
+    name: gate bench (same-job A/B against the base commit)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.slow != 'false' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            arch: x86_64
-            name: gate bench (same-job A/B against the base commit)
-          - os: ubuntu-24.04-arm
-            arch: aarch64
-            name: gate bench (same-job A/B against the base commit) on aarch64
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -372,7 +366,56 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bench-results-${{ matrix.arch }}
+          name: bench-results-x86_64
+          path: bench/results/
+          if-no-files-found: ignore
+
+  bench-aarch64:
+    name: gate bench (same-job A/B against the base commit) on aarch64
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.slow != 'false' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Show the architecture and the CPU model
+        run: |
+          uname -m
+          lscpu
+
+      - name: bench
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) BENCH_BASE=$PR_BASE ;;
+            push)
+              if [ "$PUSH_BEFORE" = 0000000000000000000000000000000000000000 ]; then
+                BENCH_BASE=HEAD^1
+              else
+                BENCH_BASE=$PUSH_BEFORE
+              fi
+              ;;
+            *) BENCH_BASE=HEAD^1 ;;
+          esac
+          export BENCH_BASE
+          ./ci/gates.sh bench
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-results-aarch64
           path: bench/results/
           if-no-files-found: ignore
 
