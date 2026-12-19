@@ -274,6 +274,37 @@ v_deny_dev_unhandled_form() {
     refresh_lock
 }
 
+# Round 2 (verify round 1 punch list). A build-dependencies table whose header is not the bare form.
+v_deny_dev_build_header_comment() {
+    add_licensed_crate permissive MIT
+    add_licensed_crate other MIT
+    printf '\n[build-dependencies] # for build.rs\npermissive = { path = "permissive", version = "0.0.0" }\n' >>Cargo.toml
+    printf '\n[dev-dependencies]\nother = { path = "other", version = "0.0.0" }\n' >>Cargo.toml
+    refresh_lock
+}
+
+# A build-dependencies dotted key in the root table, above [package].
+v_deny_dev_build_dotted_key() {
+    add_licensed_crate permissive MIT
+    add_licensed_crate other MIT
+    {
+        printf 'build-dependencies.permissive = { path = "permissive", version = "0.0.0" }\n'
+        cat Cargo.toml
+    } >Cargo.toml.new
+    mv Cargo.toml.new Cargo.toml
+    printf '\n[dev-dependencies]\nother = { path = "other", version = "0.0.0" }\n' >>Cargo.toml
+    refresh_lock
+}
+
+# Two dev-dependency tables: a rewrite that renames only the first would hide the copyleft crate.
+v_licence_dev_two_tables() {
+    add_licensed_crate permissive MIT
+    add_licensed_crate copyleft GPL-3.0-only
+    printf '\n[dev-dependencies]\npermissive = { path = "permissive", version = "0.0.0" }\n' >>Cargo.toml
+    printf '\n[target.%s.dev-dependencies]\ncopyleft = { path = "copyleft", version = "0.0.0" }\n' "'cfg(unix)'" >>Cargo.toml
+    refresh_lock
+}
+
 # A permissive dev-dependency, which the gate must accept.
 v_deny_dev_permissive() {
     add_licensed_crate permissive MIT
@@ -451,6 +482,44 @@ v_docs_listed_file_missing() {
     rm examples/raw_video.rs
 }
 
+# The gate must not change the checkout it runs in: the promotion happens in a copy only.
+run_deny_dev_checkout_untouched() {
+    id=deny-dev-checkout-untouched
+    reason=$(missing_prereq deny)
+    if [ -n "$reason" ]; then
+        if [ -n "$REQUIRE_ALL" ]; then
+            echo "FAIL $id: $reason (REQUIRE_ALL=1)"
+            failed=$((failed + 1))
+        else
+            echo "SKIP $id ($reason)"
+            skipped=$((skipped + 1))
+        fi
+        return 0
+    fi
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
+    if ! (cd "$dir" && v_deny_dev_permissive); then
+        echo "FAIL $id: could not apply the setup"
+        failed=$((failed + 1))
+        return 0
+    fi
+    cp "$dir/Cargo.toml" "$dir.Cargo.toml.saved"
+    if ! (cd "$dir" && sh ci/gates.sh deny) >"$dir.control.log" 2>&1; then
+        echo "FAIL $id: gate 'deny' did not pass on a permissive dev-dependency"
+        sed -n '1,40p' "$dir.control.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    if ! cmp -s "$dir/Cargo.toml" "$dir.Cargo.toml.saved"; then
+        echo "FAIL $id: the gate changed the checkout's Cargo.toml"
+        failed=$((failed + 1))
+        return 0
+    fi
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
@@ -481,6 +550,10 @@ run_case deny-dev-with-build-deps deny 'deny: cannot check dev-dependencies: the
 run_case deny-dev-unhandled-form deny 'deny: cannot check dev-dependencies: a form the check does not promote' v_deny_dev_unhandled_form
 run_control deny-dev-control deny '^deny: dev-dependencies checked as build-dependencies in a copy \(0 tables\)$'
 run_control deny-dev-permissive deny '\(1 tables\)$' v_deny_dev_permissive
+run_case deny-dev-build-header-comment deny 'deny: cannot check dev-dependencies: the manifest already has build-dependencies' v_deny_dev_build_header_comment
+run_case deny-dev-build-dotted-key deny 'deny: cannot check dev-dependencies: the manifest already has build-dependencies' v_deny_dev_build_dotted_key
+run_case licence-dev-two-tables deny 'deny: the failure above is in a dev-dependency' v_licence_dev_two_tables
+run_deny_dev_checkout_untouched
 run_case msrv msrv '1\.99' v_msrv
 run_case nostd nostd 'E0463' v_nostd
 run_case wasm-build wasm-build 'error: x' v_wasm_build

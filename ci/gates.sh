@@ -708,10 +708,12 @@ gate_docs() {
 # the promoted tables too. cargo-deny names such a dependency as "(build)", so a failure there is
 # followed by a line saying it was a dev-dependency.
 #
-# It fails closed on what it cannot promote: a manifest that already has build-dependencies (renaming
-# would create a second table, which does not parse; merging is left to the spec that first adds a
-# build dependency), and any line that still says `dev-dependencies` after the rewrite (a dotted key
-# or an inline table, which are valid cargo and are not headers). Comment lines are not looked at.
+# It fails closed on what it cannot promote: a manifest with any non-comment line that says
+# build-dependencies, whatever its form (a header with a trailing comment or indentation, a dotted
+# key; renaming would duplicate a table or key, which does not parse, and merging is left to the spec
+# that first adds a build dependency), and any line that still says `dev-dependencies` after the
+# rewrite (a dotted key or an inline table, which are valid cargo and are not headers). Comment lines
+# are not looked at. The checkout itself is never edited: only the copy is.
 gate_deny() {
     run cargo deny check licenses bans sources || return 1
     deny_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lut-rs-deny.XXXXXX")
@@ -723,8 +725,9 @@ gate_deny() {
 
 gate_deny_dev() {
     dev_header='^\[(target\.[^]]*\.)?dev-dependencies(\.[^]]*)?\]$'
-    build_header='^\[(target\.[^]]*\.)?build-dependencies(\.[^]]*)?\]$'
-    if grep -Eq "$build_header" Cargo.toml; then
+    # Any non-comment line that says build-dependencies: a header with a trailing comment or
+    # indentation, a dotted key or an inline table all make a second table or a duplicate key.
+    if grep -v '^[[:space:]]*#' Cargo.toml | grep -q 'build-dependencies'; then
         printf 'deny: cannot check dev-dependencies: the manifest already has build-dependencies\n' >&2
         return 1
     fi
