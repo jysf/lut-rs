@@ -15,5 +15,5 @@ Cycle prompts live in `prompts/SPEC-029-<cycle>.md`.
 - [x] **build**: prompt `prompts/SPEC-029-build.md`, handoff HANDOFF-080. Tests first: seven self-test cases, then `gate_deny`.
 - [x] **verify**: handoff HANDOFF-081, round 1: PUNCH LIST at bb41240, 3 items (build-dependency refusal misses commented, indented and dotted forms; no two-table case; no checkout-untouched check). Gates and self-test 66 of 66 green.
 - [x] **build, round 2**: completed 2026-12-18; 70 of 70 self-test cases; prompt prompts/SPEC-029-build-r2.md, handoff HANDOFF-082
-- [ ] **verify, round 2**: handoff HANDOFF-083
+- [x] **verify, round 2**: handoff HANDOFF-083, APPROVED at 2d238b4; all 3 round-1 items fixed and caught by their cases (round-1 gate and two mutants shown red); gates and self-test 70 of 70 green.
 - [ ] **ship**

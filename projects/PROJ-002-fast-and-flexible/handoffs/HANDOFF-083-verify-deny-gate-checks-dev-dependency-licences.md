@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-18
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-029
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: approved                # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  duration_minutes: 45
+  branch: feat/spec-029-deny-dev-dependencies
+  pr: https://github.com/jysf/lut-rs/pull/150
+  completed_at: 2026-12-18               # YYYY-MM-DD
+  notes: "Verify round 2 at 2d238b4 (ci/ identical to 1fd22ae): APPROVED. tokens_total is null here: the verify session cannot read its own transcript totals, and the orchestrator re-sums it from the transcript per docs/cost-tracking.md. just gates exit 0 (0 tables); just gates-selftest 70 passed, 0 failed, 0 skipped, exit 0 (27 min); just validate, decisions-index --check and decisions-audit --changed main exit 0. Round-1 items: item 1 input now refused by name (round-1 gate: duplicate key blamed on a dev-dependency); the 12 deny cases kill the round-1 gate (2 fail), a first-header-only rename (licence-dev-two-tables fails) and a checkout-rewriting gate (deny-dev-checkout-untouched fails). Residue: the build refusal also fires on build-dependencies in a description or trailing comment, and on a target-scoped inline build table that would not collide; all fail closed with the named message."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -147,49 +147,138 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-029-deny-dev-dependencies`, https://github.com/jysf/lut-rs/pull/150
+- **Completed at:** 2026-12-18
+- **All acceptance criteria met?** yes. All three round-1 punch items are fixed, and each new case catches its round-1 behaviour.
+- **For `verify`:** ✅ APPROVED, at `2d238b4`. Its `ci/` is identical to `1fd22ae`.
+
+All runs used `export PATH=$HOME/.cargo/bin:$PATH` (rustc 1.100.1, cargo-deny 0.19.9). Probes and mutants ran in scratch copies of the tree, each with its own `TMPDIR`. The checkout was never edited, and no `git stash` was used.
+
+Scratch harness, under the scratchpad's `verify029r2/`:
+- `run.sh <gate> <setup>` makes a fresh copy, applies a setup and runs `sh ci/gates.sh deny`. It records the exit code, the `deny:` lines, whether `Cargo.toml` changed, and what was left in `TMPDIR`.
+- `trim.sh <gate>` runs the real self-test, cut to its 12 `deny` cases (`licence` plus the 11 from SPEC-029), against a gate variant.
+
+The gate variants were:
+- `new`: HEAD;
+- `r1`: `ci/gates.sh` at `0d67502`, the same as round 1's `bb41240`;
+- `m_first`: renames only the first dev header;
+- `m_checkout`: also writes the promoted manifest into the checkout;
+- `m_nocomment`: the build refusal also reads comment lines;
+- `m_norefuse`: no build refusal.
+
+#### 1. Round-1 punch items
+
+| item | input | round-1 gate | new gate |
+|---|---|---|---|
+| 1 | HANDOFF-081's input: `[build-dependencies] # for build.rs`, plus `[dev-dependencies]`, both crates MIT | exit 1, `error: duplicate key`, then `deny: the failure above is in a dev-dependency` | exit 1, `deny: cannot check dev-dependencies: the manifest already has build-dependencies` |
+| 1 | indented `  [build-dependencies]`, plus a dev table | duplicate key, blamed on a dev-dependency | exit 1, the named refusal |
+| 1 | root `build-dependencies.permissive = ...` on line 1, plus a dev table | duplicate key, blamed on a dev-dependency | exit 1, the named refusal |
+| 2 | MIT in `[dev-dependencies]`, GPL in `[target.'cfg(unix)'.dev-dependencies]` | exit 1, GPL rejected plus the dev note (this was a test gap) | exit 1, same |
+| 2 | both tables MIT | exit 0, `(2 tables)` | exit 0, `(2 tables)` |
+
+The cut self-test against each variant (12 cases):
+
+| variant | result | the case that fails |
+|---|---|---|
+| `new` | 12 passed | none |
+| `r1` | 10 passed, 2 failed | `deny-dev-build-header-comment` and `deny-dev-build-dotted-key`, each "not for the expected reason" |
+| `m_first` | 11 passed, 1 failed | `licence-dev-two-tables` fails for the wrong reason: the leftover refusal names `[target.'cfg(unix)'.dev-dependencies]` (item 2) |
+| `m_checkout` | 11 passed, 1 failed | `deny-dev-checkout-untouched: the gate changed the checkout's Cargo.toml` (item 3) |
+
+Two notes on these results:
+- The `m_checkout` kill also shows that the checkout-untouched harness has teeth. It is a harness check paired with a real-code fault.
+- `licence-dev-two-tables` and `deny-dev-checkout-untouched` pass on the round-1 gate. That is expected, because the round-1 gate had neither fault. The spec's line "seen failing against the round-1 gate" holds only for the two build-refusal cases. The other two were shown red against mutants, as HANDOFF-082 says. This is a text imprecision only.
+
+#### 2. New edges from round 2 (gate at HEAD)
+
+- **`build-dependencies` in a `description`, or in a trailing comment after a value** (`std = [] # needs no build-dependencies`): exit 1 for both, with the named build refusal. They fail closed. This is **acceptable residue**: it mirrors the dev-side false positives that round 1 accepted (`v_desc_mention`, `v_trailing_comment`), and the message is the gate's own.
+- **Full-line comments are skipped:** `# No build-dependencies: ...`, and an indented `    # [build-dependencies] ...`, both give exit 0 and `(0 tables)`.
+- **An indented `[build-dependencies]` header:** refused by name (table above).
+- **An inline `build-dependencies = { permissive = {...} }` under `[target.'cfg(unix)']`:**
+  - With a root dev table, the gate refuses by name. Without one, it also refuses.
+  - With the refusal removed (`m_norefuse`), the same input with a root dev table passes, logging `(1 tables)`. A target-scoped build table does not collide with a renamed root table.
+  - So the refusal is stricter than a parse failure needs there, which the spec intends ("merging is left to the spec that first adds a build dependency").
+  - The inline comment in `gate_deny_dev` ("...an inline table all make a second table or a duplicate key") overstates this case slightly. Text only, and no output changes. **Residue.**
+- **Other forms probed:**
+  - `["dev-dependencies"]` (quoted) and an indented `  [dev-dependencies]`: both are refused by the leftover check, naming the line.
+  - `[dev_dependencies]` and `[build_dependencies]`: cargo rejects them on edition 2024 ("`dev_dependencies` is unsupported as of the 2024 edition"), so they cannot reach the gate.
+- **`deny-dev-checkout-untouched` counts in the totals and skips without cargo-deny.** I ran the cut self-test with a stub `cargo` first on PATH that fails `cargo deny`:
+  - all 12 cases print `SKIP ... (cargo-deny not installed)`, and the summary reads `0 passed, 0 failed, 12 skipped`;
+  - with `REQUIRE_ALL=1`, all 12 are `FAIL ... (REQUIRE_ALL=1)`, and the summary reads `0 passed, 12 failed, 0 skipped`;
+  - with cargo-deny present, it prints `PASS` and is counted among the 70.
+- **Surviving mutant `m_nocomment`** (the build refusal reads comment lines too): it survives all 12 cases. It changes output only on a manifest with a comment that mentions build-dependencies, which then fails closed with the named message. Today's `Cargo.toml` has no such comment, and no case covers it on either the build or the dev side. **Accepted residue:** it can only fail closed, never pass a violation.
+- **Cleanup:** every `run.sh` run left its `TMPDIR` empty (`tmpleft=0`) on the pass path and on every failure path, and left the copy's `Cargo.toml` byte-identical, except under `m_checkout`.
+
+#### 3. No regressions
+
+- `just gates`: exit 0. It logged `deny: dev-dependencies checked as build-dependencies in a copy (0 tables)`, `package: 29 paths, as in ci/package-files.txt`, `package: every published path is named by include`, and the docs links line.
+- `just gates-selftest`: **70 passed, 0 failed, 0 skipped**, exit 0, from 17:10 to 17:37 (27 minutes). All 12 `licence`/`deny-dev` cases passed.
+- `just validate`: exit 0 (31 artifacts). `just decisions-index --check`: exit 0 (15 decisions).
+- CI on #150 at `2d238b4`: 16 checks succeeded, and the fuzz and gates self-test jobs were still in progress when I returned.
+  - I read the deny job's log through `gh api repos/jysf/lut-rs/actions/jobs/155578754569/logs`.
+  - It shows two `cargo deny check licenses bans sources` runs, each `bans ok, licenses ok, sources ok`, and then `deny: dev-dependencies checked as build-dependencies in a copy (0 tables)`.
+
+#### 4. Docs against code
+
+- **The comment above `gate_deny`** matches the amended spec. It covers:
+  - any non-comment line that says build-dependencies, in any form;
+  - the leftover dev-dependencies refusal;
+  - that comment lines are not read;
+  - that the checkout is never edited.
+- **The other documents:** `deny.toml`, DEC-001's Neutral amendment, `constraints.yaml` `license-policy`, `toolchain-brief.md` (lines 42 and 138) and `questions.yaml` were not touched in round 2. They are still accurate.
+  - Each says the gate fails when the manifest "already has build-dependencies", which covers the wider rule.
+  - None of them describes the old exact-header match.
+
+#### 5. Decision drift
+
+`just decisions-audit --changed main`: exit 0. It flags DEC-001 (`deny.toml`), DEC-012 and DEC-014 (`ci/gates.sh`, `ci/gates-selftest.sh`).
+- DEC-012 holds: one gate script, and every new case is shown red.
+- DEC-014 is untouched, because `fuzz/` is out of scope.
+- DEC-001 is amended as the spec says.
+- No new DEC is needed.
+
+#### 6. Verdict: ✅ APPROVED at `2d238b4`
+
+There is no punch list. Accepted residue, with the inputs tried:
+- Round 1's residue carries over unchanged: the unconditional build refusal, the dev-side fail-closed false positives, and no interrupt trap.
+- Round 2 widens the build-side false positives. These are all fail-closed with the named message:
+  - `desc_build`;
+  - `trail_build`;
+  - `build_inline_target` and `build_inline_target_nodev`.
+- The `m_nocomment` survivor.
+- Two text nits, neither of which changes output:
+  - the inline comment in `gate_deny_dev` about inline tables;
+  - the spec's "seen failing against the round-1 gate" for the two test-gap cases.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The verify session cannot read its own transcript totals, so the orchestrator re-sums them from the transcript (basis `transcript`).
+- **Estimated USD:** null. It is re-summed with the tokens.
+- **Duration (minutes):** about 45. The self-test took 27 of them, run alongside the probes.
+- **Source of the number:** none was available in the session. The orchestrator re-sums it from the transcript.
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none in behaviour.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - From round 1, still open: disposition the `deny-gate-dev-dependencies` signal at ship or stage close.
+  - From round 1, still open: the spec that first adds a build dependency must merge the tables or relax the refusal.
+  - Optional: add a control case with a comment that mentions build-dependencies or dev-dependencies, to pin the "comment lines are not looked at" rule.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Little. The spec says the four round-2 cases were "seen failing against the round-1 gate", but two of them can only fail against mutants. Running them against the round-1 gate showed that quickly.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write the mutant variants with `ENVIRON` from the start. My first awk mutant passed the regex through `-v`, which ate the backslashes, and its kills were fake until I noticed.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+   — fidelity
