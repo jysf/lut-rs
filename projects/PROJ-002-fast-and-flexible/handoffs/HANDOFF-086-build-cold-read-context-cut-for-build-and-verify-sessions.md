@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-19
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-030
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 5928769            # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 70
+  branch: feat/spec-030-cold-read-cut
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-19         # YYYY-MM-DD
+  notes: "Round 2 build. tokens_total is a floor taken before the final handback commit; the orchestrator re-sums it from the transcript. estimated_usd left null for the orchestrator. Self-test 79 of 79 at the end, log in the scratchpad rework030/selftest.log."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -145,49 +145,72 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-030-cold-read-cut`, pushed; PR #153 untouched.
+- **Completed at:** 2026-12-19
+- **All acceptance criteria met?** yes. Round 2's five items are fixed; the checks below pass.
+- **Commits:**
+  - `fa1ef39` test(SPEC-030): pin three agents-gate margins, add agents-pointer-removed (79 cases)
+  - `5f5c5bd` fix(SPEC-030): round 2 rework, agents CI job, section reads, stale text
+  - the handback commit that carries this section.
+- **Item 4, each case against a rebuilt faulty gate** (scratch copies under
+  `/private/tmp/claude-501/s/948065006017/scratchpad/rework030/`, the old and new self-test run on
+  only the `agents-*` cases; logs `run-<fault>-<old|new>.log`):
+  - limit 7 (`"1 "[0-7]" 1"`): old `agents-rules-regrown` PASS (fault not caught); new FAIL
+    "gate 'agents' passed on the violation" (caught).
+  - no path check (`"1 "[0-4]" "[01]`): there was no old case; new `agents-pointer-removed` FAIL
+    "gate 'agents' passed on the violation" (caught). On the good gate all cases pass.
+  - budget compare against 70,000 with the message still printing 38000: old `agents-over-budget`
+    PASS (fault not caught); new FAIL "passed on the violation" (caught).
+  - With `AGENTS_READ_BUDGET=70000` (the message prints 70000) the old case already failed, by
+    pattern mismatch, since its 40,200-byte pad reaches 76,600 bytes; the new case also fails
+    ("passed on the violation"). So the spec's "a limit of 70,000 still passes" holds only for
+    the comparison fault above.
+  - On the unmodified tree all 10 `agents-*` cases and the control pass (79 cases in all).
+- **The gate's pass line:** `agents: build cold read 36165 bytes in 4 files; verify cold read 36693
+  bytes in 4 files` (budget 38000, both under).
+- **Checks:** `just gates` passed (log `.../rework030/gates.log`, exit 0, includes `agents`);
+  `actionlint .github/workflows/ci.yml` passes; `REQUIRE_ALL=1 just gates-selftest`:
+  `gates-selftest: 79 passed, 0 failed, 0 skipped` (log
+  `/private/tmp/claude-501/s/948065006017/scratchpad/rework030/selftest.log`); `just validate`
+  and `just decisions-index --check` pass.
+- **What changed:** item 1, the `agents` job `gate agents (build and verify cold reads)` in
+  `ci.yml` (checkout pinned like the others, one step `./ci/gates.sh agents`, no toolchain, no
+  `needs:`); items 2 and 3, build reads `5 6 9 11 12 13` and verify `6 9 11 12 13 16`, with the
+  file names in the prose; item 5, the spec's three stale spots, DEC-004's amendment sentence and
+  the brief's header.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 5,928,769, a floor taken before the final handback commit (basis transcript:
+  each `message.id` once, largest `output_tokens`, input + cache creation + cache read + output).
+- **Estimated USD:** null (left for the orchestrator)
+- **Duration (minutes):** about 70, most of it the self-test run
+- **Source of the number:** session transcript
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The spec's Non-Goals line on workflows was already narrowed; no edit needed.
+  - Beyond item 5's three listed spots I updated the spec's case list for `agents-rules-regrown`
+    and `agents-over-budget` and added `agents-pointer-removed`, so the list matches the tests.
+  - `app.just`'s comment still shows `just agents-section 5 6 11 12 13` as an example; the file is
+    outside this handoff's list, so I left it.
+  - The spec's "70,000 still passes" claim is true only for the comparison-only fault (see above).
+- **Follow-up work identified:** the verifier's three follow-ups (recorded at ship), and the
+  stale example in `app.just`.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Whether the old over-budget case passed a 70,000 limit; it does not when the message prints
+   the limit. Measuring both old and new in a mini self-test settled it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Build the old-versus-new mini self-test runner first; it took two tries to get the case
+   filter right.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?** — fidelity
