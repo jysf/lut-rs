@@ -7,4 +7,7 @@ Cycle prompts live in `prompts/SPEC-030-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] **design**: 2026-12-18. The probe found that build and verify sessions grep `AGENTS.md` rather than read it, and that the fixed read (`AGENTS.md`, toolchain brief, constraints) costs 36,529 tokens. `just template-update` never writes `AGENTS.md` or `guidance/`. Target: each cycle's fixed read is at most 20,000 tokens, checked by an `agents` gate with a 38,000-byte budget.
+- [ ] **build**: prompt `prompts/SPEC-030-build.md`, handoff HANDOFF-084. Tests first: six self-test cases, then `agents-section`, the gate and the move.
+- [ ] **verify**
+- [ ] **ship**
