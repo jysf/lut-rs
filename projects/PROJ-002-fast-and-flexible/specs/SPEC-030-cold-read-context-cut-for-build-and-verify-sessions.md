@@ -329,13 +329,69 @@ six pass.
 **Where they run:** all six cases run on the host and in CI, offline. They need only sh, awk and
 the repository, with no prerequisite to skip on.
 
+## Round 2 (verify round-1 punch list, HANDOFF-085)
+
+Verify round 1 returned five items. The user chose to fix all five (2026-12-19). Each item, its
+input and its fix:
+
+1. **The `agents` gate has no CI job** (code, CI). `.github/workflows/ci.yml` runs every other
+   `all` gate as its own job; `agents` runs only inside the self-test, which
+   `ci/slow-gates-needed.sh` skips on docs-only pull requests. Input: a pull request that adds two
+   rule lines under §15 "During build", or 4 KB to `guidance/toolchain-brief.md`, goes green
+   without the gate running.
+   - **Fix:** a job `agents` named `gate agents (build and verify cold reads)`, `runs-on:
+     ubuntu-latest`, with a pinned checkout like the other jobs and one step,
+     `./ci/gates.sh agents`. It needs no Rust toolchain and no `needs:`, and runs on every change
+     (DEC-012: one definition, run the same way locally and in CI).
+   - The user adds the check name to the `main` ruleset's required checks after merge; the
+     builder does not touch repository settings.
+   - The Non-Goals line on workflows is narrowed: this one job is in scope.
+2. **Two rules the reads miss** (text). §16's verify-phase rule (a referenced decision below
+   confidence 0.6 is a yellow flag) and §9's timeline markers (`[~]`, `[x]`, `[?]`).
+   - **Fix:** build's sections line becomes `just agents-section 5 6 9 11 12 13`; verify's
+     becomes `just agents-section 6 9 11 12 13 16` (with item 3). The file name in each cycle
+     file's prose changes to match: `target/agents-section-5-6-9-11-12-13.md` and
+     `target/agents-section-6-9-11-12-13-16.md`.
+3. **§11 for verify** (text). A verifier checks code against the coding conventions, so verify
+   reads §11 too (in item 2's line). Measured at design time of this round: build about 36,164
+   bytes, verify about 36,680, both under the 38,000-byte budget. The budget is not raised.
+4. **Three gate faults the self-test misses** (tests).
+   - `agents-rules-regrown` inserts five lines; a limit of 5 to 7 still passes. **Fix:** insert
+     two `- a rule` lines (the pointer's three plus two is five, one over the limit of four).
+   - No case removes the pointer path. **Fix:** a new case `agents-pointer-removed` that deletes
+     `guidance/cycles/build.md` from the "During **build**" pointer line, leaving the line.
+     Pattern: `"During build" holds rules again`. Nearest wrong behaviour: a gate that counts
+     lines and never looks for the path.
+   - `agents-over-budget` pads 40,000 bytes; a limit of 70,000 still passes. **Fix:** pad
+     `guidance/toolchain-brief.md` by exactly the bytes that take the larger cycle read to
+     38,001, computed in the setup from the unchanged tree, so a limit one byte higher passes.
+   - The self-test becomes 79 cases.
+5. **Stale text** (text).
+   - This spec's "Not self-test cases" say `6 99` prints §6 and `15` prints §15; the recipe now
+     writes a file. "Where they run" says "all six cases". The Outputs list of the gate's
+     failure causes leaves out the two causes added at build. Fix all three.
+   - DEC-004's amendment says rule 5's text sat in the verify body too; only the build body had
+     it. Correct the sentence (a dated correction is not needed: the amendment is unmerged).
+   - `guidance/toolchain-brief.md`'s header points at "AGENTS.md §15 'During build'"; point it
+     at `guidance/cycles/build.md`.
+
+**Acceptance for round 2:** each item's input above now fails, or reads as fixed; `just gates`
+passes with the new sections lines; `REQUIRE_ALL=1 just gates-selftest` passes 79 of 79;
+`actionlint .github/workflows/ci.yml` passes; `just validate` and `just decisions-index --check`
+pass.
+
+**Not in round 2 (verify's follow-ups, recorded at ship):** the gate passes when `build.md`'s
+rules body is deleted, when a decoy `just agents-section` line comes earlier in a cycle file, and
+when the prose's file name is stale.
+
 ## Non-Goals
 
 - **Cutting the harness's own prompt** (about 55k tokens): not this repository's.
 - **Moving design or ship rules:** the orchestrator runs those cycles with `AGENTS.md` in context.
 - **Shortening `AGENTS.md`'s other sections** or rewording any moved rule: this spec moves text,
   it does not edit it.
-- **Editing template-managed files** (`projects/_templates/`, `justfile`, `scripts/`, workflows).
+- **Editing template-managed files** (`projects/_templates/`, `justfile`, `scripts/`, workflows),
+  except the one `agents` CI job added in round 2.
 - **Per-spec reads** (handoff, spec, stage): they are already scoped to the work.
 
 ## Notes for the Implementer
