@@ -7,19 +7,19 @@
 task:
   id: SPEC-030
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -80,10 +80,20 @@ cost:
       duration_minutes: 29
       recorded_at: 2026-12-19
       notes: "Build done; tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id). Edited docs/decisions/DEC-004-subagent-execution-mode.md, the delegation DEC, because decisions/DEC-004 is the public data model. After the handback the orchestrator changed just agents-section to write its sections to a file (rtk cut its printed output) and added two self-test cases: 78 of 78 pass."
+    - cycle: verify
+      handoff: HANDOFF-085
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 6367519
+      estimated_usd: 3.64
+      duration_minutes: 28
+      recorded_at: 2026-12-19
+      notes: "Verify round 1 at 0bd6b3d: PUNCH LIST, 5 items. tokens_total re-summed by the orchestrator from the transcript; duration from the harness (28 minutes). Main finding: the agents gate has no CI job and the self-test that holds its only CI run is skipped on docs-only PRs, which is every PR that touches AGENTS.md or guidance/ alone. Verify's read also misses AGENTS.md section 16 (confidence below 0.6) and section 9 (timeline markers)."
   totals:
-    tokens_total: 4451329
-    estimated_usd: 1.01
-    session_count: 1
+    tokens_total: 10818848
+    estimated_usd: 4.65
+    session_count: 2
 ---
 
 # SPEC-030: Cold-read context cut for build and verify sessions

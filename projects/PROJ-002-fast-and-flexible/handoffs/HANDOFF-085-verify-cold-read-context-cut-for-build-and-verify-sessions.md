@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 75
+  tokens_total: 6367519            # REAL combined count — what cost-audit reads
+  estimated_usd: 3.64               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 28
   branch: feat/spec-030-cold-read-cut
   pr: 153
   completed_at: 2026-12-19         # YYYY-MM-DD
-  notes: "Verify round 1 at 0bd6b3d: PUNCH LIST, 5 items. tokens_total left null for the orchestrator to sum from this subagent's transcript (basis transcript). Main finding: the agents gate has no CI job and the self-test that holds its only CI run is skipped on docs-only PRs, which is every PR that touches AGENTS.md or guidance/ alone. Verify's read also misses AGENTS.md section 16 (confidence below 0.6) and section 9 (timeline markers)."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify round 1 at 0bd6b3d: PUNCH LIST, 5 items. tokens_total re-summed by the orchestrator from the transcript; duration from the harness (28 minutes). Main finding: the agents gate has no CI job and the self-test that holds its only CI run is skipped on docs-only PRs, which is every PR that touches AGENTS.md or guidance/ alone. Verify's read also misses AGENTS.md section 16 (confidence below 0.6) and section 9 (timeline markers)."
+  synced_at: 2026-12-19
 ---
 
 # HANDOFF-085: Cold-read context cut for build and verify sessions (verify)
