@@ -597,29 +597,50 @@ v_agents_unknown_section() {
     grep -Eq '^just agents-section( [0-9]+)* 99$' guidance/cycles/verify.md
 }
 
-# Five rule lines come back under AGENTS.md's "During build" pointer, which stays in place.
+# Two rule lines come back under AGENTS.md's "During build" pointer, which stays in place: the
+# pointer's three lines plus two make five, one over the limit of four.
 v_agents_rules_regrown() {
     awk '
         /^### During \*\*build\*\*/ { inbuild = 1; print; next }
         inbuild && !done && text && /^$/ {
-            for (i = 0; i < 5; i++) print "- a rule"
+            for (i = 0; i < 2; i++) print "- a rule"
             done = 1
         }
         inbuild && !done && NF { text = 1 }
         { print }' AGENTS.md >AGENTS.md.new
     mv AGENTS.md.new AGENTS.md
-    test "$(grep -c '^- a rule$' AGENTS.md)" -eq 5
+    test "$(grep -c '^- a rule$' AGENTS.md)" -eq 2
 }
 
-# 40,000 bytes more in the toolchain brief, which both cycles read: the cycle files stay as they are.
+# The pointer line stays but names no path: "During build" no longer says where the rules are.
+v_agents_pointer_removed() {
+    sed 's|^\(The rules for this cycle are in \)`guidance/cycles/build\.md`|\1the cycle file|' AGENTS.md >AGENTS.md.new
+    mv AGENTS.md.new AGENTS.md
+    if grep -q 'rules for this cycle are in `guidance/cycles/build\.md`' AGENTS.md; then
+        return 1
+    fi
+    grep -q '^The rules for this cycle are in the cycle file;' AGENTS.md
+}
+
+# The toolchain brief, which both cycles read, grows by exactly the bytes that take the larger cold
+# read to 38,001: one byte over the budget, so a limit one byte higher would pass. The sizes come
+# from the gate's own pass line on the unchanged tree.
 v_agents_over_budget() {
-    awk 'BEGIN { for (i = 0; i < 6700; i++) print "# pad" }' >>guidance/toolchain-brief.md
+    sh ci/gates.sh agents >agents-sizes.log
+    larger=$(sed -n 's/^agents: build cold read \([0-9]*\) bytes in 4 files; verify cold read \([0-9]*\) bytes in 4 files$/\1 \2/p' agents-sizes.log |
+        awk '{ print ($1 > $2 ? $1 : $2) }')
+    rm agents-sizes.log
+    test -n "$larger"
+    pad=$((38001 - larger))
+    test "$pad" -gt 0
+    awk -v n="$pad" 'BEGIN { for (i = 0; i < n; i++) printf "x" }' >>guidance/toolchain-brief.md
 }
 
 run_case agents-missing-cycle-file agents 'agents: missing guidance/cycles/verify\.md' v_agents_missing_cycle_file
 run_case agents-no-sections-line agents 'has no "just agents-section" line' v_agents_no_sections_line
 run_case agents-unknown-section agents 'names section 99, which AGENTS\.md does not have' v_agents_unknown_section
 run_case agents-rules-regrown agents '"During build" holds rules again' v_agents_rules_regrown
+run_case agents-pointer-removed agents '"During build" holds rules again' v_agents_pointer_removed
 run_case agents-over-budget agents 'cold read is [0-9]+ bytes, over its 38000-byte budget' v_agents_over_budget
 v_agents_recipe_prints() {
     sed 's|^    sh ci/agents-section.sh --write {{SECTIONS}}$|    sh ci/agents-section.sh {{SECTIONS}}|' app.just >app.just.new
