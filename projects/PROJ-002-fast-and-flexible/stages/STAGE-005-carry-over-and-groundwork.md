@@ -118,9 +118,9 @@ list (three stale statements of the gate rule), fixed at ship. Signals
 
 - [x] SPEC-028 (shipped on 2026-12-17) [S] Release-gate gaps: the `package` gate fails on any published path `include` does not name (a second listing with `readme = false` and no `license-file`), and the `docs` gate rejects doc link targets that are not `http(s)`, `#fragment` or rustdoc paths; 12 new self-test cases (59 in all); two verify rounds
 - [x] SPEC-029 (shipped on 2026-12-18) [S] Deny gate checks dev-dependency licences: the `deny` gate also runs cargo-deny on a copy with `dev-dependencies` tables renamed to `build-dependencies`, and fails closed on forms it cannot rename; DEC-001 amended (carve-out ends); 11 new self-test cases (70 in all); two verify rounds
-- [ ] SPEC-030 (frame) [M] Cold-read context cut for build and verify sessions
+- [~] SPEC-030 (design) [M] Cold-read context cut for build and verify sessions
 
-**Count:** 2 shipped / 0 active / 1 pending
+**Count:** 2 shipped / 1 active / 0 pending
 
 **Decision, no spec:** DEC-013 (native oracle mode, `proposed` since 2026-12-03, confidence
 0.7). The open point is whether the container job must stay a required check or the
