@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  tokens_total: 4451329            # REAL combined count — what cost-audit reads
+  estimated_usd: 1.01               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 29
   branch: feat/spec-030-cold-read-cut
   pr: null
   completed_at: 2026-12-19         # YYYY-MM-DD
-  notes: "Build done: 76 of 76 self-test cases pass. tokens_total left null for the orchestrator to re-sum from the transcript. Edited docs/decisions/DEC-004-subagent-execution-mode.md, the delegation DEC, because decisions/DEC-004 is the public data model."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Build done; tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id). Edited docs/decisions/DEC-004-subagent-execution-mode.md, the delegation DEC, because decisions/DEC-004 is the public data model. After the handback the orchestrator changed just agents-section to write its sections to a file (rtk cut its printed output) and added two self-test cases: 78 of 78 pass."
+  synced_at: 2026-12-19
 ---
 
 # HANDOFF-084: Cold-read context cut for build and verify sessions (build)
@@ -198,6 +198,13 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 - **New decisions emitted:** none.
 - **Deviations from spec:**
+  - *Orchestrator, after the handback (2026-12-19):* the token probe showed rtk on the user's
+    machine cut `just agents-section` output to its first lines. The recipe now runs
+    `ci/agents-section.sh --write`, which writes `target/agents-section-N-N.md` and prints its
+    path, and both cycle files say to read that file with the file tool. The `agents` gate checks
+    the recipe writes and the file equals the bytes it measures; `agents-recipe-prints` and
+    `agents-write-differs` show each red. 78 of 78 self-test cases pass; build read 34,710 bytes,
+    verify 31,837.
   - The prompt's file list names `decisions/DEC-004-*.md`, but that file is the public data model.
     The delegation decision with rule 5 is `docs/decisions/DEC-004-subagent-execution-mode.md`, so
     the dated amendment went there. `decisions/INDEX.md` needed no change.
