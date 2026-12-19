@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 45
+  tokens_total: 5680625               # REAL combined count — what cost-audit reads
+  estimated_usd: 3.05              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 29
   branch: feat/spec-029-deny-dev-dependencies
   pr: https://github.com/jysf/lut-rs/pull/150
   completed_at: 2026-12-18               # YYYY-MM-DD
-  notes: "Verify round 2 at 2d238b4 (ci/ identical to 1fd22ae): APPROVED. tokens_total is null here: the verify session cannot read its own transcript totals, and the orchestrator re-sums it from the transcript per docs/cost-tracking.md. just gates exit 0 (0 tables); just gates-selftest 70 passed, 0 failed, 0 skipped, exit 0 (27 min); just validate, decisions-index --check and decisions-audit --changed main exit 0. Round-1 items: item 1 input now refused by name (round-1 gate: duplicate key blamed on a dev-dependency); the 12 deny cases kill the round-1 gate (2 fail), a first-header-only rename (licence-dev-two-tables fails) and a checkout-rewriting gate (deny-dev-checkout-untouched fails). Residue: the build refusal also fires on build-dependencies in a description or trailing comment, and on a target-scoped inline build table that would not collide; all fail closed with the named message."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify round 2 at 2d238b4 (ci/ identical to 1fd22ae): APPROVED. tokens_total is null here: the verify session cannot read its own transcript totals, and the orchestrator re-sums it from the transcript per docs/cost-tracking.md. just gates exit 0 (0 tables); just gates-selftest 70 passed, 0 failed, 0 skipped, exit 0 (27 min); just validate, decisions-index --check and decisions-audit --changed main exit 0. Round-1 items: item 1 input now refused by name (round-1 gate: duplicate key blamed on a dev-dependency); the 12 deny cases kill the round-1 gate (2 fail), a first-header-only rename (licence-dev-two-tables fails) and a checkout-rewriting gate (deny-dev-checkout-untouched fails). Residue: the build refusal also fires on build-dependencies in a description or trailing comment, and on a target-scoped inline build table that would not collide; all fail closed with the named message. Orchestrator re-sum from the verifier transcript (50 messages deduped by message.id, max output each: input 104, cache creation 280,312 (all 5m), cache read 5,371,499, output 28,710), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (147,259) not used; duration from the Agent result (1,743,189 ms)."
+  synced_at: 2026-12-18
 ---
 
 # HANDOFF-083: Deny gate checks dev-dependency licences (verify, round 2)
