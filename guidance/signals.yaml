@@ -128,12 +128,12 @@ signals:
     summary: "cargo-deny 0.19.9 does not check dev-dependencies, so the deny gate cannot see lut-cube or ocio."
     evidence: "SPEC-001 build finding, DEC-001 amendment"
     bar: null
-    status: watch
+    status: done
     disposition_at: project-close
     first_flagged: 2026-12-02
-    last_touched: 2026-12-16
+    last_touched: 2026-12-18
     raised_by: claude
-    notes: "Add a manifest-copy dev-dependency check to the deny gate before the first dev-dependency lands (SPEC-004 or SPEC-005). Stage-close 2026-12-03: defer-with-trigger. Revisit when the first dev-dependency is proposed (a reader spec or a property-test dependency). Stage-close STAGE-002 2026-12-07: defer-with-trigger: still no dev-dependency in the main crate (fuzz/ is a separate crate, DEC-014). Revisit when one is proposed. Stage-close STAGE-003 2026-12-09: defer-with-trigger: still no dev-dependency in the main crate. Revisit when one is proposed. Stage-close STAGE-004 2026-12-16: defer-with-trigger: v0.1 shipped with no dev-dependency in the main crate; revisit when PROJ-002 proposes the lut-cube or ocio dev-dependency. Project-close PROJ-001 2026-12-16: defer-with-trigger to PROJ-002: v0.1 shipped with no dev-dependency in the main crate; revisit when PROJ-002 proposes the lut-cube or ocio dev-dependency."
+    notes: "Add a manifest-copy dev-dependency check to the deny gate before the first dev-dependency lands (SPEC-004 or SPEC-005). Stage-close 2026-12-03: defer-with-trigger. Revisit when the first dev-dependency is proposed (a reader spec or a property-test dependency). Stage-close STAGE-002 2026-12-07: defer-with-trigger: still no dev-dependency in the main crate (fuzz/ is a separate crate, DEC-014). Revisit when one is proposed. Stage-close STAGE-003 2026-12-09: defer-with-trigger: still no dev-dependency in the main crate. Revisit when one is proposed. Stage-close STAGE-004 2026-12-16: defer-with-trigger: v0.1 shipped with no dev-dependency in the main crate; revisit when PROJ-002 proposes the lut-cube or ocio dev-dependency. Project-close PROJ-001 2026-12-16: defer-with-trigger to PROJ-002: v0.1 shipped with no dev-dependency in the main crate; revisit when PROJ-002 proposes the lut-cube or ocio dev-dependency. Done 2026-12-18 by SPEC-029 (PR #150): the deny gate also runs cargo-deny on a copy with dev-dependency tables renamed to build-dependencies, and fails closed on forms it cannot rename; DEC-001 amended (carve-out ends); verified independently over two rounds (HANDOFF-081, HANDOFF-083)."
   - id: dec-012-confidence
     type: process-debt
     summary: "DEC-012 confidence is 0.7; raise it now that the wasm32-wasip1 and thumbv7m jobs ran green."
@@ -580,14 +580,14 @@ signals:
   - id: general-claim-one-member-test
     type: lesson
     summary: "A criterion that says a check catches any member of a set (any implicitly packaged path) was tested on one member only, so the claim was untrue for the others until verify found one."
-    evidence: "SPEC-028: AC 'Any implicitly added path' was tested with README.md only; verify round 1 found license-file, which cargo also packages whatever include says (punch item 3, fixed in code in round 2); the same round found no case with two links on one line (punch item 1)"
+    evidence: "SPEC-028: AC 'Any implicitly added path' was tested with README.md only; verify round 1 found license-file, which cargo also packages whatever include says (punch item 3, fixed in code in round 2); the same round found no case with two links on one line (punch item 1). SPEC-029: the build-dependencies refusal matched only the exact header; verify round 1 found a commented, indented or dotted build-dependencies line reached cargo-deny as a duplicate key and the gate blamed a dev-dependency (punch item 1, fixed in round 2)"
     bar: "N=3 same-outcome"
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-17
-    last_touched: 2026-12-17
+    last_touched: 2026-12-18
     raised_by: claude
-    notes: "N=1. Related to pinned-list-same-file and value-independent-checks-limits. Candidate design-checklist line: when a criterion says 'any X', list the members of X found by a probe or the tool's documentation and give each a case, or narrow the claim."
+    notes: "N=2 (SPEC-028, SPEC-029). Related to pinned-list-same-file and value-independent-checks-limits. Candidate design-checklist line: when a criterion says 'any X', list the members of X found by a probe or the tool's documentation and give each a case, or narrow the claim."
   - id: patch-ids-in-handback-sync-pr-body
     type: process-debt
     summary: "just handback-sync and just pr-body reject PATCH IDs, so a patch's delegated cost and its PR body are written by hand."
@@ -599,3 +599,16 @@ signals:
     last_touched: 2026-12-17
     raised_by: claude
     notes: "Template-level: the fix belongs in the template repository's scripts (accept PATCH-NNN where SPEC-NNN is accepted). Carry to the PROJ-002 template feedback."
+
+  # --- SPEC-029 ship (PROJ-002, STAGE-005) ------------------------------------
+  - id: gate-copy-checkout-untouched
+    type: process-debt
+    summary: "The package gate edits a manifest in a copy of the tree, but no self-test case checks that it leaves the checkout's Cargo.toml unchanged; the deny gate has had such a case since SPEC-029."
+    evidence: "SPEC-029 verify round 1 punch item 3: a deny gate that also rewrote the checkout passed every case; round 2 added deny-dev-checkout-untouched. The package gate's copy (SPEC-028, package_files_no_readme) shares copy_tree and has the same gap."
+    bar: null
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-18
+    last_touched: 2026-12-18
+    raised_by: claude
+    notes: "Small: a package-checkout-untouched self-test function like deny-dev-checkout-untouched. A patch or a line in a later gates spec."

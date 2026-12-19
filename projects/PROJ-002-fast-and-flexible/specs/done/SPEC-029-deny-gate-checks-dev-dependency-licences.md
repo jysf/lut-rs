@@ -12,7 +12,7 @@ task:
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
@@ -110,10 +110,29 @@ cost:
       duration_minutes: 29
       recorded_at: 2026-12-18
       notes: "Verify round 2 at 2d238b4 (ci/ identical to 1fd22ae): APPROVED. tokens_total is null here: the verify session cannot read its own transcript totals, and the orchestrator re-sums it from the transcript per docs/cost-tracking.md. just gates exit 0 (0 tables); just gates-selftest 70 passed, 0 failed, 0 skipped, exit 0 (27 min); just validate, decisions-index --check and decisions-audit --changed main exit 0. Round-1 items: item 1 input now refused by name (round-1 gate: duplicate key blamed on a dev-dependency); the 12 deny cases kill the round-1 gate (2 fail), a first-header-only rename (licence-dev-two-tables fails) and a checkout-rewriting gate (deny-dev-checkout-untouched fails). Residue: the build refusal also fires on build-dependencies in a description or trailing comment, and on a target-scoped inline build table that would not collide; all fail closed with the named message. Orchestrator re-sum from the verifier transcript (50 messages deduped by message.id, max output each: input 104, cache creation 280,312 (all 5m), cache read 5,371,499, output 28,710), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (147,259) not used; duration from the Agent result (1,743,189 ms)."
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-18
+      notes: "orchestrator design session, main-loop, not separately metered (the design, round-2 amendment and the four handoffs)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-18
+      notes: "orchestrator ship session, main-loop, not separately metered."
   totals:
     tokens_total: 19473697
     estimated_usd: 7.39
-    session_count: 4
+    session_count: 6
+shipped_at: 2026-12-18
 ---
 
 # SPEC-029: Deny gate checks dev-dependency licences
@@ -224,7 +243,7 @@ Write these first in `ci/gates-selftest.sh` and see each fail against today's ga
   - **`deny-dev-permissive`** (`run_control deny` with a setup that adds an `MIT` path crate, with a version, under `[dev-dependencies]`, then `refresh_lock`).
     - Pattern: `\(1 tables\)$`.
     - Nearest wrong behaviour: a check that fails on any dev-dependency.
-- **Round-1 punch list: four more cases** (written first, seen failing against the round-1 gate, then made to pass):
+- **Round-1 punch list: four more cases** (written first, then made to pass). The two build-dependencies cases were seen failing against the round-1 gate. `licence-dev-two-tables` and `deny-dev-checkout-untouched` guard faults the round-1 gate did not have, so they were seen failing against scratch mutants of it (a first-header-only rename, a gate that also rewrites the checkout):
   - **`deny-dev-build-header-comment`** (`deny`). Adds an `MIT` crate under `[build-dependencies] # for build.rs` and another `MIT` crate under `[dev-dependencies]`.
     - Pattern: `deny: cannot check dev-dependencies: the manifest already has build-dependencies`.
     - Nearest wrong behaviour: the round-1 exact-header rule. It lets the copy reach cargo-deny with a duplicate key, and then blames a dev-dependency.
@@ -261,38 +280,32 @@ Write these first in `ci/gates-selftest.sh` and see each fail against today's ga
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship** by the coordinator, from the builds (HANDOFF-080, HANDOFF-082) and the two verify rounds (HANDOFF-081, HANDOFF-083). Edit it if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — **Give every member of the set a case, for the refusal too.** The design probed every form of `dev-dependencies` that cargo accepts and gave each a case. The build-dependencies refusal got none of that: it matched only the exact header. Verify round 1 found that a commented, indented or dotted `build-dependencies` reached cargo-deny as a duplicate key, and the gate then blamed a dev-dependency. This is the same lesson as SPEC-028's `license-file`, now at N=2.
+   — **Name the structural faults the gate must not have.** Two of the round-2 cases (two dev tables, an untouched checkout) guard faults the round-1 gate did not have, so they could only be shown red against mutants. The design could have listed "renames every table" and "never edits the checkout" as criteria from the start.
+   — **What worked:** probing cargo-deny on scratch copies at design (the dev-dependency blind spot, the `(build)` label, the forms cargo accepts). Nothing in either build surprised anyone.
+   — **Cost:** 19.47M tokens over two builds and two verify rounds.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **Done here:** DEC-001 is amended (the dev-dependency carve-out ends), along with `license-policy` and `deny.toml`. Signal `deny-gate-dev-dependencies` is done.
+   — **Recorded as signals, not fixed here:**
+     - `general-claim-one-member-test` goes to N=2.
+     - `gate-copy-checkout-untouched` (process-debt): the `package` gate (SPEC-028) also edits a manifest in a copy, and no self-test case checks that it leaves the checkout alone.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — **None.** The first spec that adds a build dependency must relax or replace the refusal, and the gate's comment and this spec say so. The accepted residue (HANDOFF-081, HANDOFF-083) all fails closed:
+     - a `description` or trailing comment that mentions either table name;
+     - an inline `build-dependencies` table under a target;
+     - one surviving mutant (a refusal that also reads comment lines).
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — none (CI gates only; the published crate is unchanged).
+     Technical:
+     - **What the `deny` gate checks:** after the usual check, it also checks dev-dependencies (licences, bans, sources) by running cargo-deny 0.19.9 again in a tar copy whose `dev-dependencies` table headers (plain, target and dotted-table forms) are renamed to `build-dependencies`. Today it logs `(0 tables)`.
+     - **Where it fails closed:** on any non-comment `build-dependencies` line, and on any `dev-dependencies` form it cannot rename.
+     - **Self-test:** 70 cases, 11 of them new. Run on BSD sed and bsdtar locally, and on Ubuntu in CI.

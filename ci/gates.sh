@@ -726,7 +726,8 @@ gate_deny() {
 gate_deny_dev() {
     dev_header='^\[(target\.[^]]*\.)?dev-dependencies(\.[^]]*)?\]$'
     # Any non-comment line that says build-dependencies: a header with a trailing comment or
-    # indentation, a dotted key or an inline table all make a second table or a duplicate key.
+    # indentation and a dotted key would make a second table or a duplicate key after the rename;
+    # an inline table under a target need not, but is refused too, so one rule covers every form.
     if grep -v '^[[:space:]]*#' Cargo.toml | grep -q 'build-dependencies'; then
         printf 'deny: cannot check dev-dependencies: the manifest already has build-dependencies\n' >&2
         return 1
