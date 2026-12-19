@@ -577,6 +577,52 @@ run_case docs-second-link-same-line docs 'docs: link target is neither http\(s\)
 run_case docs-reference-no-blank docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: docs/r3\.md' v_docs_reference_no_blank
 run_case docs-listed-file-missing docs 'docs: listed in ci/package-files\.txt but not readable: examples/raw_video\.rs' v_docs_listed_file_missing
 
+# The agents gate (SPEC-030): the build and verify sessions' cold read stays small and named.
+# A cycle file is gone: the verify file.
+v_agents_missing_cycle_file() {
+    rm guidance/cycles/verify.md
+}
+
+# The build file's sections line names no section.
+v_agents_no_sections_line() {
+    sed 's/^just agents-section .*$/just agents-section/' guidance/cycles/build.md >guidance/cycles/build.md.new
+    mv guidance/cycles/build.md.new guidance/cycles/build.md
+    grep -qx 'just agents-section' guidance/cycles/build.md
+}
+
+# The verify file's sections line also names section 99, which AGENTS.md does not have.
+v_agents_unknown_section() {
+    sed 's/^\(just agents-section [0-9 ]*\)$/\1 99/' guidance/cycles/verify.md >guidance/cycles/verify.md.new
+    mv guidance/cycles/verify.md.new guidance/cycles/verify.md
+    grep -Eq '^just agents-section( [0-9]+)* 99$' guidance/cycles/verify.md
+}
+
+# Five rule lines come back under AGENTS.md's "During build" pointer, which stays in place.
+v_agents_rules_regrown() {
+    awk '
+        /^### During \*\*build\*\*/ { inbuild = 1; print; next }
+        inbuild && !done && text && /^$/ {
+            for (i = 0; i < 5; i++) print "- a rule"
+            done = 1
+        }
+        inbuild && !done && NF { text = 1 }
+        { print }' AGENTS.md >AGENTS.md.new
+    mv AGENTS.md.new AGENTS.md
+    test "$(grep -c '^- a rule$' AGENTS.md)" -eq 5
+}
+
+# 40,000 bytes more in the toolchain brief, which both cycles read: the cycle files stay as they are.
+v_agents_over_budget() {
+    awk 'BEGIN { for (i = 0; i < 6700; i++) print "# pad" }' >>guidance/toolchain-brief.md
+}
+
+run_case agents-missing-cycle-file agents 'agents: missing guidance/cycles/verify\.md' v_agents_missing_cycle_file
+run_case agents-no-sections-line agents 'has no "just agents-section" line' v_agents_no_sections_line
+run_case agents-unknown-section agents 'names section 99, which AGENTS\.md does not have' v_agents_unknown_section
+run_case agents-rules-regrown agents '"During build" holds rules again' v_agents_rules_regrown
+run_case agents-over-budget agents 'cold read is [0-9]+ bytes, over its 38000-byte budget' v_agents_over_budget
+run_control agents-control agents '^agents: build cold read [0-9]+ bytes in 4 files; verify cold read [0-9]+ bytes in 4 files$'
+
 # The gate pins its own compiler and asserts it is exactly 1.90.0; pointing it at
 # another toolchain must fail it. The control runs without the override.
 VIOLATION_ENV='MSRV_TOOLCHAIN=stable'

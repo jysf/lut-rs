@@ -53,6 +53,11 @@ fuzz:
 bench:
     cargo run --locked --release --manifest-path bench/Cargo.toml -- run
 
+# Print the named AGENTS.md sections whole, in order: the read a build or verify session gets (SPEC-030).
+# `just agents-section 5 6 11 12 13`. No argument exits 2; an unknown section exits 1.
+agents-section *SECTIONS:
+    sh ci/agents-section.sh {{SECTIONS}}
+
 # Show every gate red against a deliberate violation (REQUIRE_ALL=1 fails on a skip)
 gates-selftest:
     ./ci/gates-selftest.sh

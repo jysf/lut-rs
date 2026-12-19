@@ -3,7 +3,7 @@
 # ci/gates-selftest.sh all call this script, so a gate cannot drift from its proof.
 #
 #   ci/gates.sh <gate>      gates: fmt clippy test msrv nostd wasm-build wasm-test
-#                                  deny zero-deps package docs, or `all`; and `fuzz`, which is not
+#                                  deny zero-deps package docs agents, or `all`; and `fuzz`, which is not
 #                                  part of `all` because it takes 40 minutes; `fuzz-summary`, also
 #                                  not part of `all`, which judges a 24-hour run's stats records
 #                                  (SPEC-025); and `bench`, also not part of `all`, which needs
@@ -34,7 +34,7 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-GATES="fmt clippy test msrv nostd wasm-build wasm-test deny zero-deps package docs"
+GATES="fmt clippy test msrv nostd wasm-build wasm-test deny zero-deps package docs agents"
 
 # libFuzzer's -malloc_limit_mb for every fuzz target (DEC-014), and, in bytes, memory_bound's
 # single-allocation ceiling: one number, so the two cannot drift apart (SPEC-013).
@@ -750,6 +750,78 @@ gate_deny_dev() {
     printf 'deny: dev-dependencies checked as build-dependencies in a copy (%s tables)\n' "$dev_tables"
 }
 
+# The `agents` gate (SPEC-030): a build or verify session starts from guidance/cycles/<cycle>.md
+# instead of reading AGENTS.md whole, so the gate keeps that read small and named. For each cycle,
+# build then verify, it fails at the first of:
+#   - the cycle file is missing or unreadable;
+#   - the file has no line `just agents-section N [N ...]` (the first such line is the one used);
+#   - that line names a section AGENTS.md lacks;
+#   - AGENTS.md's §15 "During **<cycle>**" holds rules again: more than 4 non-blank lines after its
+#     heading, no pointer to the cycle file, or no heading at all;
+#   - the cycle's fixed read is over 38,000 bytes: the cycle file, the sections it names (printed by
+#     ci/agents-section.sh, the same script a session runs), the toolchain brief and the constraints.
+# Bytes are a proxy for tokens; the transcript probe at verify and ship measures the tokens.
+AGENTS_READ_BUDGET=38000
+
+agents_cycle() {
+    cycle=$1
+    file=guidance/cycles/$cycle.md
+    if [ ! -r "$file" ]; then
+        printf 'agents: missing %s\n' "$file" >&2
+        return 1
+    fi
+    line=$(grep -E '^just agents-section( [0-9]+)+$' "$file" | head -n 1 || true)
+    if [ -z "$line" ]; then
+        printf 'agents: %s has no "just agents-section" line\n' "$file" >&2
+        return 1
+    fi
+    # shellcheck disable=SC2086 # the line is "just agents-section" and numbers; the numbers are words
+    set -- ${line#just agents-section}
+    for n in "$@"; do
+        if ! grep -Eq "^## $n\\. " AGENTS.md; then
+            printf 'agents: %s names section %s, which AGENTS.md does not have\n' "$file" "$n" >&2
+            return 1
+        fi
+    done
+    # The subsection from its heading to the next ### or ## heading: non-blank lines after the
+    # heading, and whether one names the cycle file. Printed as "<found> <lines> <pointed>".
+    shape=$(awk -v cycle="$cycle" -v file="$file" '
+        $0 ~ "^### During \\*\\*" cycle "\\*\\*" { inside = 1; found = 1; next }
+        inside && /^##/ { inside = 0 }
+        inside && NF { lines++ }
+        inside && index($0, file) { pointed = 1 }
+        END { print found + 0, lines + 0, pointed + 0 }' AGENTS.md)
+    case $shape in
+        "1 "[0-4]" 1") ;;
+        *)
+            printf 'agents: AGENTS.md "During %s" holds rules again; they belong in %s\n' "$cycle" "$file" >&2
+            return 1
+            ;;
+    esac
+    sections_out=$(mktemp "${TMPDIR:-/tmp}/lut-rs-agents.XXXXXX")
+    sh ci/agents-section.sh "$@" >"$sections_out"
+    total=0
+    for f in "$file" "$sections_out" guidance/toolchain-brief.md guidance/constraints.yaml; do
+        size=$(wc -c <"$f" | tr -d ' ')
+        total=$((total + size))
+    done
+    rm -f "$sections_out"
+    if [ "$total" -gt "$AGENTS_READ_BUDGET" ]; then
+        printf 'agents: the %s cold read is %s bytes, over its %s-byte budget (SPEC-030)\n' \
+            "$cycle" "$total" "$AGENTS_READ_BUDGET" >&2
+        return 1
+    fi
+    agents_bytes=$total
+}
+
+gate_agents() {
+    agents_cycle build || return 1
+    build_bytes=$agents_bytes
+    agents_cycle verify || return 1
+    printf 'agents: build cold read %s bytes in 4 files; verify cold read %s bytes in 4 files\n' \
+        "$build_bytes" "$agents_bytes"
+}
+
 run_gate() {
     case $1 in
         fmt) run cargo fmt --check ;;
@@ -771,6 +843,7 @@ run_gate() {
         zero-deps) gate_zero_deps ;;
         package) gate_package ;;
         docs) gate_docs ;;
+        agents) gate_agents ;;
         fuzz) gate_fuzz ;;
         fuzz-summary) gate_fuzz_summary ;;
         bench) gate_bench ;;
