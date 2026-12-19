@@ -142,7 +142,7 @@ fills the truth.
 
 ### Amendment 2026-12-19 (lut-rs SPEC-030): the toolchain brief is a read the cycle file names
 
-In the lut-rs instance, the rule 5 text that sat in `AGENTS.md` "During build" and "During verify"
+In the lut-rs instance, `AGENTS.md` "During build" (which held the rule 5 text) and "During verify"
 moved into `guidance/cycles/build.md` and `guidance/cycles/verify.md`, so a cold build or verify
 session reads one short file in place of `AGENTS.md`. The coordinator's build and verify prompts
 name `guidance/cycles/<cycle>.md` as the first read, and the toolchain brief is one of the reads

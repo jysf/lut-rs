@@ -4,10 +4,10 @@ Read this file whole before anything else; it replaces reading `AGENTS.md`.
 
 Then write these sections of `AGENTS.md` to a file, and read that file whole with your file tool
 (not `cat`: a shell output filter can cut it). The command prints the file's path,
-`target/agents-section-5-6-11-12-13.md`:
+`target/agents-section-5-6-9-11-12-13.md`:
 
 ```sh
-just agents-section 5 6 11 12 13
+just agents-section 5 6 9 11 12 13
 ```
 
 Then read `guidance/toolchain-brief.md` and `guidance/constraints.yaml`.

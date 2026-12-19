@@ -235,6 +235,12 @@ be carried into `guidance/cycles/` by hand. The pointer left in §15 (Outputs) s
   cycle file, plus the output of `ci/agents-section.sh` for its named sections, plus
   `guidance/toolchain-brief.md`, plus `guidance/constraints.yaml`. Message:
   `agents: the <cycle> cold read is N bytes, over its 38000-byte budget (SPEC-030)`.
+- **The recipe prints (added at build):** the `agents-section` recipe in `app.just` is not the
+  line `sh ci/agents-section.sh --write {{SECTIONS}}`. Message:
+  `agents: the agents-section recipe does not write the sections to a file (SPEC-030)`.
+- **The written file differs (added at build):** the file `--write` produces is not byte for byte
+  the sections the gate measured. Message:
+  `agents: the <cycle> sections file is not the sections read (SPEC-030)`.
 
 On a pass it prints
 `agents: build cold read N bytes in 4 files; verify cold read N bytes in 4 files`. The two cycles
@@ -304,12 +310,19 @@ six pass.
   `guidance/cycles/verify.md`.
   - Pattern: `names section 99, which AGENTS.md does not have`.
   - Nearest wrong behaviour: a gate that checks only the first number.
-- **`agents-rules-regrown`** (`agents`): inserts five non-blank lines (`- a rule`) after the
-  pointer under §15 "During **build**" in `AGENTS.md`.
+- **`agents-rules-regrown`** (`agents`): inserts two non-blank lines (`- a rule`) after the
+  pointer under §15 "During **build**" in `AGENTS.md`: the pointer's three lines plus two is five,
+  one over the limit of four (round 2; round 1 inserted five).
   - Pattern: `"During build" holds rules again`.
-  - Nearest wrong behaviour: a gate that only checks the pointer path is present.
-- **`agents-over-budget`** (`agents`): appends 40,000 bytes of comment lines (`# pad`) to
-  `guidance/toolchain-brief.md`.
+  - Nearest wrong behaviour: a gate that only checks the pointer path is present, or a limit of 5
+    to 7.
+- **`agents-pointer-removed`** (`agents`, added in round 2): deletes `guidance/cycles/build.md`
+  from the "During **build**" pointer line, leaving the line.
+  - Pattern: `"During build" holds rules again`.
+  - Nearest wrong behaviour: a gate that counts lines and never looks for the path.
+- **`agents-over-budget`** (`agents`): appends to `guidance/toolchain-brief.md` exactly the bytes
+  that take the larger cycle read to 38,001, computed in the setup from the unchanged tree (round 2;
+  round 1 padded 40,000 bytes).
   - Pattern: `cold read is [0-9]+ bytes, over its 38000-byte budget`.
   - Nearest wrong behaviour: a budget that counts the cycle file alone.
 - **`agents-recipe-prints`** (`agents`, added at build): the recipe calls the script without
@@ -323,10 +336,12 @@ six pass.
 
 **Not self-test cases, run by the builder and recorded in the handback:**
 - `just agents-section` with no arguments exits 2.
-- `just agents-section 6 99` prints §6 and then exits 1.
-- `just agents-section 15` prints §15 including the two pointers.
+- `just agents-section 6 99` prints the `no section 99` error, removes the partial file, writes
+  nothing and exits 1.
+- `just agents-section 15` writes `target/agents-section-15.md`, which holds §15 including the
+  two pointers, and prints one line naming it.
 
-**Where they run:** all six cases run on the host and in CI, offline. They need only sh, awk and
+**Where they run:** all the cases run on the host and in CI, offline. They need only sh, awk and
 the repository, with no prerequisite to skip on.
 
 ## Round 2 (verify round-1 punch list, HANDOFF-085)
