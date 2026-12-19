@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-17
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-029
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 4717093               # REAL combined count — what cost-audit reads
+  estimated_usd: 1.02              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 37
+  branch: feat/spec-029-deny-dev-dependencies
+  pr: https://github.com/jysf/lut-rs/pull/150
+  completed_at: 2026-12-17         # YYYY-MM-DD
+  notes: "Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (42 messages deduped by message.id, max output each: input 86, cache creation 134,602 (all 5m), cache read 4,559,748, output 22,657), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (134,682) not used; duration from the Agent result (2,247,262 ms). PR opened by the orchestrator. Orchestrator reran the deny and package gates on rustc 1.100.1 and cargo-deny 0.19.9: both pass, deny logs (0 tables)."
+  synced_at: 2026-12-17
 ---
 
 # HANDOFF-080: Deny gate checks dev-dependency licences
@@ -148,9 +148,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
+- **Branch / PR:** `feat/spec-029-deny-dev-dependencies` (pushed; no PR opened)
+- **Completed at:** 2026-12-17
+- **All acceptance criteria met?** yes
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
 
 ### Cost self-report
@@ -159,30 +159,41 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator re-sums from the transcript)
+- **Estimated USD:** null
+- **Duration (minutes):** about 60, most of it the 30-minute self-test
+- **Source of the number:** none available to the build session; basis `transcript`
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none (DEC-001's Neutral consequence amended, as the spec says)
 - **Deviations from spec:**
-  - [list]
+  - None from the spec. Two notes:
+    - The rewrite uses `sed -E` rather than awk: `awk -v` processes the backslashes in the header regex, which broke the match (first attempt, caught by the new cases).
+    - The "already has build-dependencies" refusal fires whenever the manifest has such a header, even with no dev-dependency, as the spec words it. The spec that first adds a build dependency will have to merge or relax it.
+  - Gates: `just gates` exit 0 (deny logs `(0 tables)`), `just gates-selftest` 66 passed, 0 failed, 0 skipped, `just validate` and `just decisions-index --check` clean.
+  - Existing tests or self-test cases edited: none. `package_files_no_readme` now calls a shared `copy_tree`, with the same tar excludes and messages.
+  - Red evidence (new cases run alone against the unchanged gate, commit af07e89): `licence-dev`, `licence-dev-target`, `licence-dev-dotted`, `deny-dev-with-build-deps`, `deny-dev-unhandled-form` each "gate 'deny' passed on the violation"; `deny-dev-control` and `deny-dev-permissive` "the log does not match" their patterns.
+  - Nearest wrong behaviour (each built in a scratch copy, its case run alone, then discarded):
+    - header rewrite for exact `[dev-dependencies]` only: `licence-dev-target` FAIL (the unpromoted-form refusal fires instead of the dev note);
+    - rewrite with no `.<name>` suffix: `licence-dev-dotted` FAIL (same);
+    - no build-dependencies refusal: `deny-dev-with-build-deps` FAIL (cargo: duplicate key `[build-dependencies]`);
+    - no leftover-form check: `deny-dev-unhandled-form` FAIL (gate passed);
+    - fail on any dev-dependency: `deny-dev-permissive` FAIL (gate did not pass).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Record a signal at ship if `fuzz/` and `bench/` should get the deny check (spec Non-Goals).
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material. The spec's probes reproduced exactly.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Test the sed/awk regex quoting on a header before wiring it in; awk -v ate the backslashes.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -190,7 +201,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — none
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

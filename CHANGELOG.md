@@ -10,6 +10,7 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 
 ### Fixed
 
+- The licence check now covers dev-dependencies too: cargo-deny skips them, so the gate also checks a copy of the manifest with them renamed to build-dependencies, and it refuses manifests it cannot rename safely (DEC-001, SPEC-029).
 - The release checks now fail when a published file is packaged only because cargo adds it on its own (`readme`, `license-file`) rather than because `include` names it, and when crate docs link to a repository-relative path that would break on docs.rs (SPEC-028).
 - The benchmark gate no longer fails when `parse_65` runs slower only because unchanged code moved in the binary: its speed is now reported, not gated, and its output is still checked (DEC-010, PATCH-002).
 - The benchmark gate's self-test no longer fails when a third path happens to run slower, and it now shows the comparison table when it fails (PATCH-002).

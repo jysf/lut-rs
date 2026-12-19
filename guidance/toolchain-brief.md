@@ -39,7 +39,7 @@ tooling may use `std`.
 
 ## Installed test/dev utilities (don't re-add)
 
-None yet. Each dev-dependency is added by the spec that first needs it, with a DEC.
+None yet. Each dev-dependency is added by the spec that first needs it, with a DEC. The `deny` gate checks its licences (SPEC-029).
 
 ## Fuzzing (SPEC-010, DEC-010, DEC-014)
 
@@ -135,7 +135,7 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
 
 - `f32::floor`, `round`, `trunc` and `mul_add` do not exist in `core`; use the cast-based idioms from DEC-006.
 - `str::parse::<f32>` accepts `nan`, `inf`, `+`, `5.` and `007`; use the crate's own number grammar (DEC-005).
-- `cargo deny` (0.19.9) does not check *dev*-dependency licences at all (answered in `guidance/questions.yaml`, details in `deny.toml`): the spec that adds the first dev-dependency must review its licences by hand or extend the `deny` gate.
+- `cargo deny` (0.19.9) does not check *dev*-dependency licences on its own (answered in `guidance/questions.yaml`, details in `deny.toml`). The `deny` gate checks them through a copy of the tree with the dev-dependency tables promoted to build-dependency tables (SPEC-029), so a dev-dependency needs no hand review of its licences. The gate refuses, and fails, when the manifest already has build-dependencies.
 - On the author's machine Homebrew `rustc` precedes the rustup proxies in `PATH`, so `cargo +1.90.0` fails and `rustup run` can pick the wrong compiler; put `~/.cargo/bin` (or the toolchain's own `bin`) first. `rust-toolchain.toml` and the gate script handle this in CI; locally put the toolchain's own `bin` first (e.g. `PATH=$HOME/.rustup/toolchains/stable-<host>/bin:$PATH`). `ci/gates.sh msrv` finds 1.90.0 itself with `rustup which`.
 - The gates are `ci/gates.sh <gate>`; `just gates-selftest` shows each red (`REQUIRE_ALL=1` fails on a skip). `wasm-test` runs the test binaries on `wasm32-wasip1` under `wasmtime`; a failed assert there aborts the module rather than printing a normal test failure.
 - Check size limits before allocating, and use checked arithmetic for `size^3 * 3`.
