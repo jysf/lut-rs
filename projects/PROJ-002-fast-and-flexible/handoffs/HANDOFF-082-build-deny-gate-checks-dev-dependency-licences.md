@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                    # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  tokens_total: 3284657               # REAL combined count — what cost-audit reads
+  estimated_usd: 0.73              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 31
   branch: feat/spec-029-deny-dev-dependencies
-  pr: null
+  pr: https://github.com/jysf/lut-rs/pull/150
   completed_at: 2026-12-18             # YYYY-MM-DD
-  notes: "Round 2 build. licence-dev-two-tables already passes against the round-1 gate (its sed renames every header), so it is a regression guard, shown red against a first-header-only scratch gate. Self-test 70 of 70."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Round-2 rework for the verify round-1 punch list. Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (35 messages deduped by message.id, max output each: input 72, cache creation 108,141 (all 5m), cache read 3,161,844, output 14,600), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (109,158) not used; duration from the Agent result (1,865,233 ms). licence-dev-two-tables and deny-dev-checkout-untouched were green against the round-1 gate and shown red against scratch mutants (first-header-only rename; a gate that rewrites the checkout). gates-selftest 70 passed. Orchestrator reran punch item 1 input: the refusal now fires."
+  synced_at: 2026-12-18
 ---
 
 # HANDOFF-082: Deny gate checks dev-dependency licences (rework, round 2)

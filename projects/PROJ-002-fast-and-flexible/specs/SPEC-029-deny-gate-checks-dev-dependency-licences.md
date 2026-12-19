@@ -7,7 +7,7 @@
 task:
   id: SPEC-029
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: S                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 34
       recorded_at: 2026-12-18
       notes: "Verify round 1 at bb41240: PUNCH LIST, 3 items (1 code+tests, 2 tests). tokens_total is null here: the verify session cannot read its own transcript totals, and the orchestrator re-sums it from the transcript per docs/cost-tracking.md. just gates exit 0; just gates-selftest 66 passed, 0 failed, 0 skipped; just validate, decisions-index --check and decisions-audit --changed main exit 0; CI deny job logs (0 tables). Orchestrator re-sum from the verifier transcript (49 messages deduped by message.id, max output each: input 98, cache creation 150,702 (all 5m), cache read 5,604,908, output 35,614), priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok); subagent_tokens (152,586) not used; duration from the Agent result (2,047,850 ms). Orchestrator reproduced punch item 1 (an all-MIT manifest with `[build-dependencies] # for build.rs` and `[dev-dependencies]`: duplicate key, gate blames a dev-dependency)."
+    - cycle: build
+      handoff: HANDOFF-082
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 3284657
+      estimated_usd: 0.73
+      duration_minutes: 31
+      recorded_at: 2026-12-18
+      notes: "Round-2 rework for the verify round-1 punch list. Re-summed by the orchestrator from the builder transcript per docs/cost-tracking.md (35 messages deduped by message.id, max output each: input 72, cache creation 108,141 (all 5m), cache read 3,161,844, output 14,600), priced at claude-sonnet-5-5 list rates ($2 in / $10 out / $2.50 5m-write / $0.10 cache-read per MTok); subagent_tokens (109,158) not used; duration from the Agent result (1,865,233 ms). licence-dev-two-tables and deny-dev-checkout-untouched were green against the round-1 gate and shown red against scratch mutants (first-header-only rename; a gate that rewrites the checkout). gates-selftest 70 passed. Orchestrator reran punch item 1 input: the refusal now fires."
   totals:
-    tokens_total: 10508415
-    estimated_usd: 3.61
-    session_count: 2
+    tokens_total: 13793072
+    estimated_usd: 4.34
+    session_count: 3
 ---
 
 # SPEC-029: Deny gate checks dev-dependency licences
