@@ -621,6 +621,19 @@ run_case agents-no-sections-line agents 'has no "just agents-section" line' v_ag
 run_case agents-unknown-section agents 'names section 99, which AGENTS\.md does not have' v_agents_unknown_section
 run_case agents-rules-regrown agents '"During build" holds rules again' v_agents_rules_regrown
 run_case agents-over-budget agents 'cold read is [0-9]+ bytes, over its 38000-byte budget' v_agents_over_budget
+v_agents_recipe_prints() {
+    sed 's|^    sh ci/agents-section.sh --write {{SECTIONS}}$|    sh ci/agents-section.sh {{SECTIONS}}|' app.just >app.just.new
+    mv app.just.new app.just
+    ! grep -q -- '--write {{SECTIONS}}' app.just
+}
+v_agents_write_differs() {
+    # The written file drops its last line; stdout is unchanged.
+    sed 's|^    if ! sh ci/agents-section.sh "\$@" >"\$out"; then$|    if ! sh ci/agents-section.sh "$@" \| sed '"'"'$d'"'"' >"$out"; then|' ci/agents-section.sh >ci/agents-section.sh.new
+    mv ci/agents-section.sh.new ci/agents-section.sh
+    grep -q "sed '\$d'" ci/agents-section.sh
+}
+run_case agents-recipe-prints agents 'the agents-section recipe does not write the sections to a file' v_agents_recipe_prints
+run_case agents-write-differs agents 'the build sections file is not the sections read' v_agents_write_differs
 run_control agents-control agents '^agents: build cold read [0-9]+ bytes in 4 files; verify cold read [0-9]+ bytes in 4 files$'
 
 # The gate pins its own compiler and asserts it is exactly 1.90.0; pointing it at

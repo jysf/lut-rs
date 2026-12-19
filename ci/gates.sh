@@ -800,6 +800,14 @@ agents_cycle() {
     esac
     sections_out=$(mktemp "${TMPDIR:-/tmp}/lut-rs-agents.XXXXXX")
     sh ci/agents-section.sh "$@" >"$sections_out"
+    # The session reads the file `just agents-section` writes, not stdout (a shell output filter can
+    # cut stdout), so that file must hold exactly the bytes measured here.
+    written=$(sh ci/agents-section.sh --write "$@" | sed -n 's/^agents-section: wrote \([^ ]*\) .*/\1/p')
+    if [ -z "$written" ] || ! cmp -s "$written" "$sections_out"; then
+        rm -f "$sections_out"
+        printf 'agents: the %s sections file is not the sections read (SPEC-030)\n' "$cycle" >&2
+        return 1
+    fi
     total=0
     for f in "$file" "$sections_out" guidance/toolchain-brief.md guidance/constraints.yaml; do
         size=$(wc -c <"$f" | tr -d ' ')
@@ -815,6 +823,11 @@ agents_cycle() {
 }
 
 gate_agents() {
+    # Sessions run the recipe; a recipe that prints the sections puts them through the output filter.
+    if ! grep -qx '    sh ci/agents-section.sh --write {{SECTIONS}}' app.just; then
+        echo 'agents: the agents-section recipe does not write the sections to a file (SPEC-030)' >&2
+        return 1
+    fi
     agents_cycle build || return 1
     build_bytes=$agents_bytes
     agents_cycle verify || return 1

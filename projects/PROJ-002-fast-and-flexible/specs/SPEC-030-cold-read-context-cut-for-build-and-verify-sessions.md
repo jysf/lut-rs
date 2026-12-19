@@ -7,7 +7,7 @@
 task:
   id: SPEC-030
   type: story                      # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -69,11 +69,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 16000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-084
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4451329
+      estimated_usd: 1.01
+      duration_minutes: 29
+      recorded_at: 2026-12-19
+      notes: "Build done; tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id). Edited docs/decisions/DEC-004-subagent-execution-mode.md, the delegation DEC, because decisions/DEC-004 is the public data model. After the handback the orchestrator changed just agents-section to write its sections to a file (rtk cut its printed output) and added two self-test cases: 78 of 78 pass."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 4451329
+    estimated_usd: 1.01
+    session_count: 1
 ---
 
 # SPEC-030: Cold-read context cut for build and verify sessions
@@ -184,8 +194,13 @@ be carried into `guidance/cycles/` by hand. The pointer left in §15 (Outputs) s
 - No other section changes.
 
 **`app.just`:** a new recipe, `agents-section *SECTIONS`.
-- It prints each named `## N.` section of `AGENTS.md` whole, in the order given: from its heading
-  through the line before the next `## ` heading, or to end of file.
+- It writes each named `## N.` section of `AGENTS.md` whole, in the order given (from its heading
+  through the line before the next `## ` heading, or to end of file), to
+  `target/agents-section-N-N.md`, and prints one line naming that file. The cycle files tell the
+  session to read that file with its file tool. *Amended at build, 2026-12-19:* the design had the
+  recipe print the sections, but the probe found a shell output filter (rtk, on the user's machine)
+  cut `just agents-section 5 6 11 12 13` to its first lines, so a session would miss rules. A file
+  read is not filtered. `ci/agents-section.sh` without `--write` still prints, for the gate.
 - **No arguments:** prints `usage: just agents-section N [N ...]` to stderr and exits 2.
 - **A number with no section:** prints `agents-section: AGENTS.md has no section N` to stderr and
   exits 1. Sections before it are still printed.
@@ -245,17 +260,17 @@ the template itself should ship per-cycle read files (Notes).
 - [ ] **No rule lost.** Every bullet and numbered item of the two moved bodies is in a cycle file,
   and `AGENTS.md` has no other text change beyond §15's two pointers and the §17 line
   (`git diff origin/main -- AGENTS.md` shows only those).
-- [ ] **`just agents-section`:** prints each named section whole, exits 2 with usage and no
-  arguments, and exits 1 naming an unknown section.
+- [ ] **`just agents-section`:** writes each named section whole to the file it names, exits 2
+  with usage and no arguments, and exits 1 naming an unknown section, leaving no file.
 - [ ] **The `agents` gate** passes on the tree and fails for each named cause (Failing Tests).
 - [ ] **Measured token cut (basis: transcript).** After the build, the orchestrator repeats the
   probe: a fresh Sonnet 5.5 session reads, whole and one per message, `guidance/cycles/build.md`,
-  the output of `just agents-section 5 6 11 12 13`, `guidance/toolchain-brief.md` and
+  the file `just agents-section 5 6 11 12 13` writes, `guidance/toolchain-brief.md` and
   `guidance/constraints.yaml`; then the same for verify. Each cycle's fixed read must be at most
   **20,000 tokens**, down from 36,529 (at least 45% less). The figures go into this spec's
   Reflection and the build PR.
-- [ ] **No regressions:** `just gates` passes with the new gate, `just gates-selftest` passes (76
-  cases: 70 before this spec and 6 new), `just validate` passes, and
+- [ ] **No regressions:** `just gates` passes with the new gate, `just gates-selftest` passes (78
+  cases: 70 before this spec, 6 new and 2 added at build for the written file), `just validate` passes, and
   `just decisions-index --check` is up to date.
 
 ## Failing Tests
@@ -287,6 +302,12 @@ six pass.
   `guidance/toolchain-brief.md`.
   - Pattern: `cold read is [0-9]+ bytes, over its 38000-byte budget`.
   - Nearest wrong behaviour: a budget that counts the cycle file alone.
+- **`agents-recipe-prints`** (`agents`, added at build): the recipe calls the script without
+  `--write`, so the sections go through the output filter again.
+  - Pattern: `the agents-section recipe does not write the sections to a file`.
+- **`agents-write-differs`** (`agents`, added at build): the written file drops its last line.
+  - Pattern: `the build sections file is not the sections read`.
+  - Nearest wrong behaviour: a gate that measures stdout and never looks at the file.
 - **`agents-control`** (`run_control`, `agents`): the unchanged tree.
   - Pattern: `^agents: build cold read [0-9]+ bytes in 4 files; verify cold read [0-9]+ bytes in 4 files$`.
 

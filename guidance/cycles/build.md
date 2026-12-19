@@ -2,7 +2,9 @@
 
 Read this file whole before anything else; it replaces reading `AGENTS.md`.
 
-Then read these sections of `AGENTS.md` (this prints them whole):
+Then write these sections of `AGENTS.md` to a file, and read that file whole with your file tool
+(not `cat`: a shell output filter can cut it). The command prints the file's path,
+`target/agents-section-5-6-11-12-13.md`:
 
 ```sh
 just agents-section 5 6 11 12 13
