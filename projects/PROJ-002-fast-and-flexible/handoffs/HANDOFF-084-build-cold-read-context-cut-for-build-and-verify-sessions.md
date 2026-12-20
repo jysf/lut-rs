@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-18
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-030
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 4451329            # REAL combined count — what cost-audit reads
+  estimated_usd: 1.01               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 29
+  branch: feat/spec-030-cold-read-cut
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-19         # YYYY-MM-DD
+  notes: "Build done; tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id). Edited docs/decisions/DEC-004-subagent-execution-mode.md, the delegation DEC, because decisions/DEC-004 is the public data model. After the handback the orchestrator changed just agents-section to write its sections to a file (rtk cut its printed output) and added two self-test cases: 78 of 78 pass."
+  synced_at: 2026-12-19
 ---
 
 # HANDOFF-084: Cold-read context cut for build and verify sessions (build)
@@ -154,49 +154,73 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-030-cold-read-cut`, pushed; no PR opened (the coordinator opens it).
+- **Completed at:** 2026-12-19
+- **All acceptance criteria met?** yes, except the measured token cut, which the coordinator runs
+  after the build.
+- **Commits:**
+  - `1a431fe` test(SPEC-030): agents gate, agents-section script and six self-test cases
+  - `b6a31a3` feat(SPEC-030): move §15 build and verify rules into guidance/cycles/
+  - the handback commit that carries this section.
+- **Red evidence:**
+  - Before the gate existed: all six cases failed. The five violation cases reported "control did not
+    pass on the unmodified copy" and `agents-control` reported "gate 'agents' did not pass". The log
+    was the gate's usage line, because `agents` is an unknown gate (exit 2).
+  - Gate added, before the move: all six still failed. Every control stopped at
+    `agents: missing guidance/cycles/build.md`, so no violation was applied.
+  - After the move: all six pass.
+- **Nearest-wrong runs** (a wrong gate in a scratch copy; each caught by its case, then discarded):
+  - build file only: `agents-missing-cycle-file` FAIL (gate passed on the violation); `agents-unknown-section` also FAIL
+  - line regex accepting no numbers: `agents-no-sections-line` FAIL
+  - only the first section number checked: `agents-unknown-section` FAIL
+  - pointer path only, no line count: `agents-rules-regrown` FAIL
+  - cycle file alone counted for the budget: `agents-over-budget` FAIL
+  - in each run the other cases passed.
+- **Verbatim `diff`:** the body of "During **build**" and of "During **verify**" at `origin/main`
+  (heading to next `###`, outer blank lines trimmed) against the rules section of each cycle file:
+  both identical, no output from `diff`. No moved line refers to "this section".
+- **Fixed read (the gate's pass line):** `agents: build cold read 34555 bytes in 4 files; verify cold
+  read 31687 bytes in 4 files` (budget 38000).
+- **Checks:** `just gates` passed (12 gates including `agents`). `just gates-selftest` with
+  `REQUIRE_ALL=1`: 76 passed, 0 failed, 0 skipped (log
+  `/private/tmp/claude-501/s/948065006017/scratchpad/build030/selftest.log`). `just validate` and
+  `just decisions-index --check` pass. `just agents-section` with no arguments exits 2; `6 99`
+  prints §6 then exits 1 naming section 99; `15` prints §15 with both pointers.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null: left for the orchestrator to re-sum from the transcript.
+- **Estimated USD:** null
+- **Duration (minutes):** about 50, most of it the self-test run
+- **Source of the number:** none available to the builder
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - *Orchestrator, after the handback (2026-12-19):* the token probe showed rtk on the user's
+    machine cut `just agents-section` output to its first lines. The recipe now runs
+    `ci/agents-section.sh --write`, which writes `target/agents-section-N-N.md` and prints its
+    path, and both cycle files say to read that file with the file tool. The `agents` gate checks
+    the recipe writes and the file equals the bytes it measures; `agents-recipe-prints` and
+    `agents-write-differs` show each red. 78 of 78 self-test cases pass; build read 34,710 bytes,
+    verify 31,837.
+  - The prompt's file list names `decisions/DEC-004-*.md`, but that file is the public data model.
+    The delegation decision with rule 5 is `docs/decisions/DEC-004-subagent-execution-mode.md`, so
+    the dated amendment went there. `decisions/INDEX.md` needed no change.
+  - Two commits for the build, with the handback in a third, so the red state is on record.
+- **Follow-up work identified:** the signal `template-per-cycle-read-files` at ship, as the spec says.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Which DEC-004: two files carry that id, and only the one under `docs/decisions/` is about delegation.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Nothing material; the scratch harness for the six cases saved a full self-test run.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — fidelity

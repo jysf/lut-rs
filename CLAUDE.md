@@ -2,7 +2,11 @@
 
 This project uses `AGENTS.md` as the single source of truth for agent instructions.
 
-**Please read `/AGENTS.md` now.** It contains:
+**A build or verify session** reads the cycle file its prompt names instead of `AGENTS.md`:
+`/guidance/cycles/build.md` or `/guidance/cycles/verify.md`. Read it whole, first; it names the
+`AGENTS.md` sections, the toolchain brief and the constraints to read next (SPEC-030).
+
+**Every other session: please read `/AGENTS.md` now.** It contains:
 - The work hierarchy (Repo → Project → Stage → Spec → Cycle)
 - Tech stack and versions
 - Build, test, and run commands

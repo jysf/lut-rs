@@ -7,19 +7,19 @@
 task:
   id: SPEC-030
   type: story                      # epic | story | task | bug | chore
-  cycle: design                    # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -69,11 +69,51 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 16000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-084
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4451329
+      estimated_usd: 1.01
+      duration_minutes: 29
+      recorded_at: 2026-12-19
+      notes: "Build done; tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id). Edited docs/decisions/DEC-004-subagent-execution-mode.md, the delegation DEC, because decisions/DEC-004 is the public data model. After the handback the orchestrator changed just agents-section to write its sections to a file (rtk cut its printed output) and added two self-test cases: 78 of 78 pass."
+    - cycle: verify
+      handoff: HANDOFF-085
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 6367519
+      estimated_usd: 3.64
+      duration_minutes: 28
+      recorded_at: 2026-12-19
+      notes: "Verify round 1 at 0bd6b3d: PUNCH LIST, 5 items. tokens_total re-summed by the orchestrator from the transcript; duration from the harness (28 minutes). Main finding: the agents gate has no CI job and the self-test that holds its only CI run is skipped on docs-only PRs, which is every PR that touches AGENTS.md or guidance/ alone. Verify's read also misses AGENTS.md section 16 (confidence below 0.6) and section 9 (timeline markers)."
+    - cycle: build
+      handoff: HANDOFF-086
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 6489340
+      estimated_usd: 1.24
+      duration_minutes: 35
+      recorded_at: 2026-12-19
+      notes: "Round 2 build. tokens_total re-summed by the orchestrator from the full transcript (the builder reported a 5,928,769 floor); duration from the harness. Self-test 79 of 79. The orchestrator then fixed the app.just recipe comment example to 5 6 9 11 12 13."
+    - cycle: verify
+      handoff: HANDOFF-087
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4476109
+      estimated_usd: 2.63
+      duration_minutes: 27
+      recorded_at: 2026-12-19
+      notes: "Verify round 2 at 9e6ab42: APPROVED. Orchestrator re-summed the full subagent transcript (40 message ids, largest output_tokens each; the verifier reported a 3,924,192 floor taken before its handback commit) at Opus 5.5 rates. Duration is the harness figure (1,607,657 ms)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 21784297
+    estimated_usd: 8.52
+    session_count: 4
 ---
 
 # SPEC-030: Cold-read context cut for build and verify sessions
@@ -184,8 +224,13 @@ be carried into `guidance/cycles/` by hand. The pointer left in §15 (Outputs) s
 - No other section changes.
 
 **`app.just`:** a new recipe, `agents-section *SECTIONS`.
-- It prints each named `## N.` section of `AGENTS.md` whole, in the order given: from its heading
-  through the line before the next `## ` heading, or to end of file.
+- It writes each named `## N.` section of `AGENTS.md` whole, in the order given (from its heading
+  through the line before the next `## ` heading, or to end of file), to
+  `target/agents-section-N-N.md`, and prints one line naming that file. The cycle files tell the
+  session to read that file with its file tool. *Amended at build, 2026-12-19:* the design had the
+  recipe print the sections, but the probe found a shell output filter (rtk, on the user's machine)
+  cut `just agents-section 5 6 11 12 13` to its first lines, so a session would miss rules. A file
+  read is not filtered. `ci/agents-section.sh` without `--write` still prints, for the gate.
 - **No arguments:** prints `usage: just agents-section N [N ...]` to stderr and exits 2.
 - **A number with no section:** prints `agents-section: AGENTS.md has no section N` to stderr and
   exits 1. Sections before it are still printed.
@@ -210,6 +255,12 @@ be carried into `guidance/cycles/` by hand. The pointer left in §15 (Outputs) s
   cycle file, plus the output of `ci/agents-section.sh` for its named sections, plus
   `guidance/toolchain-brief.md`, plus `guidance/constraints.yaml`. Message:
   `agents: the <cycle> cold read is N bytes, over its 38000-byte budget (SPEC-030)`.
+- **The recipe prints (added at build):** the `agents-section` recipe in `app.just` is not the
+  line `sh ci/agents-section.sh --write {{SECTIONS}}`. Message:
+  `agents: the agents-section recipe does not write the sections to a file (SPEC-030)`.
+- **The written file differs (added at build):** the file `--write` produces is not byte for byte
+  the sections the gate measured. Message:
+  `agents: the <cycle> sections file is not the sections read (SPEC-030)`.
 
 On a pass it prints
 `agents: build cold read N bytes in 4 files; verify cold read N bytes in 4 files`. The two cycles
@@ -245,17 +296,17 @@ the template itself should ship per-cycle read files (Notes).
 - [ ] **No rule lost.** Every bullet and numbered item of the two moved bodies is in a cycle file,
   and `AGENTS.md` has no other text change beyond §15's two pointers and the §17 line
   (`git diff origin/main -- AGENTS.md` shows only those).
-- [ ] **`just agents-section`:** prints each named section whole, exits 2 with usage and no
-  arguments, and exits 1 naming an unknown section.
+- [ ] **`just agents-section`:** writes each named section whole to the file it names, exits 2
+  with usage and no arguments, and exits 1 naming an unknown section, leaving no file.
 - [ ] **The `agents` gate** passes on the tree and fails for each named cause (Failing Tests).
 - [ ] **Measured token cut (basis: transcript).** After the build, the orchestrator repeats the
   probe: a fresh Sonnet 5.5 session reads, whole and one per message, `guidance/cycles/build.md`,
-  the output of `just agents-section 5 6 11 12 13`, `guidance/toolchain-brief.md` and
+  the file `just agents-section 5 6 11 12 13` writes, `guidance/toolchain-brief.md` and
   `guidance/constraints.yaml`; then the same for verify. Each cycle's fixed read must be at most
   **20,000 tokens**, down from 36,529 (at least 45% less). The figures go into this spec's
   Reflection and the build PR.
-- [ ] **No regressions:** `just gates` passes with the new gate, `just gates-selftest` passes (76
-  cases: 70 before this spec and 6 new), `just validate` passes, and
+- [ ] **No regressions:** `just gates` passes with the new gate, `just gates-selftest` passes (78
+  cases: 70 before this spec, 6 new and 2 added at build for the written file), `just validate` passes, and
   `just decisions-index --check` is up to date.
 
 ## Failing Tests
@@ -279,24 +330,94 @@ six pass.
   `guidance/cycles/verify.md`.
   - Pattern: `names section 99, which AGENTS.md does not have`.
   - Nearest wrong behaviour: a gate that checks only the first number.
-- **`agents-rules-regrown`** (`agents`): inserts five non-blank lines (`- a rule`) after the
-  pointer under §15 "During **build**" in `AGENTS.md`.
+- **`agents-rules-regrown`** (`agents`): inserts two non-blank lines (`- a rule`) after the
+  pointer under §15 "During **build**" in `AGENTS.md`: the pointer's three lines plus two is five,
+  one over the limit of four (round 2; round 1 inserted five).
   - Pattern: `"During build" holds rules again`.
-  - Nearest wrong behaviour: a gate that only checks the pointer path is present.
-- **`agents-over-budget`** (`agents`): appends 40,000 bytes of comment lines (`# pad`) to
-  `guidance/toolchain-brief.md`.
+  - Nearest wrong behaviour: a gate that only checks the pointer path is present, or a limit of 5
+    to 7.
+- **`agents-pointer-removed`** (`agents`, added in round 2): deletes `guidance/cycles/build.md`
+  from the "During **build**" pointer line, leaving the line.
+  - Pattern: `"During build" holds rules again`.
+  - Nearest wrong behaviour: a gate that counts lines and never looks for the path.
+- **`agents-over-budget`** (`agents`): appends to `guidance/toolchain-brief.md` exactly the bytes
+  that take the larger cycle read to 38,001, computed in the setup from the unchanged tree (round 2;
+  round 1 padded 40,000 bytes).
   - Pattern: `cold read is [0-9]+ bytes, over its 38000-byte budget`.
   - Nearest wrong behaviour: a budget that counts the cycle file alone.
+- **`agents-recipe-prints`** (`agents`, added at build): the recipe calls the script without
+  `--write`, so the sections go through the output filter again.
+  - Pattern: `the agents-section recipe does not write the sections to a file`.
+- **`agents-write-differs`** (`agents`, added at build): the written file drops its last line.
+  - Pattern: `the build sections file is not the sections read`.
+  - Nearest wrong behaviour: a gate that measures stdout and never looks at the file.
 - **`agents-control`** (`run_control`, `agents`): the unchanged tree.
   - Pattern: `^agents: build cold read [0-9]+ bytes in 4 files; verify cold read [0-9]+ bytes in 4 files$`.
 
 **Not self-test cases, run by the builder and recorded in the handback:**
 - `just agents-section` with no arguments exits 2.
-- `just agents-section 6 99` prints §6 and then exits 1.
-- `just agents-section 15` prints §15 including the two pointers.
+- `just agents-section 6 99` prints the `no section 99` error, removes the partial file, writes
+  nothing and exits 1.
+- `just agents-section 15` writes `target/agents-section-15.md`, which holds §15 including the
+  two pointers, and prints one line naming it.
 
-**Where they run:** all six cases run on the host and in CI, offline. They need only sh, awk and
+**Where they run:** all the cases run on the host and in CI, offline. They need only sh, awk and
 the repository, with no prerequisite to skip on.
+
+## Round 2 (verify round-1 punch list, HANDOFF-085)
+
+Verify round 1 returned five items. The user chose to fix all five (2026-12-19). Each item, its
+input and its fix:
+
+1. **The `agents` gate has no CI job** (code, CI). `.github/workflows/ci.yml` runs every other
+   `all` gate as its own job; `agents` runs only inside the self-test, which
+   `ci/slow-gates-needed.sh` skips on docs-only pull requests. Input: a pull request that adds two
+   rule lines under §15 "During build", or 4 KB to `guidance/toolchain-brief.md`, goes green
+   without the gate running.
+   - **Fix:** a job `agents` named `gate agents (build and verify cold reads)`, `runs-on:
+     ubuntu-latest`, with a pinned checkout like the other jobs and one step,
+     `./ci/gates.sh agents`. It needs no Rust toolchain and no `needs:`, and runs on every change
+     (DEC-012: one definition, run the same way locally and in CI).
+   - The user adds the check name to the `main` ruleset's required checks after merge; the
+     builder does not touch repository settings.
+   - The Non-Goals line on workflows is narrowed: this one job is in scope.
+2. **Two rules the reads miss** (text). §16's verify-phase rule (a referenced decision below
+   confidence 0.6 is a yellow flag) and §9's timeline markers (`[~]`, `[x]`, `[?]`).
+   - **Fix:** build's sections line becomes `just agents-section 5 6 9 11 12 13`; verify's
+     becomes `just agents-section 6 9 11 12 13 16` (with item 3). The file name in each cycle
+     file's prose changes to match: `target/agents-section-5-6-9-11-12-13.md` and
+     `target/agents-section-6-9-11-12-13-16.md`.
+3. **§11 for verify** (text). A verifier checks code against the coding conventions, so verify
+   reads §11 too (in item 2's line). Measured at design time of this round: build about 36,164
+   bytes, verify about 36,680, both under the 38,000-byte budget. The budget is not raised.
+4. **Three gate faults the self-test misses** (tests).
+   - `agents-rules-regrown` inserts five lines; a limit of 5 to 7 still passes. **Fix:** insert
+     two `- a rule` lines (the pointer's three plus two is five, one over the limit of four).
+   - No case removes the pointer path. **Fix:** a new case `agents-pointer-removed` that deletes
+     `guidance/cycles/build.md` from the "During **build**" pointer line, leaving the line.
+     Pattern: `"During build" holds rules again`. Nearest wrong behaviour: a gate that counts
+     lines and never looks for the path.
+   - `agents-over-budget` pads 40,000 bytes; a limit of 70,000 still passes. **Fix:** pad
+     `guidance/toolchain-brief.md` by exactly the bytes that take the larger cycle read to
+     38,001, computed in the setup from the unchanged tree, so a limit one byte higher passes.
+   - The self-test becomes 79 cases.
+5. **Stale text** (text).
+   - This spec's "Not self-test cases" say `6 99` prints §6 and `15` prints §15; the recipe now
+     writes a file. "Where they run" says "all six cases". The Outputs list of the gate's
+     failure causes leaves out the two causes added at build. Fix all three.
+   - DEC-004's amendment says rule 5's text sat in the verify body too; only the build body had
+     it. Correct the sentence (a dated correction is not needed: the amendment is unmerged).
+   - `guidance/toolchain-brief.md`'s header points at "AGENTS.md §15 'During build'"; point it
+     at `guidance/cycles/build.md`.
+
+**Acceptance for round 2:** each item's input above now fails, or reads as fixed; `just gates`
+passes with the new sections lines; `REQUIRE_ALL=1 just gates-selftest` passes 79 of 79;
+`actionlint .github/workflows/ci.yml` passes; `just validate` and `just decisions-index --check`
+pass.
+
+**Not in round 2 (verify's follow-ups, recorded at ship):** the gate passes when `build.md`'s
+rules body is deleted, when a decoy `just agents-section` line comes earlier in a cycle file, and
+when the prose's file name is stale.
 
 ## Non-Goals
 
@@ -304,7 +425,8 @@ the repository, with no prerequisite to skip on.
 - **Moving design or ship rules:** the orchestrator runs those cycles with `AGENTS.md` in context.
 - **Shortening `AGENTS.md`'s other sections** or rewording any moved rule: this spec moves text,
   it does not edit it.
-- **Editing template-managed files** (`projects/_templates/`, `justfile`, `scripts/`, workflows).
+- **Editing template-managed files** (`projects/_templates/`, `justfile`, `scripts/`, workflows),
+  except the one `agents` CI job added in round 2.
 - **Per-spec reads** (handoff, spec, stage): they are already scoped to the work.
 
 ## Notes for the Implementer

@@ -539,7 +539,9 @@ You're the implementer for a spec-driven workflow. Cycle: build.
 
 Read files in order, before writing code:
 
-1. /AGENTS.md — conventions you must follow.
+1. /guidance/cycles/build.md — read whole, first. It replaces reading
+   /AGENTS.md: it names the AGENTS.md sections, the toolchain brief and
+   the constraints to read next.
 2. /projects/<active-project>/handoffs/HANDOFF-NNN-<slug>.md — your
    handoff. Follow its "Context the Receiving Agent Needs" section
    exactly.
@@ -603,7 +605,11 @@ You are running the **[REPLACE: build | verify]** cycle for [REPLACE: SPEC-NNN].
 
 Your instructions are in: [REPLACE: paste handoff path]
 
-Read that handoff first. It lists everything you need — the spec, the stage,
+Before the handoff, read /guidance/cycles/[REPLACE: build | verify].md whole.
+It replaces reading /AGENTS.md: it names the AGENTS.md sections, the
+toolchain brief and the constraints to read next.
+
+Then read that handoff. It lists everything you need — the spec, the stage,
 the decisions and constraints that apply, and the toolchain brief. Read the
 toolchain brief; it exists so you don't rediscover this repo's quirks.
 
@@ -644,6 +650,10 @@ Cycle: verify. Implementer completed SPEC-NNN.
 
 Before reading, mark verify `[~]` in
   projects/<active-project>/specs/SPEC-NNN-<slug>-timeline.md
+
+First, read /guidance/cycles/verify.md whole. It replaces reading
+/AGENTS.md: it names the AGENTS.md sections, the toolchain brief and
+the constraints to read next.
 
 Review the PR: [REPLACE: paste PR link or full diff]
 

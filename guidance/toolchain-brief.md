@@ -5,8 +5,8 @@
 > loops rediscovering this repo's specifics (a lint plugin that isn't installed,
 > a test helper that is, which files run under Node). This is the one place the
 > template *can't* fill in — these are per-repo truths. **Fill it in once, keep
-> it short and current, and inject it into every build prompt** (see AGENTS.md
-> §15 "During build"). If a fact here goes stale, a sub-agent will trust it and
+> it short and current, and inject it into every build prompt** (see
+> `guidance/cycles/build.md`). If a fact here goes stale, a sub-agent will trust it and
 > waste the loop anyway — so prune aggressively.
 >
 > **REPLACE every `[REPLACE: …]` below.** Delete rows that don't apply; add ones
