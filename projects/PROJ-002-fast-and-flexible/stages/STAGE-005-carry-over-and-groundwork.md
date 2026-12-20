@@ -169,10 +169,10 @@ in parallel after PATCH-002.
 - **How many outlines survived unchanged?** 3 of 3 in scope. SPEC-028 widened its two checks from the named fault to the class, and SPEC-030 added a CI job and two section reads in round 2. Neither change moved the outline's scope.
 - **What changed between starting and shipping?** Each gate spec's first verify found the claim was true for the named case but not for the whole class: `license-file` beside `README.md`, a commented `build-dependencies` beside the exact header, and §9 and §16 rules beside the moved §15 bodies.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - **At its bar, proposed and not yet landed (needs the user's approval):** `general-claim-one-member-test` reached N=3 with SPEC-030. The proposed rule is a line under §15 "During **design**": *when an acceptance criterion claims a check covers every member of a set (any path, any form, every rule a session needs), list the members from a probe or the tool's documentation and give each a case, or narrow the claim.*
+  - **Codified after the close (user approved 2026-12-20):** `general-claim-one-member-test` reached N=3 with SPEC-030. It is line 11 of §15's design checklist: *when an acceptance criterion claims a check covers every member of a set (any path, any form, every rule a session needs), list the members from a probe or the tool's documentation and give each a case, or narrow the claim.*
   - **For the template repository:** `template-per-cycle-read-files`, meaning the template's handoff and phase prompts should name per-cycle read files.
 - **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-19.
-  - **At bar, awaiting the user:** `general-claim-one-member-test` (N=3).
+  - **Codified:** `general-claim-one-member-test` (N=3), approved by the user on 2026-12-20.
   - **Watch, carried to the STAGE-006 close:** STAGE-005 changed only CI and text, so none of these could recur.
     - N=2 each: `order-mutants-first-round`, `red-case-both-sides`, `runner-cpu-not-pinned`, `signed-zero-in-exactness-claims`, `nan-bits-differ-by-platform`.
     - N=1 each: `spec-test-names-mode`, `fuzz-limits-by-arithmetic`, `char-class-complement`, `grep-tab-bsd-vs-gnu`, `sampled-max-is-lower-bound`, `hosted-job-cap-includes-setup`, `single-target-selftest-misses-cross-target`, `identity-table-misses-layout-mutant`, `release-bumps-sibling-lockfiles`, and the new `output-filter-truncates-reads`.

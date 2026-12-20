@@ -582,12 +582,12 @@ signals:
     summary: "A criterion that says a check catches any member of a set (any implicitly packaged path) was tested on one member only, so the claim was untrue for the others until verify found one."
     evidence: "SPEC-028: AC 'Any implicitly added path' was tested with README.md only; verify round 1 found license-file, which cargo also packages whatever include says (punch item 3, fixed in code in round 2); the same round found no case with two links on one line (punch item 1). SPEC-029: the build-dependencies refusal matched only the exact header; verify round 1 found a commented, indented or dotted build-dependencies line reached cargo-deny as a duplicate key and the gate blamed a dev-dependency (punch item 1, fixed in round 2). SPEC-030: AC 'No rule lost' was checked against the two moved section 15 bodies only; verify round 1 found rules in sections 9 and 16 that a session needs and neither read reached (punch item 2, fixed in round 2)"
     bar: "N=3 same-outcome"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-17
-    last_touched: 2026-12-19
+    last_touched: 2026-12-20
     raised_by: claude
-    notes: "N=2 (SPEC-028, SPEC-029). Related to pinned-list-same-file and value-independent-checks-limits. Candidate design-checklist line: when a criterion says 'any X', list the members of X found by a probe or the tool's documentation and give each a case, or narrow the claim. N=3 (SPEC-030): the 'no rule lost' criterion was checked against the moved section 15 bodies only; verify round 1 found section 9's timeline markers and section 16's confidence rule missing from the reads (punch item 2). At its bar 2026-12-19, stage-close STAGE-005: rule proposed for AGENTS.md section 15 'During design', awaiting the user's approval."
+    notes: "N=2 (SPEC-028, SPEC-029). Related to pinned-list-same-file and value-independent-checks-limits. Candidate design-checklist line: when a criterion says 'any X', list the members of X found by a probe or the tool's documentation and give each a case, or narrow the claim. N=3 (SPEC-030): the 'no rule lost' criterion was checked against the moved section 15 bodies only; verify round 1 found section 9's timeline markers and section 16's confidence rule missing from the reads (punch item 2). At its bar 2026-12-19, stage-close STAGE-005: rule proposed for AGENTS.md section 15 'During design', awaiting the user's approval. Codified 2026-12-20 (user approved): AGENTS.md section 15 design checklist line 11, 'Every member of a claimed set'."
   - id: patch-ids-in-handback-sync-pr-body
     type: process-debt
     summary: "just handback-sync and just pr-body reject PATCH IDs, so a patch's delegated cost and its PR body are written by hand."
