@@ -1,0 +1,152 @@
+---
+# A PATCH is a lightweight fix to ALREADY-SHIPPED behavior (a bug or UX
+# papercut) that adds NO new feature/command and doesn't warrant a full
+# spec + stage. See AGENTS.md "Patch lane" and docs/decisions/DEC-003.
+#
+# Collapsed cycle: patch -> verify -> ship (design+build fused into one
+# test-first pass; the INDEPENDENT verify is KEPT). It uses the same task.*
+# schema as a spec, so `just validate`, `just cost-audit`, and `just status`
+# treat a patch as first-class.
+
+task:
+  id: PATCH-003
+  type: patch                      # epic | story | task | bug | chore | patch
+  cycle: patch                     # patch | verify | ship  (collapsed from a spec's 5)
+  blocked: false
+  priority: medium
+  complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
+
+project:
+  id: PROJ-002
+  # No `stage:` — a patch attaches to the PROJECT, not a stage.
+repo:
+  id: lut-rs
+
+agents:
+  implementer: claude-sonnet-5-5  # the patch pass (tier_map.build; DEC-005)
+  verifier: claude-opus-5-5        # independent verify — KEPT (tier_map.verify; a separate session/agent)
+  created_at: 2026-12-20
+
+references:
+  decisions: [DEC-012]            # the gates; no new DEC (the budget is the gate's own, user decision 2026-12-20)
+
+# Cost: patch + verify are the metered cycles — `just cost-audit` requires a
+# real tokens_total on both for a shipped patch. ship is main-loop (null-with-note).
+cost:
+  sessions: []
+  totals:
+    tokens_total: 0
+    estimated_usd: 0
+    session_count: 0
+---
+
+# PATCH-003: Agents gate residue, budget 42000, package checkout untouched
+
+## Problem
+
+Three gaps in gates that already shipped (SPEC-028, SPEC-030), carried from the STAGE-005 close.
+The signals are `agents-gate-residue`, `cold-read-budget-margin` and `gate-copy-checkout-untouched`, all scheduled for this patch.
+
+1. **The `agents` gate passes three wrong cycle files** (SPEC-030 verify rounds 1 and 2, HANDOFF-085 and HANDOFF-087; each fault was rebuilt in a copy):
+   - **An empty rules body.** The gate checks that `AGENTS.md` §15 holds only pointers, but not that `guidance/cycles/<cycle>.md` still holds the rules that were moved into it.
+   - **A decoy sections line.** `agents_cycle` takes the *first* line matching `^just agents-section( [0-9]+)+$` (`head -n 1`). An earlier, different line makes the gate measure one read while the session follows another.
+   - **A stale file name in the prose.** The cycle file tells the session to read `target/agents-section-<n>-<n>.md`. Nothing checks that this name matches the sections line, so after a change to the line the session can be sent to a file that does not exist or is stale.
+
+   **Two self-test gaps:**
+   - **No verify twin of `agents-pointer-removed`.** That case edits only the build pointer, so a path check made for build only passes the self-test.
+   - **The budget is pinned on one side only.** `agents-over-budget` pads the read to exactly one byte over the budget. No case pads it to exactly the budget, so `-ge` in place of `-gt` survives.
+2. **The budget has no headroom.** The reads are 36,165 bytes (build) and 36,693 (verify) against `AGENTS_READ_BUDGET=38000`. The next constraint entry or brief section over about 1.3 KB fails the gate, even though the read would still be well under SPEC-030's bar of 20,000 tokens.
+3. **The `package` gate can edit the checkout unseen.** Since SPEC-028, the `package` gate rewrites `Cargo.toml` in a copy of the tree (`copy_tree`, `package_files_no_readme`). No self-test case checks that the checkout's `Cargo.toml` is unchanged afterwards. The deny gate has had that case since SPEC-029: `run_deny_dev_checkout_untouched` in `ci/gates-selftest.sh`.
+
+## Decision
+
+**User decision, 2026-12-20: raise the budget to 42,000 bytes. Do not trim `AGENTS.md` §13.**
+
+The reason: SPEC-030's ship probe measured 16,295 and 16,385 tokens for 36,165 and 36,693 bytes, about 2.2 bytes per token. At that rate 42,000 bytes is about 19,000 tokens, still under the 20,000-token bar. That leaves about 5.3 KB of headroom. `AGENTS.md` is not touched.
+
+No new DEC is needed. The budget belongs to the gate, and the gate's comment records it with this reason.
+
+## Fix
+
+The change is bounded to `ci/gates.sh` (`gate_agents`, `agents_cycle`, the gate's header comment), `ci/gates-selftest.sh`, and every live mention of the old budget. Live mentions are those outside `specs/done/`, `handoffs/`, `CHANGELOG.md` and git history. The fix adds no recipe, gate or flag.
+
+**In `agents_cycle`, in this order** (after the existing strict-line check, which keeps its message):
+
+- **Exactly one sections line.**
+  - Count the lines matching `^[[:space:]]*just agents-section` in any form.
+  - If the count is not 1, fail with:
+    `agents: <file> has <n> "just agents-section" lines; a session follows one, so it must have exactly one`.
+- **The file name in the prose matches.**
+  - Derive the expected name from the sections line: `target/agents-section-<n1>-<n2>-….md`, the same rule `ci/agents-section.sh --write` uses. Reuse its output where you can rather than re-deriving it.
+  - The cycle file must mention the expected name.
+  - Every mention matching `target/agents-section-[0-9-]*\.md` must equal it.
+  - Otherwise fail with:
+    `agents: <file> names <found> but its sections line writes <expected>`.
+    When the expected name is missing altogether, `<found>` is `none`.
+- **A rules body.**
+  - The cycle file must have the heading line `## Build rules (moved from AGENTS.md §15, SPEC-030)`, or the same with `Verify` for verify.
+  - At least **20** non-blank lines must follow it before the next `^## ` line or the end of the file. Today build has 29 and verify has 45.
+  - Otherwise fail with:
+    `agents: <file> has <n> rule lines under its rules heading; at least 20 (the rules moved from AGENTS.md §15)`.
+    A missing heading gives `<n>` = 0.
+- **The budget.** Set `AGENTS_READ_BUDGET=42000`. Keep the comparison `-gt`, so exactly 42,000 passes. Update the header comment to state the budget and the reason above, and list the three new failure causes in the gate's comment.
+
+**In `ci/gates-selftest.sh`: six new cases, written first.** That makes 85 cases, up from 79. Every fixture edits a copy, as every case does.
+
+| Case | Setup | Must fail with |
+|---|---|---|
+| `agents-decoy-line` | in `guidance/cycles/build.md`, insert `just agents-section 6` as a line above the real one | `has 2 "just agents-section" lines` |
+| `agents-stale-file-name` | in `guidance/cycles/verify.md`, rewrite the prose name to `target/agents-section-6-12-13.md` | `names target/agents-section-6-12-13\.md but its sections line writes` |
+| `agents-rules-body-short` | cut `guidance/cycles/build.md`'s rules body to exactly 19 non-blank lines | `has 19 rule lines under its rules heading` |
+| `agents-pointer-removed-verify` | the twin of `agents-pointer-removed` for the verify pointer | `"During verify" holds rules again` |
+| `agents-at-budget` | pad the toolchain brief so the larger read is exactly 42,000 bytes, computed from the gate's own pass line as `agents-over-budget` does | **passes** (pass line printed) |
+| `package-checkout-untouched` | run the `package` gate in a fresh copy; then the copy's `Cargo.toml` must be byte-identical to the one before the run, modelled on `run_deny_dev_checkout_untouched` | (pass-and-compare case; red when the gate edits the checkout) |
+
+- **`agents-over-budget`:** move its pad target from 38,001 to 42,001, and its expected message to `over its 42000-byte budget`.
+- **Pass cases:** if the harness has no helper for a pass case with a setup function, add the smallest one next to `run_control`. `agents-at-budget` and `package-checkout-untouched` both need it.
+
+## Failing Tests
+
+Write the six cases first. Show each one red against the current gate, with the cause named in the table, before changing `ci/gates.sh`:
+
+- **The four `agents-*` failure cases** pass the current gate: that is the gap. Each must fail once the gate is fixed. Record the before and after.
+- **`agents-at-budget`** cannot be shown red against today's gate, because 42,000 is over today's 38,000-byte budget. Show it red against a scratch copy of the fixed gate with `-ge` in place of `-gt`.
+- **`package-checkout-untouched`** passes today's gate, which does not edit the checkout. Show it red against a scratch copy of the `package` gate that also rewrites the checkout's `Cargo.toml`.
+
+**Margins to pin**, each a scratch mutant of the fixed gate that the named case must catch:
+- a rules floor of 19, caught by `agents-rules-body-short`;
+- a gate that checks only that the expected name is present and ignores other mentions, caught by `agents-stale-file-name` (the fixture leaves the real name nowhere);
+- a gate that counts only the strict regex, caught by `agents-decoy-line`;
+- a budget of 42,001, caught by `agents-over-budget`.
+
+List every existing self-test case you edit (signal `disclose-test-edits`).
+
+## Verification (independent — KEPT)
+
+Run in a separate session from the patch pass.
+
+- `just gates` passes. `REQUIRE_ALL=1 just gates-selftest` passes 85 of 85, logged.
+- The gate's pass line is unchanged at 36,165 and 36,693 bytes. `actionlint` passes.
+- **Adversarial:** rebuild at least four of the wrong behaviours above in a copy, including the `-ge` budget and the checkout-editing `package` gate, and show the named case catches each one.
+- **Find another way through.** Look for a cycle file the session would misread that still passes the gate, for example a sections line inside a fenced block that is not the one the header names.
+- **Text against code:** read every live budget mention against the code, and confirm no live `38000` or `38,000` remains.
+- **Output:** ✅ APPROVED / ⚠ PUNCH LIST / ❌ REJECTED.
+
+## Patch Completion
+
+*Filled at the end of the patch pass, before verify.*
+
+- **Branch / PR:**
+- **Fix summary:** <one or two lines>
+- **New decision emitted:** `DEC-NNN` (only if a real decision was made)
+- **Reflection (1 line):** what would make this class of fix faster next time?
+- **Defect-catch-stage:** where the bug this patch fixes was caught —
+  `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) —
+  one word, for the cross-project defect-escape distribution.
+
+## Ship
+
+- **CHANGELOG** `[Unreleased] → Fixed`: the agents check now catches an empty rules body, a decoy sections line and a stale file name, with a budget of 42,000 bytes. The `package` check is shown to leave the checkout alone.
+- **Signals:** `agents-gate-residue`, `cold-read-budget-margin` and `gate-copy-checkout-untouched` move to `done` with this patch's ID.
+- **Cost:** append the cost sessions (patch and verify metered; ship null-with-note), compute `cost.totals`, and run `just cost-audit`.
+- **Advance and archive:** `just advance-cycle PATCH-003 ship`, then `just archive-patch PATCH-003`.
