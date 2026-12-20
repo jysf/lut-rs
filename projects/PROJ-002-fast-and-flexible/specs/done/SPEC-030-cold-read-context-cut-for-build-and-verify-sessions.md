@@ -12,7 +12,7 @@ task:
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
@@ -110,10 +110,29 @@ cost:
       duration_minutes: 27
       recorded_at: 2026-12-19
       notes: "Verify round 2 at 9e6ab42: APPROVED. Orchestrator re-summed the full subagent transcript (40 message ids, largest output_tokens each; the verifier reported a 3,924,192 floor taken before its handback commit) at Opus 5.5 rates. Duration is the harness figure (1,607,657 ms)."
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-19
+      notes: "orchestrator design session, main-loop, not separately metered (the design, the write-to-file change, the round-2 design and the four handoffs)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-19
+      notes: "orchestrator ship session, main-loop, not separately metered; the ship token probe ran in a Sonnet 5.5 subagent (86,204 tokens)."
   totals:
     tokens_total: 21784297
     estimated_usd: 8.52
-    session_count: 4
+    session_count: 6
+shipped_at: 2026-12-19
 ---
 
 # SPEC-030: Cold-read context cut for build and verify sessions
@@ -301,12 +320,12 @@ the template itself should ship per-cycle read files (Notes).
 - [ ] **The `agents` gate** passes on the tree and fails for each named cause (Failing Tests).
 - [ ] **Measured token cut (basis: transcript).** After the build, the orchestrator repeats the
   probe: a fresh Sonnet 5.5 session reads, whole and one per message, `guidance/cycles/build.md`,
-  the file `just agents-section 5 6 11 12 13` writes, `guidance/toolchain-brief.md` and
+  the file `just agents-section 5 6 9 11 12 13` writes (amended at ship: round 2 added §9), `guidance/toolchain-brief.md` and
   `guidance/constraints.yaml`; then the same for verify. Each cycle's fixed read must be at most
   **20,000 tokens**, down from 36,529 (at least 45% less). The figures go into this spec's
   Reflection and the build PR.
-- [ ] **No regressions:** `just gates` passes with the new gate, `just gates-selftest` passes (78
-  cases: 70 before this spec, 6 new and 2 added at build for the written file), `just validate` passes, and
+- [ ] **No regressions:** `just gates` passes with the new gate, `just gates-selftest` passes (79
+  cases: 70 before this spec, 6 new, 2 added at build for the written file and 1 in round 2), `just validate` passes, and
   `just decisions-index --check` is up to date.
 
 ## Failing Tests
@@ -446,38 +465,44 @@ when the prose's file name is stale.
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship** by the coordinator, from the builds (HANDOFF-084, HANDOFF-086), the two verify rounds (HANDOFF-085, HANDOFF-087) and the token probes. Edit it if you disagree.*
+
+**Measured token cut (basis: transcript).** A fresh Sonnet 5.5 session read each file whole, one per message, after a first dummy call that absorbs about 7,500 tokens of harness reminders. Each figure is the growth of the prompt after the read. Re-run at ship with the round-2 section sets:
+
+| Read | Build | Verify |
+|---|---|---|
+| Cycle file | 1,189 | 1,564 |
+| Sections file | 6,373 (`5 6 9 11 12 13`) | 6,088 (`6 9 11 12 13 16`) |
+| `guidance/toolchain-brief.md` | 5,579 | 5,579 |
+| `guidance/constraints.yaml` | 3,154 | 3,154 |
+| **Total** | **16,295** | **16,385** |
+
+Both are under the 20,000-token bar, down from 36,529 (about 55% less). The round-1 reads were 15,320 and 14,040. Round 2 added §9 to both and §11 and §16 to verify, at about 1,000 and 2,300 tokens. The design's baseline of 36,529 included the first-call overhead, so the true cut is a little smaller, about 45%.
 
 1. **What would I do differently next time?**
-   — <answer>
+   — **Run the new gate in CI from the first build.** The design added a gate but no CI job. `ci/slow-gates-needed.sh` treats `guidance/*` and `*.md` as docs-only, so the self-test that held its only CI run was skipped on exactly the PRs the gate guards. Verify round 1 found it. A spec that adds a gate should name the CI job that runs it, and check that job's path filter.
+   — **Derive the section sets from the rules, not the headings.** The design chose sections by their titles and missed §9 (timeline markers) for both cycles and §16 (confidence below 0.6) for verify. A list of every rule a session acts on, each mapped to its section, would have caught both.
+   — **Probe the read the way a session reads it.** The user's rtk hook shortened `just agents-section`'s printed output to three lines. The probe found it only because it checked the read's size. The recipe now writes a file that the session reads with its file tool.
+   — **What worked:** the verbatim move, checked with `diff`, and the byte budget in a gate, which turns the next edit that grows the read into a loud failure.
+   — **Cost:** 21.78M tokens over two builds and two verify rounds, against an estimate of 16M.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — **Done here:** DEC-004 is amended (the build and verify prompts name `guidance/cycles/<cycle>.md` first), as are `CLAUDE.md`, `FIRST_SESSION_PROMPTS.md` and `AGENTS.md` §15 and §17. Signal `context-coldread-cost` is done for build and verify.
+   — **Recorded as signals, not fixed here:**
+     - `template-per-cycle-read-files` (process-debt, template-level): the template's handoff and phase prompts should name per-cycle read files, so each instance does not carry the move.
+     - `agents-gate-residue` (process-debt): the gate passes when `build.md`'s rules body is empty, when a decoy sections line comes earlier in a cycle file, and when the file name in the prose is stale. There is no verify twin of `agents-pointer-removed`, and `-ge` for `-gt` survives at exactly 38,000 bytes.
+     - `cold-read-budget-margin` (process-debt): the reads are 36,165 and 36,693 bytes against a 38,000 budget. The next constraint or brief section over about 1.3 KB fails the gate. Options: trim §13's coordinator-only text (about 3 KB), or raise the budget with a reason.
+     - `output-filter-truncates-reads` (lesson, N=1): a shell output filter shortened text a session had to read whole. Text a session must read whole goes to a file read with the file tool.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — **None now.** The gate residue and the margin are small, and can go in a patch or a later gates spec. Whether §14 (the glossary that §11 points to, 1,105 bytes) joins the reads depends on the margin decision.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — none (contributor process only; the published crate is unchanged).
+     Technical:
+     - **What a session reads first:** a delegated build or verify session reads `guidance/cycles/<cycle>.md` and the sections file it names, then the toolchain brief and constraints. That is about 16,300 tokens per cycle, against 36,529 for `AGENTS.md` whole.
+     - **What the `agents` gate checks:** the cycle files, their sections lines, the §15 pointers, the written file against the sections, and a 38,000-byte budget per read. It runs as its own CI job on every PR.
+     - **Self-test:** 79 cases, 9 of them new. Run locally and on Ubuntu in CI.
