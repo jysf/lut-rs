@@ -50,18 +50,18 @@ handback:
   agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
-  basis: estimate                  # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 3000000            # REAL combined count — what cost-audit reads
-  estimated_usd: 1.9               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 60
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 7295927           # REAL combined count — what cost-audit reads
+  estimated_usd: 3.00               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 38
   branch: patch/patch-003-gates
   pr: null
   completed_at: 2026-12-20         # YYYY-MM-DD
-  notes: "Verify at 0238242 (code at 403231b): PUNCH LIST, one item in tests. tokens_total is an estimate taken before the handback commit (about 50 message ids at 50,000 to 60,000 tokens of context each); the orchestrator re-sums it from the transcript."
+  notes: "Verify at 0238242 (code at 403231b): PUNCH LIST, one item in tests. tokens_total re-summed by the orchestrator from the full transcript (57 message ids, largest output_tokens each; input 114, cache creation 160,890, cache read 7,096,163, output 38,760) at Opus 5.5 rates; the verifier estimated 3,000,000. Duration from the harness (2,260,882 ms)."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
-# HANDOFF-089: <Task Title — same as the spec's title>
+# HANDOFF-089: Agents gate residue, budget 42000, package checkout untouched
 
 ## Delegation Summary
 
@@ -233,9 +233,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Cost self-report
 
-- **Tokens (total):** 3,000,000, an estimate taken before the handback commit. The orchestrator re-sums it from the transcript.
-- **Estimated USD:** 1.9, at Opus 5.5 rates, scaled from HANDOFF-087 (4.48M tokens for $2.63).
-- **Duration (minutes):** 60. Most of it was waiting on the self-test and the mutant runs, which ran at the same time.
+- **Tokens (total):** 7,295,927, re-summed by the orchestrator from the transcript (the verifier estimated 3,000,000).
+- **Estimated USD:** 3.00, at Opus 5.5 rates (orchestrator).
+- **Duration (minutes):** 38, from the harness (the verifier estimated 60).
 - **Source of the number:** estimate. The harness exposes no count to the session.
 
 ### Drift and new artifacts

@@ -11,10 +11,12 @@
 task:
   id: PATCH-003
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: ship  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
   priority: medium
   complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
+  verify_verdict: punch-list
+  verify_rounds: [punch-list]
 
 project:
   id: PROJ-002
@@ -44,10 +46,20 @@ cost:
       duration_minutes: 38
       recorded_at: 2026-12-20
       notes: "re-summed by the orchestrator from the builder transcript (41 message ids, largest output_tokens each: input 84, cache creation 114,965 (all 5m), cache read 4,938,204, output 24,807) at claude-sonnet-5-5 list rates; duration from the harness (2,297,202 ms). The builder estimated about 330,000. Orchestrator reconciled: 403231b pushed, self-test log 85 passed 0 failed 0 skipped, agents pass line 36165 and 36693."
+    - cycle: verify
+      handoff: HANDOFF-089
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 7295927
+      estimated_usd: 3.00
+      duration_minutes: 38
+      recorded_at: 2026-12-20
+      notes: "re-summed by the orchestrator from the verifier transcript (57 message ids, largest output_tokens each: input 114, cache creation 160,890 (all 5m), cache read 7,096,163, output 38,760) at claude-opus-5-5 list rates; duration from the harness (2,260,882 ms). Verdict PUNCH LIST at 0238242 (code at 403231b), one item in tests: no case pins 'every mention must equal the expected name' while the real name is present; the orchestrator reproduced the input against 403231b (the gate fails it correctly)."
   totals:
-    tokens_total: 5078060
-    estimated_usd: 1.03
-    session_count: 1
+    tokens_total: 12373987
+    estimated_usd: 4.03
+    session_count: 2
 ---
 
 # PATCH-003: Agents gate residue, budget 42000, package checkout untouched

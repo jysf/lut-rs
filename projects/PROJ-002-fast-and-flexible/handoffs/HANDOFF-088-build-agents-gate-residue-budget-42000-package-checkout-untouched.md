@@ -61,7 +61,7 @@ handback:
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
-# HANDOFF-088: <Task Title — same as the spec's title>
+# HANDOFF-088: Agents gate residue, budget 42000, package checkout untouched
 
 ## Delegation Summary
 
