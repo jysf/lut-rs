@@ -520,6 +520,29 @@ run_deny_dev_checkout_untouched() {
     passed=$((passed + 1))
 }
 
+# The package gate edits a manifest in a copy (`readme = false`): the checkout's Cargo.toml must be
+# byte-identical after it ran. Modelled on run_deny_dev_checkout_untouched.
+run_package_checkout_untouched() {
+    id=package-checkout-untouched
+    casen=$((casen + 1))
+    fresh_copy "case-$casen"
+    dir=$WORK/case-$casen
+    cp "$dir/Cargo.toml" "$dir.Cargo.toml.saved"
+    if ! (cd "$dir" && sh ci/gates.sh package) >"$dir.control.log" 2>&1; then
+        echo "FAIL $id: gate 'package' did not pass on the unmodified copy"
+        sed -n '1,40p' "$dir.control.log"
+        failed=$((failed + 1))
+        return 0
+    fi
+    if ! cmp -s "$dir/Cargo.toml" "$dir.Cargo.toml.saved"; then
+        echo "FAIL $id: the gate changed the checkout's Cargo.toml"
+        failed=$((failed + 1))
+        return 0
+    fi
+    echo "PASS $id"
+    passed=$((passed + 1))
+}
+
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
@@ -567,6 +590,7 @@ run_case docs-broken-link docs 'unresolved link to .no_such_item_anywhere.' v_do
 run_case package-readme-not-included package 'package: published but not named by include: README\.md' v_package_readme_not_included
 run_case package-readme-key-removed package 'package: published but not named by include: README\.md' v_package_readme_key_removed
 run_control package-include-control package '^package: every published path is named by include$'
+run_package_checkout_untouched
 run_case docs-relative-link docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: docs/benchmarks\.md' v_docs_relative_link
 run_case docs-relative-no-slash docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: CHANGELOG\.md#unreleased' v_docs_relative_no_slash
 run_case docs-relative-reference docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: \.\./README\.md' v_docs_relative_reference
@@ -623,7 +647,7 @@ v_agents_pointer_removed() {
 }
 
 # The toolchain brief, which both cycles read, grows by exactly the bytes that take the larger cold
-# read to 38,001: one byte over the budget, so a limit one byte higher would pass. The sizes come
+# read to 42,001: one byte over the budget, so a limit one byte higher would pass. The sizes come
 # from the gate's own pass line on the unchanged tree.
 v_agents_over_budget() {
     sh ci/gates.sh agents >agents-sizes.log
@@ -631,7 +655,74 @@ v_agents_over_budget() {
         awk '{ print ($1 > $2 ? $1 : $2) }')
     rm agents-sizes.log
     test -n "$larger"
-    pad=$((38001 - larger))
+    pad=$((42001 - larger))
+    test "$pad" -gt 0
+    awk -v n="$pad" 'BEGIN { for (i = 0; i < n; i++) printf "x" }' >>guidance/toolchain-brief.md
+}
+
+# The build file gets a second sections line above the real one, indented so that the strict form
+# `^just agents-section( [0-9]+)+$` does not match it: a session could follow it while the gate
+# measures the real line, and a gate that counted only the strict form would see one line.
+v_agents_decoy_line() {
+    awk '/^just agents-section( [0-9]+)+$/ && !done { print "  just agents-section 6"; done = 1 } { print }' \
+        guidance/cycles/build.md >guidance/cycles/build.md.new
+    mv guidance/cycles/build.md.new guidance/cycles/build.md
+    test "$(grep -Ec '^[[:space:]]*just agents-section' guidance/cycles/build.md)" -eq 2 &&
+        test "$(grep -Ec '^just agents-section( [0-9]+)+$' guidance/cycles/build.md)" -eq 1
+}
+
+# The verify file's prose names another sections file than its sections line writes, and names the
+# real one nowhere.
+v_agents_stale_file_name() {
+    sed 's|target/agents-section-6-9-11-12-13-16\.md|target/agents-section-6-12-13.md|' guidance/cycles/verify.md >guidance/cycles/verify.md.new
+    mv guidance/cycles/verify.md.new guidance/cycles/verify.md
+    grep -q 'target/agents-section-6-12-13\.md' guidance/cycles/verify.md &&
+        ! grep -q 'target/agents-section-6-9-11-12-13-16\.md' guidance/cycles/verify.md
+}
+
+# The verify file keeps the real name and gains a second, stale one: every mention must be the file
+# the sections line writes, not only one of them (PATCH-003 verify punch item).
+v_agents_stale_file_name_extra() {
+    printf '\nIf it is missing, read `target/agents-section-6-12-13.md` from the last run.\n' >>guidance/cycles/verify.md
+    grep -q 'target/agents-section-6-12-13\.md' guidance/cycles/verify.md &&
+        grep -q 'target/agents-section-6-9-11-12-13-16\.md' guidance/cycles/verify.md
+}
+
+# The build file's rules body is cut to exactly 19 non-blank lines, one under the floor of 20.
+v_agents_rules_body_short() {
+    awk '
+        $0 == "## Build rules (moved from AGENTS.md §15, SPEC-030)" { inside = 1; print; next }
+        inside && /^## / { inside = 0 }
+        inside && NF { kept++ }
+        inside && kept > 19 { next }
+        { print }' guidance/cycles/build.md >guidance/cycles/build.md.new
+    mv guidance/cycles/build.md.new guidance/cycles/build.md
+    test "$(awk '
+        $0 == "## Build rules (moved from AGENTS.md §15, SPEC-030)" { inside = 1; next }
+        inside && /^## / { inside = 0 }
+        inside && NF { n++ }
+        END { print n + 0 }' guidance/cycles/build.md)" -eq 19
+}
+
+# The twin of v_agents_pointer_removed for the verify pointer.
+v_agents_pointer_removed_verify() {
+    sed 's|^\(The rules for this cycle are in \)`guidance/cycles/verify\.md`|\1the cycle file|' AGENTS.md >AGENTS.md.new
+    mv AGENTS.md.new AGENTS.md
+    if grep -q 'rules for this cycle are in `guidance/cycles/verify\.md`' AGENTS.md; then
+        return 1
+    fi
+    grep -q '^The rules for this cycle are in the cycle file;' AGENTS.md
+}
+
+# The toolchain brief grows by exactly the bytes that take the larger cold read to 42,000: the
+# budget itself, which must pass (a gate that fails on equal would survive the over-budget case).
+v_agents_at_budget() {
+    sh ci/gates.sh agents >agents-sizes.log
+    larger=$(sed -n 's/^agents: build cold read \([0-9]*\) bytes in 4 files; verify cold read \([0-9]*\) bytes in 4 files$/\1 \2/p' agents-sizes.log |
+        awk '{ print ($1 > $2 ? $1 : $2) }')
+    rm agents-sizes.log
+    test -n "$larger"
+    pad=$((42000 - larger))
     test "$pad" -gt 0
     awk -v n="$pad" 'BEGIN { for (i = 0; i < n; i++) printf "x" }' >>guidance/toolchain-brief.md
 }
@@ -641,7 +732,13 @@ run_case agents-no-sections-line agents 'has no "just agents-section" line' v_ag
 run_case agents-unknown-section agents 'names section 99, which AGENTS\.md does not have' v_agents_unknown_section
 run_case agents-rules-regrown agents '"During build" holds rules again' v_agents_rules_regrown
 run_case agents-pointer-removed agents '"During build" holds rules again' v_agents_pointer_removed
-run_case agents-over-budget agents 'cold read is [0-9]+ bytes, over its 38000-byte budget' v_agents_over_budget
+run_case agents-over-budget agents 'cold read is [0-9]+ bytes, over its 42000-byte budget' v_agents_over_budget
+run_case agents-decoy-line agents 'has 2 "just agents-section" lines' v_agents_decoy_line
+run_case agents-stale-file-name agents 'names target/agents-section-6-12-13\.md but its sections line writes' v_agents_stale_file_name
+run_case agents-stale-file-name-extra agents 'names target/agents-section-6-12-13\.md but its sections line writes' v_agents_stale_file_name_extra
+run_case agents-rules-body-short agents 'has 19 rule lines under its rules heading' v_agents_rules_body_short
+run_case agents-pointer-removed-verify agents '"During verify" holds rules again' v_agents_pointer_removed_verify
+run_control agents-at-budget agents '^agents: (build|verify) cold read [0-9]+ bytes in 4 files; (build|verify) cold read [0-9]+ bytes in 4 files$' v_agents_at_budget
 v_agents_recipe_prints() {
     sed 's|^    sh ci/agents-section.sh --write {{SECTIONS}}$|    sh ci/agents-section.sh {{SECTIONS}}|' app.just >app.just.new
     mv app.just.new app.just

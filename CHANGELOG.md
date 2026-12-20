@@ -11,6 +11,7 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 - Build and verify sessions now start from a short per-cycle read file (`guidance/cycles/build.md`, `verify.md`) and the `AGENTS.md` sections it names, instead of all of `AGENTS.md`: about 16,300 tokens per cycle, down from 36,529. A new `agents` gate checks the read files and keeps each read under 38,000 bytes (DEC-004, SPEC-030).
 ### Fixed
 
+- The agents check now fails when a cycle file has a second `just agents-section` line, names a sections file other than the one its line writes, or has lost the rules moved into it. Its budget is 42,000 bytes, about 19,000 tokens, which leaves room for the next brief or constraint entry. A self-test case now shows the `package` check leaves the checkout's `Cargo.toml` unchanged (PATCH-003).
 - The licence check now covers dev-dependencies too: cargo-deny skips them, so the gate also checks a copy of the manifest with them renamed to build-dependencies, and it refuses manifests it cannot rename safely (DEC-001, SPEC-029).
 - The release checks now fail when a published file is packaged only because cargo adds it on its own (`readme`, `license-file`) rather than because `include` names it, and when crate docs link to a repository-relative path that would break on docs.rs (SPEC-028).
 - The benchmark gate no longer fails when `parse_65` runs slower only because unchanged code moved in the binary: its speed is now reported, not gated, and its output is still checked (DEC-010, PATCH-002).
