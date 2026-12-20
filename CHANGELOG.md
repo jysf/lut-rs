@@ -8,6 +8,7 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 
 ### Changed
 
+- Build and verify sessions now start from a short per-cycle read file (`guidance/cycles/build.md`, `verify.md`) and the `AGENTS.md` sections it names, instead of all of `AGENTS.md`: about 16,300 tokens per cycle, down from 36,529. A new `agents` gate checks the read files and keeps each read under 38,000 bytes (DEC-004, SPEC-030).
 ### Fixed
 
 - The licence check now covers dev-dependencies too: cargo-deny skips them, so the gate also checks a copy of the manifest with them renamed to build-dependencies, and it refuses manifests it cannot rename safely (DEC-001, SPEC-029).

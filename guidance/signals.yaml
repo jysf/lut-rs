@@ -91,12 +91,12 @@ signals:
     summary: "Cold-read context cost grows with corpus size (AGENTS.md 300+ lines, large specs)."
     evidence: "bragfile feedback round 1 (friction #6) + round 2 (§B2 — extract another sub-template)"
     bar: null
-    status: accepted
+    status: done
     disposition_at: project-close
     first_flagged: 2026-04-20
-    last_touched: 2026-12-16
+    last_touched: 2026-12-19
     raised_by: claude
-    notes: "Feed the next project's frame: budget a sub-template extraction / a stack gotchas-checklist companion to relieve cold-read cost. Project-close PROJ-001 2026-12-16: folded into PROJ-002's frame (user): budget a sub-template extraction or a stack gotchas companion when PROJ-002 is framed (brief, Project-Level Reflection, deferred work)."
+    notes: "Feed the next project's frame: budget a sub-template extraction / a stack gotchas-checklist companion to relieve cold-read cost. Project-close PROJ-001 2026-12-16: folded into PROJ-002's frame (user): budget a sub-template extraction or a stack gotchas companion when PROJ-002 is framed (brief, Project-Level Reflection, deferred work). Done 2026-12-19 by SPEC-030 (PR #153): build and verify sessions read guidance/cycles/<cycle>.md and the AGENTS.md sections it names, about 16,300 tokens per cycle against 36,529 for AGENTS.md whole (transcript probe); the agents gate keeps each read under 38,000 bytes; verified over two rounds (HANDOFF-085, HANDOFF-087)."
 
   # --- risk: tracked, revisited each close, no auto-action ---------------------
   - id: solo-discipline-erosion
@@ -612,3 +612,49 @@ signals:
     last_touched: 2026-12-18
     raised_by: claude
     notes: "Small: a package-checkout-untouched self-test function like deny-dev-checkout-untouched. A patch or a line in a later gates spec."
+
+  # --- SPEC-030 ship (PROJ-002, STAGE-005) ------------------------------------
+  - id: template-per-cycle-read-files
+    type: process-debt
+    summary: "The template's handoff and phase prompts still point build and verify sessions at AGENTS.md whole; per-cycle read files live only in this instance."
+    evidence: "SPEC-030 moved the build and verify rules to guidance/cycles/ and cut the fixed read from 36,529 to about 16,300 tokens; projects/_templates/handoff.md was left alone because it is template-managed."
+    bar: null
+    status: watch
+    disposition_at: project-close
+    first_flagged: 2026-12-19
+    last_touched: 2026-12-19
+    raised_by: claude
+    notes: "Template-level: carry to the PROJ-002 template feedback, with SPEC-030's token figures."
+  - id: agents-gate-residue
+    type: process-debt
+    summary: "The agents gate passes when build.md's rules body is empty, when a decoy sections line comes earlier in a cycle file, or when the file name in the prose is stale."
+    evidence: "SPEC-030 verify rounds 1 and 2 (HANDOFF-085, HANDOFF-087): each fault rebuilt in a copy passed the gate. Also: no verify twin of agents-pointer-removed, and -ge for -gt survives at exactly 38,000 bytes."
+    bar: null
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-19
+    last_touched: 2026-12-19
+    raised_by: claude
+    notes: "Small: a patch with a few gate checks and self-test cases."
+  - id: cold-read-budget-margin
+    type: process-debt
+    summary: "The build and verify reads are 36,165 and 36,693 bytes against the agents gate's 38,000-byte budget, so the next constraint or brief section over about 1.3 KB fails the gate."
+    evidence: "SPEC-030 round 2 added AGENTS.md sections 9, 11 and 16 to the reads; the verify round 2 pass line."
+    bar: null
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-19
+    last_touched: 2026-12-19
+    raised_by: claude
+    notes: "Options: trim section 13's coordinator-only text (about 3 KB), or raise the budget with a reason. Decide with whether section 14 (the glossary section 11 points to, 1,105 bytes) joins the reads."
+  - id: output-filter-truncates-reads
+    type: lesson
+    summary: "A shell output filter (the user's rtk hook) shortened text a session had to read whole: just agents-section printed 3 of 212 lines."
+    evidence: "SPEC-030 build token probe: the sections read was far too small; the recipe now writes a file under target/ that the session reads with its file tool, and the gate checks it."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-19
+    last_touched: 2026-12-19
+    raised_by: claude
+    notes: "N=1. Candidate rule: text a session must read whole goes to a file read with the file tool, never through shell output."
