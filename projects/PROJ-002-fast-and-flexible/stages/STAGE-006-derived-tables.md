@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-006                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: active                    # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -109,7 +109,7 @@ STAGE-007 do not depend on each other, so the order is a choice, not a constrain
 
 Ordered. IDs assigned by `just frame-stage STAGE-006` on 2026-12-20, after the user confirmed the list.
 
-- [ ] SPEC-031 (frame) [M] `Lut3d::resample`: node-sampling rule in DEC-006, measured difference from the source, `ociobakelut --cubesize` check, fuzz target
+- [ ] SPEC-031 (design) [M] `Lut3d::resample`: node-sampling rule in DEC-006, measured difference from the source, `ociobakelut --cubesize` check, fuzz target
 - [ ] SPEC-032 (frame) [L] `compose`: any two `Cube` bodies into one 3D table, bound against sequential application measured and pinned, fuzz target; depends on SPEC-031
 - [ ] SPEC-033 (frame) [M] `lut_from_hald`: Hald layout from P-07, `HaldError`, round trip, ffmpeg `haldclut` check, fuzz target
 
