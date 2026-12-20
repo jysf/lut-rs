@@ -658,3 +658,14 @@ signals:
     last_touched: 2026-12-19
     raised_by: claude
     notes: "N=1. Candidate rule: text a session must read whole goes to a file read with the file tool, never through shell output. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close."
+  - id: tetra-eval-overflow-near-max
+    type: risk
+    summary: "Tetrahedral Lut3d::eval returns inf for some points when the corner entries are finite but near f32::MAX: the weights' rounding pushes the sum past f32::MAX. The eval fuzz target asserts that a finite table always gives a finite output, which this contradicts."
+    evidence: "SPEC-031 design probe 2026-12-20: a size-2 table with every entry f32::MAX gave inf at about 10% of 5e7 points with full-precision fractions (tetrahedral); trilinear gave none. Resampling that table to 11 tetrahedral fails at entry 13, channel 0. Parsed tables cannot reach it (the reader rejects magnitudes above 1e37); built tables (from_table, bake) can."
+    bar: "decide at the STAGE-006 close, or sooner if the eval fuzz target finds it"
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-20
+    last_touched: 2026-12-20
+    raised_by: claude
+    notes: "Options: document the overflow in docs/api-contract.md and narrow the eval fuzz target's assertion to magnitudes the evaluation cannot overflow (a patch), or change the evaluation (it would move output bits, DEC-006). SPEC-031 handles it by returning TableError::NonFinite from resample."
