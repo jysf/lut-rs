@@ -7,7 +7,7 @@
 task:
   id: SPEC-031
   type: story                      # epic | story | task | bug | chore
-  cycle: design  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -33,7 +33,7 @@ repo:
 
 handoff:
   from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
+  to_agent: claude-sonnet-5-5                 # filled when HANDOFF is created (any agent — see docs/porting.md)
   created_at: null
 
 references:
