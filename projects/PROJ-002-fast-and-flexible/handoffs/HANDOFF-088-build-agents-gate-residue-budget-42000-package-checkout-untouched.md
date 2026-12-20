@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 330000               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 25
+  basis: transcript                    # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 5078060              # REAL combined count — what cost-audit reads
+  estimated_usd: 1.03              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 38
   branch: patch/patch-003-gates
   pr: null
   completed_at: 2026-12-20               # YYYY-MM-DD
-  notes: "tokens_total is an estimate from context size, a floor; the orchestrator re-sums it from the transcript. Existing self-test case edited: agents-over-budget only (pad target 38,001 to 42,001 and its message to 42000-byte budget), as the patch says."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total re-summed by the orchestrator from the full subagent transcript (41 message ids, largest output_tokens each; input 84, cache creation 114,965, cache read 4,938,204, output 24,807) at Sonnet 5.5 rates; the builder estimated about 330,000. Duration from the harness (2,297,202 ms). Existing self-test case edited: agents-over-budget only (pad target 38,001 to 42,001 and its message to 42000-byte budget), as the patch says."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -165,9 +165,9 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** about 330,000 (estimate, a floor)
-- **Estimated USD:** null
-- **Duration (minutes):** 25
+- **Tokens (total):** 5,078,060, re-summed by the orchestrator from the transcript (the builder estimated about 330,000)
+- **Estimated USD:** 1.03, at Sonnet 5.5 rates (orchestrator)
+- **Duration (minutes):** 38, from the harness (the builder estimated 25)
 - **Source of the number:** estimate from context size; no harness count
 
 ### Drift and new artifacts

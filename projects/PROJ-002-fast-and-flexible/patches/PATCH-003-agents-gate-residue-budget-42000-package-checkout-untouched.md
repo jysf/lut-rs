@@ -33,11 +33,21 @@ references:
 # Cost: patch + verify are the metered cycles — `just cost-audit` requires a
 # real tokens_total on both for a shipped patch. ship is main-loop (null-with-note).
 cost:
-  sessions: []
+  sessions:
+    - cycle: patch
+      handoff: HANDOFF-088
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 5078060
+      estimated_usd: 1.03
+      duration_minutes: 38
+      recorded_at: 2026-12-20
+      notes: "re-summed by the orchestrator from the builder transcript (41 message ids, largest output_tokens each: input 84, cache creation 114,965 (all 5m), cache read 4,938,204, output 24,807) at claude-sonnet-5-5 list rates; duration from the harness (2,297,202 ms). The builder estimated about 330,000. Orchestrator reconciled: 403231b pushed, self-test log 85 passed 0 failed 0 skipped, agents pass line 36165 and 36693."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 5078060
+    estimated_usd: 1.03
+    session_count: 1
 ---
 
 # PATCH-003: Agents gate residue, budget 42000, package checkout untouched
