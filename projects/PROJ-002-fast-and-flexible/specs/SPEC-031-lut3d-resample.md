@@ -112,7 +112,8 @@ below; numbers are pinned by the tests where the Failing Tests say so.
    the resampled table evaluates to the source's value at every point, within rounding: over a
    37^3 grid, `|resampled.eval(x) - source.eval(x)| <= C * f32::EPSILON * max|entry|` with `C` at
    most 3.53 on every 3D corpus table (`resolve_shaper_3d_17`'s main table) and at most 55.67 on
-   random tables (size 33 to 97 on the domain `[0, 100]`). Both interpolations hold this: the six
+   random tables (size 33 to 97 on the domain `[0, 100]`; the build's own random tables reached
+   61.67, corrected 2026-12-20). Both interpolations hold this: the six
    tetrahedra of DEC-006 are the same under an integer refinement. A wrong interpolation gives `C`
    near 1e5 on `iridas_acescg_to_srgb_17` (absolute difference 0.12).
 3. **Other sizes lose detail, as expected.** Down to 9 or to 18 from 17, the difference from the
@@ -122,10 +123,12 @@ below; numbers are pinned by the tests where the Failing Tests say so.
 4. **`ociobakelut` resamples tetrahedrally and over [0, 1].** It has no interpolation option. On
    `iridas_acescg_to_srgb_17` to 33 it agrees with lut-rs tetrahedral within 9.5e-7 absolute and
    differs from trilinear by 0.12. It ignores a source `DOMAIN_*` or `LUT_3D_INPUT_RANGE`, so files
-   with another domain (`domain_only`, `input_range_only`) do not compare. Over the 38 accepted
-   unit-domain 3D corpus files at sizes 2, 9, 33 and 65 (152 bakes, `--format resolve_cube`, which
-   writes 6 decimals), the worst `e = |a - o| / max(1, |o|)` is 5.96e-7
-   (`iridas_acescg_to_srgb_17` and `resolve_3d_acescg_to_srgb_17` to 65), inside DEC-009's 1e-6.
+   with another domain (`domain_only`, `input_range_only`) do not compare. Over the accepted
+   unit-domain 3D corpus files at sizes 2, 9, 33 and 65 (`--format resolve_cube`, which writes 6
+   decimals), the worst `e = |a - o| / max(1, |o|)` is inside DEC-009's 1e-6. The design probe
+   covered tiers 1 and 2 only (38 files, worst 5.96e-7); the build found the selection also takes
+   tier 3's `green_to_white` (size 33): 39 files, 156 comparisons, worst 6.56e-7
+   (`green_to_white` to 65). Corrected 2026-12-20 after the build's stop.
 5. **Tetrahedral evaluation can overflow on finite entries near `f32::MAX`.** With every entry
    `f32::MAX`, size 2, about 10% of points with full-precision fractions give `inf` under
    tetrahedral (the weights' rounding pushes the sum past `f32::MAX`); trilinear gave none in 5e7
@@ -171,7 +174,7 @@ below; numbers are pinned by the tests where the Failing Tests say so.
   `Lut3d::resample(size, interp)` checks the size, returns a copy at the table's own size, and
   otherwise is `bake(size, domain, |c| eval(c, interp))` over the same domain. At its own size the
   result equals the source bit for bit. When `size - 1` is a multiple of `N - 1`, the result
-  evaluates to the source's value within `128 * f32::EPSILON * max|entry|` (measured at most 55.67
+  evaluates to the source's value within `128 * f32::EPSILON * max|entry|` (measured at most 61.67
   on random tables, 3.53 on the corpus; SPEC-031). At other sizes the difference depends on the
   look and is recorded, not bounded."
 - **Fuzz target** `fuzz/fuzz_targets/resample.rs` and its `[[bin]]` in `fuzz/Cargo.toml`.
@@ -190,7 +193,7 @@ below; numbers are pinned by the tests where the Failing Tests say so.
   at the given size as little-endian `f32`). The script:
   - selects files as `per_sample.sh` does (tier 1 lenient-accepted and OCIO-accepted, then every
     tier 2 and tier 3 file), lets the example skip non-`D3` and non-unit-domain files, and fails
-    with `reason=file_count` unless exactly `EXPECTED_FILES=38` files are checked;
+    with `reason=file_count` unless exactly `EXPECTED_FILES=39` files are checked;
   - for each file and each size in `2 9 33 65`: `ociobakelut --lut F --cubesize M --format
     resolve_cube` via `oracle/run.sh`, `oracle.py cube-table`, the example, then `oracle.py compare
     --kind f32 --max-rel 1e-6`;
@@ -206,7 +209,7 @@ below; numbers are pinned by the tests where the Failing Tests say so.
   refinement bound, a table of the measured differences from probe 3 for the corpus 17-point
   tables at 9, 18, 33 and 65, and "OCIO agreement is checked for tetrahedral only");
   `docs/fuzzing.md` (target table row, the second CI job); `oracle/FINDINGS.md` (a resample
-  section: what OCIO bakes, the domain caveat, the 5.96e-7 worst); `CHANGELOG.md` (Unreleased,
+  section: what OCIO bakes, the domain caveat, the 6.56e-7 worst); `CHANGELOG.md` (Unreleased,
   Added); the `resample` line in `docs/brief/lut-rs-technical-brief.md` gets `TableError` with
   "(SPEC-031)".
 
@@ -229,7 +232,7 @@ below; numbers are pinned by the tests where the Failing Tests say so.
   whose tetrahedral `eval` is non-finite; resampled to 11 trilinear it returns `Ok`. *(T5)*
 - [ ] **Cross-platform:** a digest of the resampled tables in T6 is pinned and passes on x86_64 and
   aarch64 (`test` jobs) and wasm32 (`wasm-test`, debug and release). *(T6)*
-- [ ] **OCIO agreement:** `oracle/resample.sh` passes in both oracle jobs with `files=38 pass=38`,
+- [ ] **OCIO agreement:** `oracle/resample.sh` passes in both oracle jobs with `files=39 pass=39`,
   and `--selftest` shows each red case with its reason next to its control (below).
 - [ ] **Fuzz:** `resample` runs clean for 10 minutes in the `fuzz-derived` job, and `fuzz-long.yml`
   lists it in all five chunks.
@@ -296,7 +299,7 @@ is non-finite in `channel` and every earlier entry is finite; never `Err(Length)
 
 Checklist walk (AGENTS.md §15): 1 nearest wrong behaviours are named per test above; 2 no token
 rule; 3 the corpus and OCIO were probed (findings 1 to 5); 4 the oracle script's red cases are
-listed with reasons; 5 `EXPECTED_FILES=38` is checked against the manifest by the count case; 6 the
+listed with reasons; 5 `EXPECTED_FILES=39` is checked against the manifest by the count case; 6 the
 oracle cases need OCIO (native or container), T3 needs the corpus (not wasm32); 7 the test-only
 hooks are `LUT_RS_ORACLE_FAULT` (the example, exit 1 on an unknown value, as `oracle_samples`) and
 `RESAMPLE_MANIFEST`/`RESAMPLE_ONLY`; 9 the changed claim (the error type) appears in the technical
