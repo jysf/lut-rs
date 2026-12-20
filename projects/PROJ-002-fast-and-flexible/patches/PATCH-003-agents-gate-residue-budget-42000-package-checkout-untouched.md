@@ -11,7 +11,7 @@
 task:
   id: PATCH-003
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: patch                     # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
   priority: medium
   complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
@@ -136,13 +136,11 @@ Run in a separate session from the patch pass.
 
 *Filled at the end of the patch pass, before verify.*
 
-- **Branch / PR:**
-- **Fix summary:** <one or two lines>
-- **New decision emitted:** `DEC-NNN` (only if a real decision was made)
-- **Reflection (1 line):** what would make this class of fix faster next time?
-- **Defect-catch-stage:** where the bug this patch fixes was caught —
-  `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) —
-  one word, for the cross-project defect-escape distribution.
+- **Branch / PR:** `patch/patch-003-gates`; PR opened by the orchestrator.
+- **Fix summary:** `agents_cycle` now fails on a second `just agents-section` line of any form, a stale or missing sections file name in the prose, and a rules body under 20 lines; the budget is 42,000 bytes with the reason in the gate's comment. Six self-test cases added (85 in all); `agents-over-budget` moved to 42,001.
+- **New decision emitted:** none.
+- **Reflection (1 line):** a margin mutant list needs each fixture checked against the mutant it names before build: the specified decoy (`just agents-section 6`, strict form) could not catch a strict-only count, so the fixture is indented.
+- **Defect-catch-stage:** verify
 
 ## Ship
 

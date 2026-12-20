@@ -750,18 +750,28 @@ gate_deny_dev() {
     printf 'deny: dev-dependencies checked as build-dependencies in a copy (%s tables)\n' "$dev_tables"
 }
 
-# The `agents` gate (SPEC-030): a build or verify session starts from guidance/cycles/<cycle>.md
+# The `agents` gate (SPEC-030, PATCH-003): a build or verify session starts from guidance/cycles/<cycle>.md
 # instead of reading AGENTS.md whole, so the gate keeps that read small and named. For each cycle,
 # build then verify, it fails at the first of:
 #   - the cycle file is missing or unreadable;
-#   - the file has no line `just agents-section N [N ...]` (the first such line is the one used);
+#   - the file has no line `just agents-section N [N ...]`;
+#   - the file has more than one line starting `just agents-section` in any form (a session follows
+#     one, and the gate measures the first: a decoy above the real line makes them differ);
 #   - that line names a section AGENTS.md lacks;
 #   - AGENTS.md's §15 "During **<cycle>**" holds rules again: more than 4 non-blank lines after its
 #     heading, no pointer to the cycle file, or no heading at all;
-#   - the cycle's fixed read is over 38,000 bytes: the cycle file, the sections it names (printed by
+#   - the file's prose names a sections file (`target/agents-section-N-N.md`) other than the one the
+#     sections line writes, or none (ci/agents-section.sh --write names it);
+#   - the file's rules body, the non-blank lines under its "## <Cycle> rules (moved from AGENTS.md
+#     §15, SPEC-030)" heading, has fewer than 20 lines (build has 29, verify 45): an emptied body
+#     would otherwise pass, as the check on §15 only sees that the rules left it;
+#   - the cycle's fixed read is over 42,000 bytes: the cycle file, the sections it names (printed by
 #     ci/agents-section.sh, the same script a session runs), the toolchain brief and the constraints.
-# Bytes are a proxy for tokens; the transcript probe at verify and ship measures the tokens.
-AGENTS_READ_BUDGET=38000
+# Bytes are a proxy for tokens; the transcript probe at verify and ship measures the tokens. The
+# budget is 42,000 bytes by user decision (PATCH-003, 2026-12-20): SPEC-030's ship probe measured
+# 16,295 and 16,385 tokens for 36,165 and 36,693 bytes, about 2.2 bytes per token, so 42,000 bytes
+# is about 19,000 tokens, under SPEC-030's bar of 20,000, with about 5 KB of headroom.
+AGENTS_READ_BUDGET=42000
 
 agents_cycle() {
     cycle=$1
@@ -773,6 +783,14 @@ agents_cycle() {
     line=$(grep -E '^just agents-section( [0-9]+)+$' "$file" | head -n 1 || true)
     if [ -z "$line" ]; then
         printf 'agents: %s has no "just agents-section" line\n' "$file" >&2
+        return 1
+    fi
+    # The strict line above is the one measured; a second line of any form is one a session might
+    # follow instead.
+    lines=$(grep -Ec '^[[:space:]]*just agents-section' "$file" || true)
+    if [ "$lines" -ne 1 ]; then
+        printf 'agents: %s has %s "just agents-section" lines; a session follows one, so it must have exactly one\n' \
+            "$file" "$lines" >&2
         return 1
     fi
     # shellcheck disable=SC2086 # the line is "just agents-section" and numbers; the numbers are words
@@ -806,6 +824,32 @@ agents_cycle() {
     if [ -z "$written" ] || ! cmp -s "$written" "$sections_out"; then
         rm -f "$sections_out"
         printf 'agents: the %s sections file is not the sections read (SPEC-030)\n' "$cycle" >&2
+        return 1
+    fi
+    # The prose names the file the session reads: every mention must be the one the line writes.
+    found=$(grep -Eo 'target/agents-section-[0-9-]*\.md' "$file" | grep -vFx "$written" | sed -n '1p' || true)
+    if [ -z "$found" ] && ! grep -qF "$written" "$file"; then
+        found=none
+    fi
+    if [ -n "$found" ]; then
+        rm -f "$sections_out"
+        printf 'agents: %s names %s but its sections line writes %s\n' "$file" "$found" "$written" >&2
+        return 1
+    fi
+    # The rules moved here from AGENTS.md §15 are under one heading; an emptied body passes the check on §15.
+    case $cycle in
+        build) heading='## Build rules (moved from AGENTS.md §15, SPEC-030)' ;;
+        *) heading='## Verify rules (moved from AGENTS.md §15, SPEC-030)' ;;
+    esac
+    rule_lines=$(awk -v h="$heading" '
+        $0 == h { inside = 1; next }
+        inside && /^## / { inside = 0 }
+        inside && NF { n++ }
+        END { print n + 0 }' "$file")
+    if [ "$rule_lines" -lt 20 ]; then
+        rm -f "$sections_out"
+        printf 'agents: %s has %s rule lines under its rules heading; at least 20 (the rules moved from AGENTS.md §15)\n' \
+            "$file" "$rule_lines" >&2
         return 1
     fi
     total=0

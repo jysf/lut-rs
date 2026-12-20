@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: PATCH-003
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: estimate                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 330000               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 25
+  branch: patch/patch-003-gates
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-20               # YYYY-MM-DD
+  notes: "tokens_total is an estimate from context size, a floor; the orchestrator re-sums it from the transcript. Existing self-test case edited: agents-over-budget only (pad target 38,001 to 42,001 and its message to 42000-byte budget), as the patch says."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -154,9 +154,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
+- **Branch / PR:** `patch/patch-003-gates`, no PR (orchestrator opens it)
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
 
 ### Cost self-report
@@ -165,30 +165,33 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** about 330,000 (estimate, a floor)
+- **Estimated USD:** null
+- **Duration (minutes):** 25
+- **Source of the number:** estimate from context size; no harness count
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - `agents-decoy-line` inserts an indented `  just agents-section 6` (not the unindented line the patch table gives): with the strict form the mutant that counts only the strict regex still sees two lines and survives; indented, only the any-form count sees it.
+  - The stale-name mutant (present-check only) is caught by the case's pattern (it reports `names none`), as the fixture leaves the real name nowhere.
+  - The name check runs after `ci/agents-section.sh --write` (reusing its output), so it follows the section-exists and pointer checks.
+  - Live 38,000 mentions left: `guidance/signals.yaml` (signal records) and STAGE-005 and SPEC-030 prompt (history), for ship.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — none
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — none
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — check each fixture against its named mutant at design
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -196,7 +199,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
