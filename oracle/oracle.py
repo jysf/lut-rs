@@ -201,6 +201,44 @@ def cmd_gen_image(args):
     write_bytes(args.out, struct.pack("<%dH" % len(flat), *flat))
 
 
+def cmd_cube_table(args):
+    """Read the data rows of a 3D .cube written by ociobakelut and write them as f32 (SPEC-031).
+
+    A header line is a keyword in capitals (`LUT_3D_SIZE 5`, `TITLE ...`, `DOMAIN_MIN ...`); a line
+    starting with # and a blank line are skipped; every other line is a data row and must be three
+    finite numbers. The row count must be n * n * n for a whole n of at least 2. The values are
+    written as little-endian f32, red fastest as in the file. Exit 2 with `reason=row` or
+    `reason=count` otherwise.
+    """
+    text = read_bytes(args.input).decode("latin-1")
+    values = []
+    rows = 0
+    for number, line in enumerate(text.split("\n"), start=1):
+        words = line.split(None)
+        if not words or words[0].startswith("#"):
+            continue
+        first = words[0]
+        if first[0].isupper() and first.replace("_", "").isalnum() and first.upper() == first:
+            continue
+        rows += 1
+        try:
+            row = [float(w) for w in words]
+        except ValueError:
+            row = []
+        if len(row) != 3 or not all(math.isfinite(v) for v in row):
+            raise HarnessError("cube-table: reason=row line %d is not three finite numbers: %r"
+                               % (number, line.strip()), "row")
+        values.extend(row)
+    n = 2
+    while n**3 < rows:
+        n += 1
+    if rows == 0 or n**3 != rows:
+        raise HarnessError("cube-table: reason=count %d data rows are not a cube (n * n * n, n >= 2)"
+                           % rows, "count")
+    write_bytes(args.output, struct.pack("<%df" % len(values), *values))
+    print("cube-table size=%d rows=%d" % (n, rows))
+
+
 # ---------------------------------------------------------------- tools
 
 
@@ -630,6 +668,11 @@ def build_parser():
     p.add_argument("--nodes", type=int)
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_gen_image)
+
+    p = sub.add_parser("cube-table")
+    p.add_argument("input")
+    p.add_argument("output")
+    p.set_defaults(func=cmd_cube_table)
 
     p = sub.add_parser("ocio-eval")
     p.add_argument("--lut", required=True)
