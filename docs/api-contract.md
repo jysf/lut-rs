@@ -690,3 +690,53 @@ than the input has room for. Within 65,536 bytes of input no single allocation e
 
 `Lut3d::resample`, `compose`, `compare`, `lut_from_hald`, `Cube::canonical_bytes`, and
 fast integer paths that reproduce the general path exactly.
+
+### `Lut3d::resample` (SPEC-031)
+
+```rust
+impl Lut3d { pub fn resample(&self, size: u16, interp: Interp) -> Result<Lut3d, TableError>; }
+```
+
+The same look at another size. The rule (DEC-006):
+
+1. `size` outside 2 to 256 returns `TableError::Size(SizeError::OutOfRange { size, min: 2, max: 256 })`
+   before anything is allocated or evaluated.
+2. `size == self.size()` returns a copy, equal bit for bit (the sign of zero included); `interp` is not
+   used. Baking `eval` at the table's own size is not a copy: `s = t * (N - 1)` is not always an integer at
+   a node, and many sizes change entries (by up to about 2e-5 on random tables).
+3. Otherwise the result is `Lut3d::bake(size, self.domain(), |c| self.eval(c, interp))`: the domain is
+   kept, and each entry is `eval` at its bake node. The first non-finite result in table order returns
+   `TableError::NonFinite { index, channel }`. Parsed tables cannot reach it (the reader rejects
+   magnitudes above 1e37); a table with entries near `f32::MAX` can, because tetrahedral evaluation can
+   overflow there.
+
+The error is `TableError`, not the brief's `SizeError`, because of that last case.
+
+**Refinement bound.** When `size - 1` is a multiple of `N - 1`, the result evaluates to the source's value
+within `128 * f32::EPSILON * max|entry|`, for both interpolations. Tested for `size = k (N - 1) + 1`, `k`
+in 2 to 4, `size <= 129`, over a 37 by 37 by 37 grid of the source's domain. Measured: at most 3.53 on the
+corpus tables (`resolve_shaper_3d_17`'s main table) and 61.67 on random tables.
+
+**Other sizes** lose or gain detail and the difference depends on the look; it is recorded, not bounded.
+Measured as the largest absolute difference between `resample(size).eval(x)` and `eval(x)` over the same
+37-point grid, tetrahedral then trilinear, for the corpus 17-point tables:
+
+| table | 9 | 18 | 33 | 65 |
+|---|---|---|---|---|
+| `identity_17` | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 |
+| `gamma2_17` | 3.5e-3, 3.5e-3 | 1.8e-3, 1.8e-3 | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 |
+| `invert_17` | 1.2e-7, 1.8e-7 | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 |
+| `saturation_half_17` | 1.8e-7, 2.4e-7 | 1.8e-7, 2.4e-7 | 1.8e-7, 2.4e-7 | 1.8e-7, 1.8e-7 |
+| `swap_rb_17` | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 |
+| `iridas_acescg_to_srgb_17` | 0.477, 0.477 | 0.183, 0.224 | 1.4e-6, 1.9e-6 | 9.5e-7, 1.9e-6 |
+| `iridas_srgb_to_g22_17` | 1.7e-2, 1.7e-2 | 1.3e-3, 1.3e-3 | 1.2e-7, 1.2e-7 | 1.2e-7, 1.2e-7 |
+| `resolve_3d_acescg_to_srgb_17` | 0.477, 0.477 | 0.183, 0.224 | 1.4e-6, 1.9e-6 | 9.5e-7, 1.9e-6 |
+| `resolve_shaper_3d_17` (main table, spans about 2,000) | 424, 423 | 37.3, 57.0 | 2.4e-4, 2.4e-4 | 2.4e-4, 3.7e-4 |
+
+The columns 33 and 65 are refinements (33 is 2 (17 - 1) + 1; 65 is 4 (17 - 1) + 1), so they sit at the
+rounding level; 9 and 18 are not.
+
+**OCIO agreement is checked for tetrahedral only.** `ociobakelut --cubesize` resamples tetrahedrally over
+[0, 1] and has no interpolation option; `oracle/resample.sh` checks 39 corpus files at sizes 2, 9, 33 and
+65 within 1e-6 (worst 6.56e-7; see `oracle/FINDINGS.md`). Trilinear resampling is covered by the
+bit-exact node tests and the refinement bound.

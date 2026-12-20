@@ -253,7 +253,7 @@ pub struct Apply<'m> { pub interp: Interp, pub strength: Strength<'m> }
 pub enum Strength<'m> { Uniform(f32), PerPixel(&'m [f32]) }
 
 // v0.2
-impl Lut3d { pub fn resample(&self, size: u16, interp: Interp) -> Result<Lut3d, SizeError>; }
+impl Lut3d { pub fn resample(&self, size: u16, interp: Interp) -> Result<Lut3d, TableError>; }  // (SPEC-031)
 pub fn compose(first: &Cube, then: &Cube, size: u16, interp: Interp) -> Result<Lut3d, ComposeError>;
 pub fn compare(a: &Cube, b: &Cube, opts: &CompareOptions) -> Comparison;     // max, p99
 pub fn lut_from_hald(level: u16, rgb: &[[f32; 3]]) -> Result<Lut3d, HaldError>;

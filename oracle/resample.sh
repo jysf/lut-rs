@@ -38,7 +38,7 @@ self=$here/resample.sh
 # The number of checked files: the accepted unit-domain 3D files. A different count means the corpus,
 # a manifest column or the example's skip rule moved, and the measurements would silently cover
 # another set.
-EXPECTED_FILES=38
+EXPECTED_FILES=39
 # DEC-009's OCIO bound.
 MAX_REL=1e-6
 # The sizes resampled to: the smallest, two refinements of the 17-point files' neighbours and the
@@ -232,8 +232,8 @@ run_selftest() {
     if cmp -s "$T/manifest-good.tsv" "$T/manifest-bad.tsv"; then fail "resample_file_count: the damaged manifest equals the good one"; fi
     case_run resample_file_count_control 0 ok RESAMPLE_MANIFEST="$T/manifest-good.tsv" RESAMPLE_ONLY=tier1/identity_2.cube --
     case_run resample_file_count 1 file_count RESAMPLE_MANIFEST="$T/manifest-bad.tsv" RESAMPLE_ONLY=tier1/identity_2.cube --
-    grep -q 'got 37' "$T/out" || fail "resample_file_count: the message does not give the count: $(tail -n 2 "$T/out")"
-    grep -q 'wanted 38' "$T/out" || fail "resample_file_count: the message does not give the wanted count: $(tail -n 2 "$T/out")"
+    grep -q 'got 38' "$T/out" || fail "resample_file_count: the message does not give the count: $(tail -n 2 "$T/out")"
+    grep -q 'wanted 39' "$T/out" || fail "resample_file_count: the message does not give the wanted count: $(tail -n 2 "$T/out")"
 
     # A fault name the example does not know is a tool error, not a pass.
     case_run resample_unknown_fault_control 0 ok RESAMPLE_ONLY=tier1/identity_2.cube LUT_RS_ORACLE_FAULT= --

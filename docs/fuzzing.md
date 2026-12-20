@@ -6,7 +6,7 @@ licences); `guidance/toolchain-brief.md` has the toolchain facts for a cold buil
 
 ## The targets
 
-`fuzz/` is a separate, unpublished crate (cargo-fuzz, libFuzzer, AddressSanitizer). It has five targets:
+`fuzz/` is a separate, unpublished crate (cargo-fuzz, libFuzzer, AddressSanitizer). It has six targets:
 
 | Target | What it feeds the library |
 |---|---|
@@ -15,6 +15,7 @@ licences); `guidance/toolchain-brief.md` has the toolchain facts for a cold buil
 | `parse_write_parse` | parse, write, parse again; the written text and the second parse must agree |
 | `eval` | a parsed LUT evaluated at generated points |
 | `apply` | a parsed 3D LUT applied to generated pixels, checked against a reference path |
+| `resample` | a built 3D table (size 2 to 5) resampled to a size from 0 to 257; every entry must be `eval` at its node, errors exact, the own size a copy (SPEC-031) |
 
 Every target runs with the same flags: `-max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048`, new
 inputs written to `fuzz/corpus/<target>` (git-ignored) and `tests/corpus/tier1` as read-only seeds.
@@ -27,6 +28,12 @@ A separate `memory_bound` binary then checks the memory bound, and the gate chec
 `./ci/gates.sh fuzz` (or `just fuzz`) runs every target for `FUZZ_SECONDS` (default 600), then the
 memory bound and the two checks. `FUZZ_TARGETS` narrows it to some targets. The `fuzz` job in
 `.github/workflows/ci.yml` runs it on every change to code, tests, fuzz targets, scripts or CI.
+
+The default list is the first five targets. Five at 10 minutes each fill that job's 60 minutes, so the
+derived-table targets have a second job, `fuzz-derived` (`gate fuzz (derived tables, 10 minutes each, then
+the memory bound)`), a copy of the first that runs `FUZZ_TARGETS=resample ./ci/gates.sh fuzz` and uploads
+`fuzz-artifacts-derived` on a failure. Its name is a required check of the `main` ruleset, like the first's.
+The 24-hour run covers all six targets.
 
 ## The 24-hour run
 
