@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 3924192               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 40
+  tokens_total: 4476109               # REAL combined count — what cost-audit reads
+  estimated_usd: 2.63              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 27
   branch: feat/spec-030-cold-read-cut
   pr: 153
   completed_at: 2026-12-19               # YYYY-MM-DD
-  notes: "Verify round 2 at 9e6ab42: APPROVED. tokens_total is a floor from the subagent transcript (36 message ids, largest output_tokens each, input + cache creation + cache read + output) taken before the handback commit; the orchestrator re-sums it. estimated_usd left for the orchestrator."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Verify round 2 at 9e6ab42: APPROVED. Orchestrator re-summed the full subagent transcript (40 message ids, largest output_tokens each; the verifier reported a 3,924,192 floor taken before its handback commit) at Opus 5.5 rates. Duration is the harness figure (1,607,657 ms)."
+  synced_at: 2026-12-19
 ---
 
 # HANDOFF-087: <Task Title — same as the spec's title>
@@ -189,9 +189,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Cost self-report
 
-- **Tokens (total):** 3,924,192. This is a floor taken before the handback commit. Its parts are input 76, cache creation 264,599, cache read 3,644,770 and output 14,747.
-- **Estimated USD:** null (left for the orchestrator)
-- **Duration (minutes):** about 40, most of it the self-test
+- **Tokens (total):** 4,476,109, re-summed by the orchestrator from the full transcript (input 84, cache creation 271,010, cache read 4,182,863, output 22,152). The verifier's own figure was a 3,924,192 floor taken before the handback commit.
+- **Estimated USD:** 2.63, at Opus 5.5 rates (orchestrator)
+- **Duration (minutes):** 27, from the harness (the verifier estimated about 40)
 - **Source of the number:** the subagent transcript (`agent-a62dd78b7d3eb2e97.jsonl`). Each `message.id` is counted once, with its largest `output_tokens`.
 
 ### Drift and new artifacts

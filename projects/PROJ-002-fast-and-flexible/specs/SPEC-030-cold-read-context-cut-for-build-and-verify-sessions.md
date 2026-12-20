@@ -7,19 +7,19 @@
 task:
   id: SPEC-030
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -100,10 +100,20 @@ cost:
       duration_minutes: 35
       recorded_at: 2026-12-19
       notes: "Round 2 build. tokens_total re-summed by the orchestrator from the full transcript (the builder reported a 5,928,769 floor); duration from the harness. Self-test 79 of 79. The orchestrator then fixed the app.just recipe comment example to 5 6 9 11 12 13."
+    - cycle: verify
+      handoff: HANDOFF-087
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 4476109
+      estimated_usd: 2.63
+      duration_minutes: 27
+      recorded_at: 2026-12-19
+      notes: "Verify round 2 at 9e6ab42: APPROVED. Orchestrator re-summed the full subagent transcript (40 message ids, largest output_tokens each; the verifier reported a 3,924,192 floor taken before its handback commit) at Opus 5.5 rates. Duration is the harness figure (1,607,657 ms)."
   totals:
-    tokens_total: 17308188
-    estimated_usd: 5.89
-    session_count: 3
+    tokens_total: 21784297
+    estimated_usd: 8.52
+    session_count: 4
 ---
 
 # SPEC-030: Cold-read context cut for build and verify sessions
