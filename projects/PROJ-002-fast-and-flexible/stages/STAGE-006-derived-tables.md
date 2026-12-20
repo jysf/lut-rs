@@ -107,16 +107,16 @@ STAGE-007 do not depend on each other, so the order is a choice, not a constrain
 
 ## Spec Backlog
 
-Ordered. IDs are assigned by `just frame-stage STAGE-006` once you confirm the list.
+Ordered. IDs assigned by `just frame-stage STAGE-006` on 2026-12-20, after the user confirmed the list.
 
-- [ ] (not yet written) [M] `Lut3d::resample`: the node-sampling rule and the result's domain in DEC-006, exactness where the rule promises it, the measured difference from the source table, agreement with `ociobakelut --cubesize` where it applies, and the `resample` fuzz target
-- [ ] (not yet written) [L] `compose`: any two `Cube` bodies into one 3D table over `first`'s input domain, `ComposeError`, the bound against sequential application measured per corpus pair and pinned (shaped input included), OCIO as an oracle if it bakes the same chain, and the `compose` fuzz target; depends on the `resample` spec for the shared node rule
-- [ ] (not yet written) [M] `lut_from_hald`: the Hald layout (level `L` gives size `L^2` and `L^6` pixels, red fastest; levels 2 to 16 fit the size limit), `HaldError`, a `Lut3d`-to-pixels round trip, whole-image agreement with ffmpeg's `haldclut` on images the harness makes, and the `lut_from_hald` fuzz target
+- [ ] SPEC-031 (frame) [M] `Lut3d::resample`: node-sampling rule in DEC-006, measured difference from the source, `ociobakelut --cubesize` check, fuzz target
+- [ ] SPEC-032 (frame) [L] `compose`: any two `Cube` bodies into one 3D table, bound against sequential application measured and pinned, fuzz target; depends on SPEC-031
+- [ ] SPEC-033 (frame) [M] `lut_from_hald`: Hald layout from P-07, `HaldError`, round trip, ffmpeg `haldclut` check, fuzz target
 
-**Count:** 0 shipped / 0 active / 3 pending
+**Count:** 0 shipped / 3 active / 0 pending
 
-The `lut_from_hald` spec does not depend on the other two and can run in parallel with
-them; `compose` follows `resample`. Sizes lean large on purpose: PROJ-001's
+SPEC-033 does not depend on the other two and can run in parallel with them; SPEC-032
+follows SPEC-031 (`depends_on`). Sizes lean large on purpose: PROJ-001's
 new-numerics specs overran, and STAGE-005's S specs each took M.
 
 ## Design Notes
