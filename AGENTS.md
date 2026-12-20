@@ -666,7 +666,7 @@ expected size *actually* landed in — at which point the size you assign double
 as a token estimate, measured from this repo rather than guessed. None of this
 gates anything; the feedback loop is the whole value.
 
-**Design checklist** (codified from STAGE-001 to STAGE-003; the signal id
+**Design checklist** (codified from STAGE-001 to STAGE-003 and STAGE-005; the signal id
 that raised each line is in brackets, see `/guidance/signals.yaml`). Before
 writing the handoff:
 
@@ -707,6 +707,10 @@ writing the handoff:
    claim that reordering IEEE addition or multiplication of non-NaN operands
    changes a result; such a mutant is equivalent by construction. Name an
    order change only where the grouping changes. [`commutative-mutant-not-a-kill`]
+11. **Every member of a claimed set.** When an acceptance criterion says a check
+   covers every member of a set (any packaged path, any header form, every rule a
+   session needs), list the members from a probe or the tool's documentation and
+   give each a case, or narrow the claim. [`general-claim-one-member-test`]
 
 ### During **build** (implementer reads this)
 
