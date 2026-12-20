@@ -606,12 +606,12 @@ signals:
     summary: "The package gate edits a manifest in a copy of the tree, but no self-test case checks that it leaves the checkout's Cargo.toml unchanged; the deny gate has had such a case since SPEC-029."
     evidence: "SPEC-029 verify round 1 punch item 3: a deny gate that also rewrote the checkout passed every case; round 2 added deny-dev-checkout-untouched. The package gate's copy (SPEC-028, package_files_no_readme) shares copy_tree and has the same gap."
     bar: null
-    status: watch
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-18
-    last_touched: 2026-12-19
+    last_touched: 2026-12-20
     raised_by: claude
-    notes: "Small: a package-checkout-untouched self-test function like deny-dev-checkout-untouched. A patch or a line in a later gates spec. Stage-close STAGE-005 2026-12-19: accept-and-schedule: one gates patch (PATCH-003) with gate-copy-checkout-untouched, agents-gate-residue and cold-read-budget-margin, before STAGE-006's first spec."
+    notes: "Small: a package-checkout-untouched self-test function like deny-dev-checkout-untouched. A patch or a line in a later gates spec. Stage-close STAGE-005 2026-12-19: accept-and-schedule: one gates patch (PATCH-003) with gate-copy-checkout-untouched, agents-gate-residue and cold-read-budget-margin, before STAGE-006's first spec. Done 2026-12-20 by PATCH-003: run_package_checkout_untouched compares the checkout's Cargo.toml byte for byte after the package gate; shown red against a package gate that also appends to it; verified independently (HANDOFF-089)."
 
   # --- SPEC-030 ship (PROJ-002, STAGE-005) ------------------------------------
   - id: template-per-cycle-read-files
@@ -630,23 +630,23 @@ signals:
     summary: "The agents gate passes when build.md's rules body is empty, when a decoy sections line comes earlier in a cycle file, or when the file name in the prose is stale."
     evidence: "SPEC-030 verify rounds 1 and 2 (HANDOFF-085, HANDOFF-087): each fault rebuilt in a copy passed the gate. Also: no verify twin of agents-pointer-removed, and -ge for -gt survives at exactly 38,000 bytes."
     bar: null
-    status: watch
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-19
-    last_touched: 2026-12-19
+    last_touched: 2026-12-20
     raised_by: claude
-    notes: "Small: a patch with a few gate checks and self-test cases. Stage-close STAGE-005 2026-12-19: accept-and-schedule: one gates patch (PATCH-003) with gate-copy-checkout-untouched, agents-gate-residue and cold-read-budget-margin, before STAGE-006's first spec."
+    notes: "Small: a patch with a few gate checks and self-test cases. Stage-close STAGE-005 2026-12-19: accept-and-schedule: one gates patch (PATCH-003) with gate-copy-checkout-untouched, agents-gate-residue and cold-read-budget-margin, before STAGE-006's first spec. Done 2026-12-20 by PATCH-003: the gate fails on a second just agents-section line of any form, a stale or missing sections file name in the prose (every mention must match), and a rules body under 20 non-blank lines; agents-pointer-removed-verify and agents-at-budget added; seven new self-test cases (86 in all), one added at ship for the verify punch item (HANDOFF-089). Residue left as follow-ups in PATCH-003: an inline recipe mention, a padded rules body, a line in another fence, a suffixed or relocated name."
   - id: cold-read-budget-margin
     type: process-debt
     summary: "The build and verify reads are 36,165 and 36,693 bytes against the agents gate's 38,000-byte budget, so the next constraint or brief section over about 1.3 KB fails the gate."
     evidence: "SPEC-030 round 2 added AGENTS.md sections 9, 11 and 16 to the reads; the verify round 2 pass line."
     bar: null
-    status: watch
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-19
-    last_touched: 2026-12-19
+    last_touched: 2026-12-20
     raised_by: claude
-    notes: "Options: trim section 13's coordinator-only text (about 3 KB), or raise the budget with a reason. Decide with whether section 14 (the glossary section 11 points to, 1,105 bytes) joins the reads. Stage-close STAGE-005 2026-12-19: accept-and-schedule: one gates patch (PATCH-003) with gate-copy-checkout-untouched, agents-gate-residue and cold-read-budget-margin, before STAGE-006's first spec. The patch chooses between trimming section 13's coordinator-only text and raising the budget with a reason."
+    notes: "Options: trim section 13's coordinator-only text (about 3 KB), or raise the budget with a reason. Decide with whether section 14 (the glossary section 11 points to, 1,105 bytes) joins the reads. Stage-close STAGE-005 2026-12-19: accept-and-schedule: one gates patch (PATCH-003) with gate-copy-checkout-untouched, agents-gate-residue and cold-read-budget-margin, before STAGE-006's first spec. The patch chooses between trimming section 13's coordinator-only text and raising the budget with a reason. Done 2026-12-20 by PATCH-003: user decision, budget raised to 42,000 bytes (about 19,000 tokens at the 2.2 bytes per token SPEC-030's probe measured), AGENTS.md section 13 not trimmed; reads 36,165 and 36,693 bytes, about 5.3 KB of headroom."
   - id: output-filter-truncates-reads
     type: lesson
     summary: "A shell output filter (the user's rtk hook) shortened text a session had to read whole: just agents-section printed 3 of 212 lines."

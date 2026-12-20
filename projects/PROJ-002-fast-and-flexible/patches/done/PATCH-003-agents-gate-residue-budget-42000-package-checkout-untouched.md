@@ -15,7 +15,7 @@ task:
   blocked: false
   priority: medium
   complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
-  verify_verdict: punch-list
+  verify_verdict: punch-list  # one test case, added at ship (user decision 2026-12-20), no second round
   verify_rounds: [punch-list]
 
 project:
@@ -56,10 +56,19 @@ cost:
       duration_minutes: 38
       recorded_at: 2026-12-20
       notes: "re-summed by the orchestrator from the verifier transcript (57 message ids, largest output_tokens each: input 114, cache creation 160,890 (all 5m), cache read 7,096,163, output 38,760) at claude-opus-5-5 list rates; duration from the harness (2,260,882 ms). Verdict PUNCH LIST at 0238242 (code at 403231b), one item in tests: no case pins 'every mention must equal the expected name' while the real name is present; the orchestrator reproduced the input against 403231b (the gate fails it correctly)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-20
+      notes: "orchestrator ship session, main-loop, not separately metered. Includes the HANDOFF-089 punch-list fix (user decision 2026-12-20, fixed at ship, no second round): the agents-stale-file-name-extra self-test case, shown red against a name check that reads other mentions only when the real name is missing and green against the real gate; REQUIRE_ALL self-test 86 of 86."
   totals:
     tokens_total: 12373987
     estimated_usd: 4.03
-    session_count: 2
+    session_count: 3
 ---
 
 # PATCH-003: Agents gate residue, budget 42000, package checkout untouched
@@ -163,6 +172,23 @@ Run in a separate session from the patch pass.
 - **New decision emitted:** none.
 - **Reflection (1 line):** a margin mutant list needs each fixture checked against the mutant it names before build: the specified decoy (`just agents-section 6`, strict form) could not catch a strict-only count, so the fixture is indented.
 - **Defect-catch-stage:** verify
+
+## Verify punch list, fixed at ship
+
+HANDOFF-089 (verify at `0238242`, code at `403231b`) returned one item, in the tests. No case pinned "every mention must equal the expected name" while the real name is present. A check that reads other mentions only when the real name is missing passed all 85 cases. The gate itself was right: the verifier's input (a second, stale name beside the real one in `verify.md`) fails it with the names message.
+
+User decision, 2026-12-20: fix at ship, with no second verify round. The ship adds `agents-stale-file-name-extra`, which appends ``If it is missing, read `target/agents-section-6-12-13.md` from the last run.`` to `verify.md` and expects `names target/agents-section-6-12-13\.md but its sections line writes`:
+- **Against the weaker check:** the gate passes, with a verify read of 36,771 bytes, so the case is red.
+- **Against the real gate:** it fails with the expected message.
+
+`REQUIRE_ALL=1 just gates-selftest` passes 86 of 86.
+
+**Residue, recorded as follow-ups and not fixed (HANDOFF-089):**
+- an inline `` `just agents-section 6` `` in the prose is not counted as a second line;
+- a rules body padded with 20 meaningless lines passes;
+- a sections line inside a fence other than the one the header names passes;
+- a name with a suffix (`.md.old`) or another directory passes;
+- `run_control`'s failure wording for setup cases still says "unmodified copy".
 
 ## Ship
 
