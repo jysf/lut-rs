@@ -680,6 +680,14 @@ v_agents_stale_file_name() {
         ! grep -q 'target/agents-section-6-9-11-12-13-16\.md' guidance/cycles/verify.md
 }
 
+# The verify file keeps the real name and gains a second, stale one: every mention must be the file
+# the sections line writes, not only one of them (PATCH-003 verify punch item).
+v_agents_stale_file_name_extra() {
+    printf '\nIf it is missing, read `target/agents-section-6-12-13.md` from the last run.\n' >>guidance/cycles/verify.md
+    grep -q 'target/agents-section-6-12-13\.md' guidance/cycles/verify.md &&
+        grep -q 'target/agents-section-6-9-11-12-13-16\.md' guidance/cycles/verify.md
+}
+
 # The build file's rules body is cut to exactly 19 non-blank lines, one under the floor of 20.
 v_agents_rules_body_short() {
     awk '
@@ -727,6 +735,7 @@ run_case agents-pointer-removed agents '"During build" holds rules again' v_agen
 run_case agents-over-budget agents 'cold read is [0-9]+ bytes, over its 42000-byte budget' v_agents_over_budget
 run_case agents-decoy-line agents 'has 2 "just agents-section" lines' v_agents_decoy_line
 run_case agents-stale-file-name agents 'names target/agents-section-6-12-13\.md but its sections line writes' v_agents_stale_file_name
+run_case agents-stale-file-name-extra agents 'names target/agents-section-6-12-13\.md but its sections line writes' v_agents_stale_file_name_extra
 run_case agents-rules-body-short agents 'has 19 rule lines under its rules heading' v_agents_rules_body_short
 run_case agents-pointer-removed-verify agents '"During verify" holds rules again' v_agents_pointer_removed_verify
 run_control agents-at-budget agents '^agents: (build|verify) cold read [0-9]+ bytes in 4 files; (build|verify) cold read [0-9]+ bytes in 4 files$' v_agents_at_budget
