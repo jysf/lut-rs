@@ -19,8 +19,8 @@ repo:
 created_at: 2026-12-03
 supersedes: null
 superseded_by: null
-status: proposed
-deciders: [claude]
+status: accepted
+deciders: [jysf, claude]
 affected_scope:
   - "oracle/native.sh"
   - "oracle/native-selftest.sh"
@@ -56,7 +56,7 @@ SPEC-004 shipped the oracle as a container. In practice the container is heavy o
 
 - **Positive:** the oracle runs on a developer machine and on a runner without Docker, from checksummed inputs; a second run touches no network; the cache is safe to restore because `check` recomputes it.
 - **Negative:** native builds differ from the container's in the last digit of some outputs, so the container remains the byte reference for committed tier-2 corpus files and for `oracle/FINDINGS.md`; two jobs cost more CI time than one.
-- **Neutral:** whether the container job must stay a required check is not decided here (`guidance/questions.yaml`, `native-oracle-dec`); neither job is required today.
+- **Neutral (amended 2026-12-19, user decision at the STAGE-005 close):** neither oracle job is a required check. Both stay advisory: the native job and the container job run on every pull request that touches the oracle's paths, and a failure is read and fixed but does not block a merge. One reason not to make either required: the oracle workflow has a `paths` filter, so a required check from it would never report on other pull requests and would block them. A later spec that wants a required oracle check must first make the workflow report on every pull request. This answers `native-oracle-dec`.
 
 ## Validation
 
