@@ -192,7 +192,6 @@ fn corpus_tables(tier: &str) -> Vec<(String, Lut3d)> {
         match parsed.cube.body {
             Body::D3(lut) | Body::Shaped { lut, .. } => out.push((format!("{tier}/{name}"), lut)),
             Body::D1(_) => {}
-            _ => {}
         }
     }
     out
@@ -357,7 +356,7 @@ impl Fnv {
 
 /// The pinned hash of every resampled entry below. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const RESAMPLE_DIGEST: u64 = 0;
+const RESAMPLE_DIGEST: u64 = 0x3967_344A_19E0_9AF2;
 
 #[test]
 fn resample_digest() {

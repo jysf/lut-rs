@@ -84,6 +84,40 @@ impl Lut3d {
         })
     }
 
+    /// The same look at another size.
+    ///
+    /// The rule (DEC-006, SPEC-031):
+    /// 1. A `size` outside 2 to 256 returns [`TableError::Size`] before anything is allocated
+    ///    or evaluated.
+    /// 2. `size == self.size()` returns a copy, equal bit for bit (the sign of zero included);
+    ///    `interp` is not used. Baking `eval` at the table's own size would not be a copy: `s = t *
+    ///    (N - 1)` is not always an integer at a node, so many sizes change entries.
+    /// 3. Otherwise the result is `Lut3d::bake(size, self.domain(), |c| self.eval(c, interp))`:
+    ///    the domain is kept, and each entry is `eval` at its bake node. The first non-finite
+    ///    result in table order returns [`TableError::NonFinite`], which only entries near
+    ///    `f32::MAX` can reach (tetrahedral evaluation can overflow there).
+    ///
+    /// When `size - 1` is a multiple of `N - 1` (each old node is a new node), the result
+    /// evaluates to the source's value within `128 * f32::EPSILON * max|entry|`. At other
+    /// sizes the difference depends on the look and is not bounded.
+    ///
+    /// ```
+    /// use lut_rs::{Interp, Lut3d};
+    ///
+    /// let small = Lut3d::identity(17)?;
+    /// let big = small.resample(33, Interp::Tetrahedral)?;
+    /// assert_eq!(big.size(), 33);
+    /// assert_eq!(big.domain(), small.domain());
+    /// # Ok::<(), lut_rs::TableError>(())
+    /// ```
+    pub fn resample(&self, size: u16, interp: Interp) -> Result<Lut3d, TableError> {
+        Self::check(size)?;
+        if size == self.size {
+            return Ok(self.clone());
+        }
+        Self::bake(size, self.domain, |c| self.eval(c, interp))
+    }
+
     /// Takes ownership of an already-built table.
     ///
     /// Checks, in order: the size, then the length (`size^3` entries), then the first
