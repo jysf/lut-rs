@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-005                     # stable, zero-padded, continuous across the repo
-  status: active                    # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: lut-rs
 
 created_at: 2026-12-16
-shipped_at: null
+shipped_at: 2026-12-19
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -52,7 +52,12 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 84611498
+      estimated_usd: 41.01
+      recorded_at: 2026-12-19
+      notes: "Opus 5.5 orchestrator session, 2026-12-17 to 2026-12-19: the whole main transcript (457 message ids, each once at its largest output), priced at claude-opus-5-5 list rates (input 1,011, 1h cache write 2,223,842, cache read 82,046,266, output 340,379). Covers the PROJ-002 frame (#141), the STAGE-005 frame, PATCH-002's orchestration, the design, handoffs, reconciliation and ship of SPEC-028 to SPEC-030, the bench-job split (#152), and this close. Includes the PROJ-002 frame, which has no stage of its own. A floor: taken during the close."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -151,22 +156,32 @@ in parallel after PATCH-002.
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped. Run Prompt 1c (Stage Ship) in
-FIRST_SESSION_PROMPTS.md to draft this.*
-
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m — only if this stage was
-  framed with `just frame-stage`. Counts outlines whose scope held from frame to
-  ship. A low number means framing ran ahead of what was knowable; a high one
-  means it's paying for itself.>
-- **What changed between starting and shipping?** <one sentence>
+- **Did we deliver the outcome in "What This Stage Is"?** Yes. Each success criterion:
+  - **Bench gate:** met (PATCH-002). `bench-bit-moved` passes when both `u16` paths report "output changed", whatever the other paths do, and prints the comparison table when it fails. `parse_65`'s speed is report-only per the DEC-010 amendment (user decision 2026-12-17), and its output stays gated.
+  - **Release gates:** met, and wider than framed (SPEC-028). The `package` gate fails on any published path `include` does not name, not only `/README.md`, and the `docs` gate rejects any doc link target that is not `http(s)`, a `#fragment` or a rustdoc path.
+  - **Deny gate:** met (SPEC-029). cargo-deny also runs on a copy whose `dev-dependencies` tables are renamed to `build-dependencies`, and the gate fails closed on forms it cannot rename. DEC-001's carve-out ends.
+  - **Cold read:** met (SPEC-030). Build and verify sessions read `guidance/cycles/<cycle>.md` and the `AGENTS.md` sections it names: 16,295 and 16,385 tokens by the transcript probe, against 36,529 for `AGENTS.md` whole, under the design's 20,000 bar. The moved rules are verbatim, and the `agents` gate keeps each read under 38,000 bytes.
+  - **DEC-013:** met at this close. The user accepted it on 2026-12-19, with both oracle jobs advisory, and `native-oracle-dec` is answered.
+- **How many specs did it actually take?** Three, as planned, plus PATCH-002 in the patch lane.
+  - **Cost:** 61.98M tokens across the specs (SPEC-028 20.7M, SPEC-029 19.5M, SPEC-030 21.8M), plus PATCH-002 at 8.7M, plus about 84.6M of orchestration.
+  - **Size:** SPEC-028 and SPEC-029 were sized S and took M. SPEC-030 was sized M and took M, against an estimate of 16M tokens.
+  - **Verify:** every spec got a punch list in round 1 and was approved in round 2. PATCH-002's single round was a punch list, fixed at ship.
+- **How many outlines survived unchanged?** 3 of 3 in scope. SPEC-028 widened its two checks from the named fault to the class, and SPEC-030 added a CI job and two section reads in round 2. Neither change moved the outline's scope.
+- **What changed between starting and shipping?** Each gate spec's first verify found the claim was true for the named case but not for the whole class: `license-file` beside `README.md`, a commented `build-dependencies` beside the exact header, and §9 and §16 rules beside the moved §15 bodies.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Every
-  `type: lesson` signal in `/guidance/signals.yaml` owned by this stage close
-  was walked — codified (at its bar), left `watch`, or dropped. No silent carry.
-  The 14 below-bar lessons carried from PROJ-001 are walked at this close.
-  - <note what codified / what's still watch + its N>
+  - **At its bar, proposed and not yet landed (needs the user's approval):** `general-claim-one-member-test` reached N=3 with SPEC-030. The proposed rule is a line under §15 "During **design**": *when an acceptance criterion claims a check covers every member of a set (any path, any form, every rule a session needs), list the members from a probe or the tool's documentation and give each a case, or narrow the claim.*
+  - **For the template repository:** `template-per-cycle-read-files`, meaning the template's handoff and phase prompts should name per-cycle read files.
+- **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-19.
+  - **At bar, awaiting the user:** `general-claim-one-member-test` (N=3).
+  - **Watch, carried to the STAGE-006 close:** STAGE-005 changed only CI and text, so none of these could recur.
+    - N=2 each: `order-mutants-first-round`, `red-case-both-sides`, `runner-cpu-not-pinned`, `signed-zero-in-exactness-claims`, `nan-bits-differ-by-platform`.
+    - N=1 each: `spec-test-names-mode`, `fuzz-limits-by-arithmetic`, `char-class-complement`, `grep-tab-bsd-vs-gnu`, `sampled-max-is-lower-bound`, `hosted-job-cap-includes-setup`, `single-target-selftest-misses-cross-target`, `identity-table-misses-layout-mutant`, `release-bumps-sibling-lockfiles`, and the new `output-filter-truncates-reads`.
+  - **Accepted and scheduled:** `gate-copy-checkout-untouched`, `agents-gate-residue` and `cold-read-budget-margin` go in one gates patch (PATCH-003) before STAGE-006's first spec. The margin needs a choice in that patch: trim §13's coordinator-only text, or raise the budget with a reason.
+  - **Done in this stage:** `bench-placement-false-alarm`, `bench-selftest-exact-count`, `deny-gate-dev-dependencies` and `context-coldread-cost`.
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items — record below-bar ones as `watch` signals; don't codify yet>
+  - Every new gate needs its own CI job, checked against `ci/slow-gates-needed.sh`'s docs-only list (SPEC-030 round 1). This is one case so far; it is recorded in SPEC-030's Reflection, not as a signal.
+
+### Carried to STAGE-006
+
+- PATCH-003 (the gates patch above), before the first STAGE-006 spec.
+- The user adds `gate agents (build and verify cold reads)` to the `main` ruleset's required checks (open since #153 merged).

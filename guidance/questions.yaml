@@ -278,7 +278,7 @@ questions:
   - id: native-oracle-dec
     question: "DEC-009 says external oracles run in a pinned container in CI. SPEC-006 runs the same pinned inputs natively (cache on the host or runner) and keeps the container as an optional mode and one CI job; does the architect accept that as a new DEC, and should the container job stay a required check?"
     priority: medium
-    status: open
+    status: answered
     raised_by: claude
     raised_at: 2026-12-03
     assigned_to: null
@@ -296,6 +296,10 @@ questions:
       container's), and that the self-test needs no network once built (--network none). What only
       native shows: that a build from the tarball and the wheel works on the runners and developer
       machines the project uses. Measured numbers: oracle/FINDINGS.md, section "Native mode".
+      Answered 2026-12-19 (user, STAGE-005 close): DEC-013 accepted. Native mode is the default and the
+      container stays an option and its own CI job; neither job is a required check, both stay advisory.
+      A required check would need the oracle workflow to report on every pull request first (its paths
+      filter would block others). DEC-013's Neutral consequence records this.
 
   - id: corpus-brief-vs-dec005-rows
     question: "The brief's reader table and DEC-005 differ on two rows: a mix of DOMAIN_* and *_INPUT_RANGE (brief: strict accepts the form matching the dialect; DEC-005: strict error, lenient warning) and keyword case (brief: open; DEC-005: lenient any case with a warning, strict upper case). Which text should the reader specs follow, and should the brief's table be updated?"
