@@ -405,3 +405,17 @@ questions:
       tier2/resolve_shaper_3d_17.cube. An excluded table must still exceed 0.002 under a model, and
       every table must meet the derived bound `2^-11 * max|corner| + 2^-24 + 1e-5 * max(|b|, 0.1)`.
       The docs tell callers to use the f32 export for tables with large cancelling entries.
+
+  - id: compose-chosen-domain
+    question: "Should compose take a domain chosen by the caller, so a shaped first with a wide shaper domain keeps more of its look?"
+    priority: low
+    status: open
+    raised_by: claude
+    raised_at: 2026-12-20
+    assigned_to: null
+    notes: |
+      SPEC-032 design probe 4: resolve_shaper_3d_17 (shaper over [-0.0069, 222.86]) composed over its
+      shaper domain loses 0.83 to 0.96 on inputs in [0, 1]; baked over [0, 1] instead it still loses
+      0.18 at size 65 and 0.13 at 129, because its 3D table jumps by about 1,000 between neighbours.
+      SPEC-032 keeps the brief's API (first's input domain) and states the loss. Reconsider if a real
+      use asks for a narrower domain.

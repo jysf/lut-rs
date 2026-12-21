@@ -91,7 +91,7 @@ STAGE-007 do not depend on each other, so the order is a choice, not a constrain
 
 ### In scope
 - `Lut3d::resample` with `SizeError` (or a wider error if the design needs one).
-- `compose` over any two `Cube` bodies (`D1`, `D3`, `Shaped`), with `ComposeError`.
+- `compose` over any two `Cube` bodies (`D1`, `D3`, `Shaped`), returning `TableError` (SPEC-032 design: every failure is a size or non-finite error, so no `ComposeError`).
 - `lut_from_hald` from `&[[f32; 3]]` pixels, with `HaldError`.
 - The DEC-006 additions for the three rules.
 - Fuzz targets `resample`, `compose` and `lut_from_hald` in the `fuzz/` crate, and their CI jobs.
