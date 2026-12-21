@@ -669,3 +669,36 @@ signals:
     last_touched: 2026-12-20
     raised_by: claude
     notes: "Options: document the overflow in docs/api-contract.md and narrow the eval fuzz target's assertion to magnitudes the evaluation cannot overflow (a patch), or change the evaluation (it would move output bits, DEC-006). SPEC-031 handles it by returning TableError::NonFinite from resample."
+  - id: bound-stated-beyond-sweep
+    type: lesson
+    summary: "A numeric bound was written for a wider range than the design probe and the test swept, and its measured margin was quoted from the test's sizes, not the stated range."
+    evidence: "SPEC-031: the refinement bound was first stated for every size - 1 multiple of N - 1 (verify round 1 measured C 182 at size 256 against 128); narrowed to k 2 to 4, size <= 129, its margin was quoted as 61.67 from T3's sizes 2 to 33, while verify round 2 swept N 2 to 64 and found C 120."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-20
+    last_touched: 2026-12-20
+    raised_by: claude
+    notes: "N=1. Candidate rule for the design checklist: a bound's stated range is exactly the range the probe swept, and its measured figure comes from that whole range. SPEC-032 (compose) states error bounds too; watch it there."
+  - id: resample-oracle-size-pin
+    type: process-debt
+    summary: "oracle/resample.sh counts comparisons (files x 4 sizes) but not which sizes ran: a size list of 2 9 33 33 (65 replaced by a repeat) passes, and the self-test does not catch it."
+    evidence: "SPEC-031 verify round 2 built the duplicate-size version (M7); neither the main run nor --selftest failed."
+    bar: "fix in the next spec or patch that touches oracle/resample.sh"
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-20
+    last_touched: 2026-12-20
+    raised_by: claude
+    notes: "Fix: count distinct sizes and require 65 in the default run, with a self-test case for the repeat. Also open from SPEC-031: the fuzz target list lives in two places (ci.yml and fuzz-long.yml); a random table near N 37 to 43 in T3 would test the bound where its margin is smallest (C about 120 of 128)."
+  - id: oracle-worst-varies-by-runner
+    type: lesson
+    summary: "An OCIO oracle's worst error on x86_64 changed between CI runs (5.07e-7, then 6.56e-7) with the same OCIO version, so a per-platform figure written from one run was wrong."
+    evidence: "SPEC-031: round-1 and round-2 x86_64 native oracle jobs differ; lut-rs output is bit-identical across platforms (T6), so the difference is OCIO on different runner CPUs. Docs now quote the maximum over every run."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-20
+    last_touched: 2026-12-20
+    raised_by: claude
+    notes: "N=1. Candidate rule: quote an oracle's worst as the maximum over every platform and run, never as a per-platform property."

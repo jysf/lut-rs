@@ -434,3 +434,40 @@ dropping either 1 ULP step survived; at magnitudes of 1000 to 2250 the output mo
 rounding is not monotone in the shaper step, and the 1 ULP step is the largest at 7 (-1) and 5 (+1)
 components of the 1536 (trilinear), 3 and 8 (tetrahedral). A shaper with no negative output leaves
 `ex_step_sign` and `ex_step_neg_rebuild` unseen (the slack checksums are equal with and without them).
+
+## Resample agreement with `ociobakelut --cubesize` (SPEC-031)
+
+`oracle/resample.sh` resamples every checked corpus file to sizes 2, 9, 33 and 65 with lut-rs
+(`Lut3d::resample`, tetrahedral) and compares each with `ociobakelut --lut F --cubesize M --format
+resolve_cube`, read back by `oracle.py cube-table`, within DEC-009's 1e-6 (`e = |a - o| / max(1, |o|)`).
+
+**What OCIO bakes.** `ociobakelut` resamples tetrahedrally and has no interpolation option. On
+`iridas_acescg_to_srgb_17` to 33 it is within 9.5e-7 of lut-rs tetrahedral and 0.12 from trilinear, so the
+check is only a check of the tetrahedral path. `--format resolve_cube` writes 6 decimals, which is the
+rounding floor of the comparison (5e-7 per entry); identity tables land on exact decimals at these sizes, so
+their `e` is 0.
+
+**The domain caveat.** `ociobakelut` ignores a source `DOMAIN_*` or `LUT_3D_INPUT_RANGE` and always writes
+over [0, 1], so a file with another domain (`domain_only`, `input_range_only`) does not compare. The example
+skips those, 1D files and shaped files. The checked set is 39 files: every accepted file (tier 1 where lut-rs
+and OCIO accept, all of tiers 2 and 3) that is a plain 3D table over [0, 1]. The design probe counted 38
+because it covered tiers 1 and 2 only; `tier3/green_to_white.cube` is the 39th.
+
+**Measured** (macOS arm64, native mode, OCIO 2.6.0), 156 comparisons (the run fails with `reason=comparison_count` unless exactly files x 4 sizes ran):
+
+```
+RESAMPLE files=39 pass=39 worst=6.55651e-07 worst_file=tier3/green_to_white.cube worst_size=65
+```
+
+The worst is at most 6.56e-7 on every platform run. aarch64 (macOS and Linux) gives 6.56e-7; x86_64 CI
+runners gave 5.07e-7 (`saturation_half_17` at size 9) on one run and 6.56e-7 on another, with the same OCIO
+2.6.0. lut-rs's output is bit-identical across platforms (T6), so the difference is OCIO on different runner
+CPUs. The worst over tiers 1 and 2 alone was 5.96e-7 (`iridas_acescg_to_srgb_17` and
+`resolve_3d_acescg_to_srgb_17` to 65). The bound has margin on both sides in the self-test: on
+`identity_17` (worst `e` 0), a bump of 1.5e-6 fails (`reason=compare`) and 0.9e-6 passes.
+
+**Shown red** (`oracle/resample.sh --selftest`, each next to its control): `resample_interp` (lut-rs
+trilinear against OCIO tetrahedral, `iridas_acescg_to_srgb_17`), `resample_bump_over` and
+`resample_bump_under`, `resample_file_count` (a manifest copy with one row marked rejected: 38 files, wanted
+39), `resample_unknown_fault`, and `resample_cube_table_bad_row` and `_bad_count` for `oracle.py cube-table`
+(exit 2, `reason=row` and `reason=count`).

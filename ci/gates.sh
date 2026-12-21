@@ -17,7 +17,8 @@
 #   FUZZ_TOOLCHAIN   toolchain the `fuzz` gate runs on (default nightly-2026-07-11, DEC-014).
 #   FUZZ_SECONDS     seconds each fuzz target runs (default 600, DEC-010).
 #   FUZZ_TARGETS     the fuzz targets to run (default: parse parse_structured parse_write_parse eval
-#                    apply); the gate self-test narrows it to show one target red.
+#                    apply; `resample` runs in the second CI job, `fuzz-derived`, with
+#                    FUZZ_TARGETS=resample); the gate self-test narrows it to show one target red.
 #   FUZZ_STATS       (fuzz) a file that gets one record of key=value lines per target, written
 #                    even when the target crashes; FUZZ_CHUNK (default 1) numbers the chunk of a
 #                    long run it belongs to. Unset, the gate runs and prints as it always has.
@@ -93,12 +94,13 @@ gate_wasm_test() {
     export CARGO_TARGET_WASM32_WASIP1_RUNNER
     printf 'runner: wasmtime %s\n' "$(wasmtime --version)"
     run cargo test --locked --target wasm32-wasip1
-    # The apply digests also cover optimised wasm code (SPEC-019, SPEC-020).
-    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int
+    # The apply digests and the resample tests also cover optimised wasm code (SPEC-019, SPEC-020, SPEC-031).
+    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int --test resample
 }
 
 # The fuzz targets (DEC-010, DEC-014): `parse`, `parse_structured`, `parse_write_parse` (SPEC-011),
-# `eval` (SPEC-016) and `apply` (SPEC-020). Each runs for FUZZ_SECONDS under the limits
+# `eval` (SPEC-016) and `apply` (SPEC-020); `resample` (SPEC-031) runs in the second CI job with
+# FUZZ_TARGETS=resample. Each runs for FUZZ_SECONDS under the limits
 # DEC-014 records, seeded from the tier-1 corpus, then the memory bound is measured, and last
 # fuzz/Cargo.lock must be byte-identical to what it was before the gate ran.
 # The names and bytes of the read-only seed corpus, as one checksum line.

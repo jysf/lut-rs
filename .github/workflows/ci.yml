@@ -291,8 +291,10 @@ jobs:
             echo "slow=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # The `parse` and `eval` fuzz targets, 10 minutes each (DEC-010), then the memory bound. The pinned
-  # nightly and cargo-fuzz are DEC-014's; the gate is not part of `all`.
+  # The fuzz targets `parse`, `parse_structured`, `parse_write_parse`, `eval` and `apply`, 10 minutes
+  # each (DEC-010), then the memory bound. The pinned nightly and cargo-fuzz are DEC-014's; the gate is
+  # not part of `all`. The derived-table targets (`resample`) run in the second job below: a sixth target
+  # does not fit this job's 60 minutes (SPEC-031).
   fuzz:
     name: gate fuzz (parse targets, 10 minutes each, then the memory bound)
     needs: changes
@@ -322,6 +324,43 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+
+  # The derived-table fuzz targets (`resample`, SPEC-031), 10 minutes each (DEC-010), then the memory
+  # bound: a copy of the job above with its own name, so that the target list of that job fits its 60
+  # minutes. Its name goes into the `main` ruleset's required checks.
+  fuzz-derived:
+    name: gate fuzz (derived tables, 10 minutes each, then the memory bound)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.slow != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust (stable, as pinned by rust-toolchain.toml)
+        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+
+      - name: Install the fuzz toolchain (DEC-014)
+        run: rustup toolchain install nightly-2026-07-11 --profile minimal
+
+      - name: Install cargo-fuzz@0.13.2
+        run: cargo install cargo-fuzz --version 0.13.2 --locked
+
+      - name: fuzz
+        env:
+          FUZZ_TARGETS: resample
+        run: ./ci/gates.sh fuzz
+
+      - name: Upload the crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts-derived
           path: fuzz/artifacts/
           if-no-files-found: ignore
 

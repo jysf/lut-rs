@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-031
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 21980425           # REAL combined count — what cost-audit reads
+  estimated_usd: 3.46               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 82
+  branch: feat/spec-031-resample
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-20         # YYYY-MM-DD
+  notes: "Oracle pin corrected by the architect to 39 files (tier 3 included) after a mid-build STOP; random-table C 61.67. Deviations: fuzz-long summary step sets FUZZ_TARGETS to all six targets; RESAMPLE_ONLY accepts commas or spaces. tokens_total re-summed by the orchestrator from the subagent transcript (both runs, before and after the STOP; dedupe by message id). The user must add the fuzz-derived job name to the main ruleset required checks."
+  synced_at: 2026-12-20
 ---
 
 # HANDOFF-090: `Lut3d::resample` (build)
@@ -161,41 +161,46 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-031-resample` (pushed; no PR opened)
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes, with the architect's correction of the oracle pin to 39 files. The 10-minute CI fuzz run and the CI platforms (x86_64, aarch64 runners) are not run locally; wasm32 ran in `just gates`.
+- **Commits:** `e664468` tests first (red: `cargo test --test resample` did not compile, 8 `error[E0599]` no method `resample`); `99f73fb` the function, T6 digest pinned; `b586e5b` fuzz target, CI jobs, oracle script, `cube-table`, example (stopped at the file count); `f78a60c` architect's pin correction; then the docs and pin-39 commit.
+- **T1 to T6:** all green. T6 digest `0x3967344A19E09AF2` (aarch64 macOS; also passes on wasm32 debug in `just gates`).
+- **T3 worst C:** corpus 3.53 (`tier2/resolve_shaper_3d_17.cube`; other tier-2 1.76 to 2.00; tier 1 at most 2.00); random tables: size 2 2.09, 3 2.02/4.03, 5 3.34/6.67, 9 8.34/14.84, 17 14.17/26.67, 33 28.67/61.67 (domain 0 and 1 / domain 2 where they differ); overall 61.67. Bound 128.
+- **Nearest wrong runs** (scratch edit, caught, restored): no copy branch fails T1 and T6; other interpolation fails T2, T3, T5 and T6; `Domain::UNIT` fails T2, T3 and T6; other node grouping (in `axis`) fails T2 only.
+- **Oracle:** `RESAMPLE files=39 pass=39 worst=6.55651e-07 worst_file=tier3/green_to_white.cube worst_size=65`. `--selftest`: resample_control, resample_interp_control, resample_interp, resample_bump_over, resample_bump_under, resample_file_count_control, resample_file_count, resample_unknown_fault_control, resample_unknown_fault, resample_cube_table_control, resample_cube_table_bad_row, resample_cube_table_bad_count: all ok.
+- **Fuzz (60 s local, `FUZZ_TARGETS=resample`):** clean, 234,978 runs in 61 s, 330 new units, peak RSS 556 MB, memory bound printed, `fuzz/Cargo.lock` unchanged.
+- **Checks:** `just gates` rc 0 (12 gates; 2,728 tests passed, 0 failed, counting every gate's runs); `just validate` and `just decisions-index --check` pass; `REQUIRE_ALL=1 just gates-selftest`: 86 passed, 0 failed, 0 skipped.
+- **User action:** add the new job's name, `gate fuzz (derived tables, 10 minutes each, then the memory bound)`, to the `main` ruleset's required checks.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator re-sums it from the transcript (basis `transcript`)
+- **Estimated USD:** null
+- **Duration (minutes):** about 150, mostly the gate runs and the 86-case self-test
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none (the DEC-006 bullet is an addition to an existing decision).
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The oracle checks 39 files, not 38 (tier 3's `green_to_white` is included); corrected in the spec by the architect (`f78a60c`).
+  - `fuzz-long.yml`'s `summary` step sets `FUZZ_TARGETS` to all six targets, so the 24-hour run judges `resample` (architect's decision); `ci/gates.sh`'s default list is unchanged.
+  - `RESAMPLE_ONLY` accepts commas as well as spaces (the self-test uses commas for two files).
+  - Extra self-test cases: `resample_unknown_fault` with its control and `resample_cube_table_bad_count`; the example's new path is also in `oracle.yml`'s `paths`.
+  - The doc table of differences for 9, 18, 33 and 65 is measured on a 37-point grid, tetrahedral then trilinear, so its figures differ from the design probe's (which used another grid).
+- **Follow-up work identified:** signal `tetra-eval-overflow-near-max` (out of scope here); T3 takes 40 to 75 s in debug, which the test jobs pay on every platform.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The oracle's file count (the design said 38; the corpus gives 39 once tier 3's `green_to_white` is counted), and how the fuzz target should pick sizes; both took a loop to settle. The rest was close to a transcription.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — A note that the refinement bound had to be stated only for the range T3 tests. I copied the spec's wording (every `size - 1` multiple of `N - 1`) into DEC-006, the rustdoc and the CHANGELOG, and verify found it wider than the test.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write each public statement of a bound from the test's own parameters (k, largest size) instead of copying the design's sentence, and make the oracle count its comparisons, not only the files. Run T3 once in release mode first: it takes 40 to 75 s in debug.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -203,7 +208,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

@@ -7,19 +7,19 @@
 task:
   id: SPEC-031
   type: story                      # epic | story | task | bug | chore
-  cycle: design  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -33,7 +33,7 @@ repo:
 
 handoff:
   from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
+  to_agent: claude-sonnet-5-5                 # filled when HANDOFF is created (any agent — see docs/porting.md)
   created_at: null
 
 references:
@@ -69,11 +69,70 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 25000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-090
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 21980425
+      estimated_usd: 3.46
+      duration_minutes: 82
+      recorded_at: 2026-12-20
+      notes: "Oracle pin corrected by the architect to 39 files (tier 3 included) after a mid-build STOP; random-table C 61.67. Deviations: fuzz-long summary step sets FUZZ_TARGETS to all six targets; RESAMPLE_ONLY accepts commas or spaces. tokens_total re-summed by the orchestrator from the subagent transcript (both runs, before and after the STOP; dedupe by message id). The user must add the fuzz-derived job name to the main ruleset required checks."
+    - cycle: verify
+      handoff: HANDOFF-091
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 15922775
+      estimated_usd: 5.28
+      duration_minutes: 51
+      recorded_at: 2026-12-20
+      notes: "Punch list of 3, all text: (1) the refinement bound in DEC-006, the rustdoc and CHANGELOG is stated for every size - 1 multiple of N - 1 but fails at legal sizes outside the tested k 2 to 4, size <= 129 (random 65 to 193 tetrahedral C 138.9, 86 to 256 C 162.3, 128 to 255 C 163.3); (2) docs/fuzzing.md says fuzz-derived is a required check (it is not yet) and gives the target sizes as 0 to 257; (3) HANDOFF-090's reflection is unanswered. Code, tests, fuzz target, oracle and CI pass; 16 wrong behaviours built, all caught except two (one equivalent, one oracle coverage gap). tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id); duration from the harness."
+    - cycle: build
+      handoff: HANDOFF-092
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 2299701
+      estimated_usd: 0.64
+      duration_minutes: 13
+      recorded_at: 2026-12-20
+      notes: "Round 2: three text fixes and the oracle comparison count, tests first. tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id); duration from the harness."
+    - cycle: verify
+      handoff: HANDOFF-093
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 7935806
+      estimated_usd: 3.16
+      duration_minutes: 14
+      recorded_at: 2026-12-20
+      notes: "Punch list of 2, both text: (1) DEC-006 Resample bullet cites SPEL instead of SPEC-031 (typo from b98ffdc); (2) the 5.07e-7 x86_64 worst in docs/api-contract.md and oracle/FINDINGS.md is not a property of x86_64: the round-2 CI x86_64 native run gives 6.56e-7 (green_to_white at 65) with the same OCIO 2.6.0 and cache key, round 1 gave 5.07e-7. Round-1 items 1 to 3 closed; item 4 count check works (156 comparisons, 14 self-test cases, 10 harness mutants built, all caught except -lt and a duplicated size). tokens_total re-summed by the orchestrator from the subagent transcript; duration from the harness. Both items fixed at ship (user decision), no third round."
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-20
+      notes: "orchestrator design session, main-loop, not separately metered (the numeric and OCIO probes, the design, the mid-build pin correction to 39 files, the round-2 design and the four handoffs)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-20
+      notes: "orchestrator ship session, main-loop, not separately metered: the two round-2 punch-list fixes, the bound's margin stated over the whole range, reflection, signals, archive."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 48138707
+    estimated_usd: 12.54
+    session_count: 6
+shipped_at: 2026-12-20
 ---
 
 # SPEC-031: `Lut3d::resample`
@@ -112,7 +171,8 @@ below; numbers are pinned by the tests where the Failing Tests say so.
    the resampled table evaluates to the source's value at every point, within rounding: over a
    37^3 grid, `|resampled.eval(x) - source.eval(x)| <= C * f32::EPSILON * max|entry|` with `C` at
    most 3.53 on every 3D corpus table (`resolve_shaper_3d_17`'s main table) and at most 55.67 on
-   random tables (size 33 to 97 on the domain `[0, 100]`). Both interpolations hold this: the six
+   random tables (size 33 to 97 on the domain `[0, 100]`; the build's own random tables reached
+   61.67, corrected 2026-12-20). Both interpolations hold this: the six
    tetrahedra of DEC-006 are the same under an integer refinement. A wrong interpolation gives `C`
    near 1e5 on `iridas_acescg_to_srgb_17` (absolute difference 0.12).
 3. **Other sizes lose detail, as expected.** Down to 9 or to 18 from 17, the difference from the
@@ -122,10 +182,12 @@ below; numbers are pinned by the tests where the Failing Tests say so.
 4. **`ociobakelut` resamples tetrahedrally and over [0, 1].** It has no interpolation option. On
    `iridas_acescg_to_srgb_17` to 33 it agrees with lut-rs tetrahedral within 9.5e-7 absolute and
    differs from trilinear by 0.12. It ignores a source `DOMAIN_*` or `LUT_3D_INPUT_RANGE`, so files
-   with another domain (`domain_only`, `input_range_only`) do not compare. Over the 38 accepted
-   unit-domain 3D corpus files at sizes 2, 9, 33 and 65 (152 bakes, `--format resolve_cube`, which
-   writes 6 decimals), the worst `e = |a - o| / max(1, |o|)` is 5.96e-7
-   (`iridas_acescg_to_srgb_17` and `resolve_3d_acescg_to_srgb_17` to 65), inside DEC-009's 1e-6.
+   with another domain (`domain_only`, `input_range_only`) do not compare. Over the accepted
+   unit-domain 3D corpus files at sizes 2, 9, 33 and 65 (`--format resolve_cube`, which writes 6
+   decimals), the worst `e = |a - o| / max(1, |o|)` is inside DEC-009's 1e-6. The design probe
+   covered tiers 1 and 2 only (38 files, worst 5.96e-7); the build found the selection also takes
+   tier 3's `green_to_white` (size 33): 39 files, 156 comparisons, worst 6.56e-7
+   (`green_to_white` to 65). Corrected 2026-12-20 after the build's stop.
 5. **Tetrahedral evaluation can overflow on finite entries near `f32::MAX`.** With every entry
    `f32::MAX`, size 2, about 10% of points with full-precision fractions give `inf` under
    tetrahedral (the weights' rounding pushes the sum past `f32::MAX`); trilinear gave none in 5e7
@@ -170,8 +232,8 @@ below; numbers are pinned by the tests where the Failing Tests say so.
 - **DEC-006 bullet** (add after "`bake` node coordinates", dated 2026-12-20, SPEC-031): "**Resample.**
   `Lut3d::resample(size, interp)` checks the size, returns a copy at the table's own size, and
   otherwise is `bake(size, domain, |c| eval(c, interp))` over the same domain. At its own size the
-  result equals the source bit for bit. When `size - 1` is a multiple of `N - 1`, the result
-  evaluates to the source's value within `128 * f32::EPSILON * max|entry|` (measured at most 55.67
+  result equals the source bit for bit. When `size = k (N - 1) + 1` with `k` 2 to 4 and `size <= 129` (round 2: narrowed to the tested range), the result
+  evaluates to the source's value within `128 * f32::EPSILON * max|entry|` (measured at most 61.67
   on random tables, 3.53 on the corpus; SPEC-031). At other sizes the difference depends on the
   look and is recorded, not bounded."
 - **Fuzz target** `fuzz/fuzz_targets/resample.rs` and its `[[bin]]` in `fuzz/Cargo.toml`.
@@ -190,7 +252,7 @@ below; numbers are pinned by the tests where the Failing Tests say so.
   at the given size as little-endian `f32`). The script:
   - selects files as `per_sample.sh` does (tier 1 lenient-accepted and OCIO-accepted, then every
     tier 2 and tier 3 file), lets the example skip non-`D3` and non-unit-domain files, and fails
-    with `reason=file_count` unless exactly `EXPECTED_FILES=38` files are checked;
+    with `reason=file_count` unless exactly `EXPECTED_FILES=39` files are checked;
   - for each file and each size in `2 9 33 65`: `ociobakelut --lut F --cubesize M --format
     resolve_cube` via `oracle/run.sh`, `oracle.py cube-table`, the example, then `oracle.py compare
     --kind f32 --max-rel 1e-6`;
@@ -206,7 +268,7 @@ below; numbers are pinned by the tests where the Failing Tests say so.
   refinement bound, a table of the measured differences from probe 3 for the corpus 17-point
   tables at 9, 18, 33 and 65, and "OCIO agreement is checked for tetrahedral only");
   `docs/fuzzing.md` (target table row, the second CI job); `oracle/FINDINGS.md` (a resample
-  section: what OCIO bakes, the domain caveat, the 5.96e-7 worst); `CHANGELOG.md` (Unreleased,
+  section: what OCIO bakes, the domain caveat, the 6.56e-7 worst); `CHANGELOG.md` (Unreleased,
   Added); the `resample` line in `docs/brief/lut-rs-technical-brief.md` gets `TableError` with
   "(SPEC-031)".
 
@@ -229,7 +291,7 @@ below; numbers are pinned by the tests where the Failing Tests say so.
   whose tetrahedral `eval` is non-finite; resampled to 11 trilinear it returns `Ok`. *(T5)*
 - [ ] **Cross-platform:** a digest of the resampled tables in T6 is pinned and passes on x86_64 and
   aarch64 (`test` jobs) and wasm32 (`wasm-test`, debug and release). *(T6)*
-- [ ] **OCIO agreement:** `oracle/resample.sh` passes in both oracle jobs with `files=38 pass=38`,
+- [ ] **OCIO agreement:** `oracle/resample.sh` passes in both oracle jobs with `files=39 pass=39`,
   and `--selftest` shows each red case with its reason next to its control (below).
 - [ ] **Fuzz:** `resample` runs clean for 10 minutes in the `fuzz-derived` job, and `fuzz-long.yml`
   lists it in all five chunks.
@@ -296,13 +358,41 @@ is non-finite in `channel` and every earlier entry is finite; never `Err(Length)
 
 Checklist walk (AGENTS.md §15): 1 nearest wrong behaviours are named per test above; 2 no token
 rule; 3 the corpus and OCIO were probed (findings 1 to 5); 4 the oracle script's red cases are
-listed with reasons; 5 `EXPECTED_FILES=38` is checked against the manifest by the count case; 6 the
+listed with reasons; 5 `EXPECTED_FILES=39` is checked against the manifest by the count case; 6 the
 oracle cases need OCIO (native or container), T3 needs the corpus (not wasm32); 7 the test-only
 hooks are `LUT_RS_ORACLE_FAULT` (the example, exit 1 on an unknown value, as `oracle_samples`) and
 `RESAMPLE_MANIFEST`/`RESAMPLE_ONLY`; 9 the changed claim (the error type) appears in the technical
 brief line 256, `docs/api-contract.md` and STAGE-006's scope, each listed; 10 no ordering mutant is
 claimed; 11 "every member" claims: the size list in T1 and the pair list in T2 are the members
 tested, and the refinement claim is narrowed to `k` in 2 to 4, `M <= 129` where it is tested.
+
+## Round 2 (verify round 1 punch list, HANDOFF-091; user chose rework and a second verify, 2026-12-20)
+
+Fix exactly these. Items 1 to 3 are the verifier's; item 4 is the architect's, from the verifier's
+follow-up O7 (a gap nothing catches).
+
+1. **The refinement bound is stated wider than it is tested (text).** DEC-006's Resample bullet,
+   the `resample` rustdoc (`src/model/lut3d.rs`) and the CHANGELOG line say the
+   `128 * f32::EPSILON * max|entry|` bound holds whenever `size - 1` is a multiple of `N - 1`. T3
+   tests `size = k (N - 1) + 1` with `k` 2 to 4 and `size <= 129`, and the bound fails outside:
+   random tables reach C = 182.5 at 86 to 256 tetrahedral and 163 at 128 to 255 trilinear
+   (orchestrator and verifier runs). Fix: narrow all three texts, and `docs/api-contract.md`'s
+   first sentence of "Refinement bound", to the tested range, and add one sentence that larger
+   refinements were measured above the bound (C up to about 180 at size 256) and are not bounded.
+   Same wording in all four places. The bound, T3 and the code do not change.
+2. **`docs/fuzzing.md` (text).** It calls `fuzz-derived` a required check of the `main` ruleset (it
+   is not until the user adds it: say "to be added to the required checks"), and its table row
+   gives the target sizes as 0 to 257 (the target picks 0, 1, 257, or 2 to 17).
+3. **HANDOFF-090's reflection (text).** Answer its four questions from the round-1 build.
+4. **The OCIO check does not count its comparisons (oracle, tests first).** With the size list cut
+   to `2 9 33`, `oracle/resample.sh` and its self-test both pass (verifier's O7). Add a check that
+   exactly `files x sizes` comparisons ran (156 for the full run), failing with
+   `reason=comparison_count got <n> wanted <m>`. Add a self-test-only variable `RESAMPLE_SIZES`
+   (default `2 9 33 65`) and a pinned `EXPECTED_SIZES=4`: the count check compares the number of
+   sizes run with `EXPECTED_SIZES`. Self-test cases, written first and shown red against today's
+   script: `resample_size_count` (`RESAMPLE_SIZES="2 9 33"`, exit 1, `reason=comparison_count`) and
+   its control. Also name the platform for the worst figure in `docs/api-contract.md` and
+   `oracle/FINDINGS.md`: 6.56e-7 on aarch64 (macOS and Linux), 5.07e-7 on x86_64.
 
 ## Non-Goals
 
@@ -332,38 +422,38 @@ tested, and the refinement claim is narrowed to `k` in 2 to 4, `M <= 129` where 
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
-
 1. **What would I do differently next time?**
-   — <answer>
+   — Sweep the whole range a bound is stated for at design. The probe measured refinement only at
+   T3's sizes, so the bound was written for every multiple of `N - 1` (round 1 found C 182 at size
+   256) and then, once narrowed, its margin was quoted from sizes 2 to 33 (round 2 found C 120 of
+   128 at N 37). Also count the corpus by listing it, not from memory: the pin of 38 files missed
+   tier 3 and stopped the build. Two builds and two verify rounds, about 48M tokens against a 25M
+   estimate; the code itself never changed after round 1.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-006 gained its Resample bullet in this spec. Not changed now, recorded in
+   `guidance/signals.yaml`: `bound-stated-beyond-sweep` (lesson, N=1; candidate design-checklist
+   line), `oracle-worst-varies-by-runner` (lesson, N=1) and `resample-oracle-size-pin`
+   (process-debt: a repeated size passes the count; the fuzz target list in two places; T3 has no
+   random table where the margin is smallest). `tetra-eval-overflow-near-max` stays open for the
+   stage close.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. SPEC-032 (compose) builds on `resample` and states error bounds too, so its
+   design should sweep the stated range (the lesson above). The user still has to add "gate fuzz
+   (derived tables, 10 minutes each, then the memory bound)" to the `main` ruleset's required
+   checks.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
+   *(The refinement bound overclaimed for sizes above 129; round 1 caught it from the tree.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — A 3D look can be turned into the same look at another grid size, for a smaller texture or to
+   match another tool, instead of rebuilding it by hand.
+     Technical: `Lut3d::resample(size, interp)`, size 2 to 256; a copy at the table's own size;
+     otherwise `bake` of `eval` over the same domain. Refinements `size = k (N - 1) + 1`, `k` 2 to
+     4, `size <= 129`, stay within `128 * f32::EPSILON * max|entry|` (measured 3.53 on the corpus,
+     up to about 120 on random tables). Tetrahedral agrees with `ociobakelut --cubesize` within
+     1e-6 on 39 files at sizes 2, 9, 33 and 65 (worst 6.56e-7 on every platform run). Tables near
+     `f32::MAX` return `TableError::NonFinite` under tetrahedral. Bit-identical output across
+     platforms (T6 digest); own fuzz job in CI.

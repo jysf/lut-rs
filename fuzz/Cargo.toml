@@ -52,6 +52,14 @@ test = false
 doc = false
 bench = false
 
+# Resample (SPEC-031): `Lut3d::resample` against `eval` at the bake nodes.
+[[bin]]
+name = "resample"
+path = "fuzz_targets/resample.rs"
+test = false
+doc = false
+bench = false
+
 # The counting allocator (the only `unsafe` in the repository, DEC-014) and the memory bound.
 [[bin]]
 name = "memory_bound"

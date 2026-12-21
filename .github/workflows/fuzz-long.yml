@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [parse, parse_structured, parse_write_parse, eval, apply]
+        target: [parse, parse_structured, parse_write_parse, eval, apply, resample]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,7 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [parse, parse_structured, parse_write_parse, eval, apply]
+        target: [parse, parse_structured, parse_write_parse, eval, apply, resample]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -215,7 +215,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [parse, parse_structured, parse_write_parse, eval, apply]
+        target: [parse, parse_structured, parse_write_parse, eval, apply, resample]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -318,7 +318,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [parse, parse_structured, parse_write_parse, eval, apply]
+        target: [parse, parse_structured, parse_write_parse, eval, apply, resample]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -421,7 +421,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [parse, parse_structured, parse_write_parse, eval, apply]
+        target: [parse, parse_structured, parse_write_parse, eval, apply, resample]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -542,6 +542,7 @@ jobs:
           esac
           mkdir -p fuzz-stats
           status=0
+          FUZZ_TARGETS='parse parse_structured parse_write_parse eval apply resample' \
           FUZZ_STATS_DIR=fuzz-stats FUZZ_CHUNKS=5 FUZZ_REQUIRED_SECONDS=$((5 * CHUNK_SECONDS)) \
             ./ci/gates.sh fuzz-summary > fuzz-summary.txt 2>&1 || status=$?
           cat fuzz-summary.txt
