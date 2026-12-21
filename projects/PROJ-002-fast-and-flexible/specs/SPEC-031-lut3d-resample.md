@@ -7,19 +7,19 @@
 task:
   id: SPEC-031
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -326,6 +326,34 @@ hooks are `LUT_RS_ORACLE_FAULT` (the example, exit 1 on an unknown value, as `or
 brief line 256, `docs/api-contract.md` and STAGE-006's scope, each listed; 10 no ordering mutant is
 claimed; 11 "every member" claims: the size list in T1 and the pair list in T2 are the members
 tested, and the refinement claim is narrowed to `k` in 2 to 4, `M <= 129` where it is tested.
+
+## Round 2 (verify round 1 punch list, HANDOFF-091; user chose rework and a second verify, 2026-12-20)
+
+Fix exactly these. Items 1 to 3 are the verifier's; item 4 is the architect's, from the verifier's
+follow-up O7 (a gap nothing catches).
+
+1. **The refinement bound is stated wider than it is tested (text).** DEC-006's Resample bullet,
+   the `resample` rustdoc (`src/model/lut3d.rs`) and the CHANGELOG line say the
+   `128 * f32::EPSILON * max|entry|` bound holds whenever `size - 1` is a multiple of `N - 1`. T3
+   tests `size = k (N - 1) + 1` with `k` 2 to 4 and `size <= 129`, and the bound fails outside:
+   random tables reach C = 182.5 at 86 to 256 tetrahedral and 163 at 128 to 255 trilinear
+   (orchestrator and verifier runs). Fix: narrow all three texts, and `docs/api-contract.md`'s
+   first sentence of "Refinement bound", to the tested range, and add one sentence that larger
+   refinements were measured above the bound (C up to about 180 at size 256) and are not bounded.
+   Same wording in all four places. The bound, T3 and the code do not change.
+2. **`docs/fuzzing.md` (text).** It calls `fuzz-derived` a required check of the `main` ruleset (it
+   is not until the user adds it: say "to be added to the required checks"), and its table row
+   gives the target sizes as 0 to 257 (the target picks 0, 1, 257, or 2 to 17).
+3. **HANDOFF-090's reflection (text).** Answer its four questions from the round-1 build.
+4. **The OCIO check does not count its comparisons (oracle, tests first).** With the size list cut
+   to `2 9 33`, `oracle/resample.sh` and its self-test both pass (verifier's O7). Add a check that
+   exactly `files x sizes` comparisons ran (156 for the full run), failing with
+   `reason=comparison_count got <n> wanted <m>`. Add a self-test-only variable `RESAMPLE_SIZES`
+   (default `2 9 33 65`) and a pinned `EXPECTED_SIZES=4`: the count check compares the number of
+   sizes run with `EXPECTED_SIZES`. Self-test cases, written first and shown red against today's
+   script: `resample_size_count` (`RESAMPLE_SIZES="2 9 33"`, exit 1, `reason=comparison_count`) and
+   its control. Also name the platform for the worst figure in `docs/api-contract.md` and
+   `oracle/FINDINGS.md`: 6.56e-7 on aarch64 (macOS and Linux), 5.07e-7 on x86_64.
 
 ## Non-Goals
 
