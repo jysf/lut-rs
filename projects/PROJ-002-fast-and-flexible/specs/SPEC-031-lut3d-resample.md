@@ -7,7 +7,7 @@
 task:
   id: SPEC-031
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -90,10 +90,20 @@ cost:
       duration_minutes: 51
       recorded_at: 2026-12-20
       notes: "Punch list of 3, all text: (1) the refinement bound in DEC-006, the rustdoc and CHANGELOG is stated for every size - 1 multiple of N - 1 but fails at legal sizes outside the tested k 2 to 4, size <= 129 (random 65 to 193 tetrahedral C 138.9, 86 to 256 C 162.3, 128 to 255 C 163.3); (2) docs/fuzzing.md says fuzz-derived is a required check (it is not yet) and gives the target sizes as 0 to 257; (3) HANDOFF-090's reflection is unanswered. Code, tests, fuzz target, oracle and CI pass; 16 wrong behaviours built, all caught except two (one equivalent, one oracle coverage gap). tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id); duration from the harness."
+    - cycle: build
+      handoff: HANDOFF-092
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 2299701
+      estimated_usd: 0.64
+      duration_minutes: 13
+      recorded_at: 2026-12-20
+      notes: "Round 2: three text fixes and the oracle comparison count, tests first. tokens_total is left null: the orchestrator re-sums it from the transcript after the session."
   totals:
-    tokens_total: 37903200
-    estimated_usd: 8.74
-    session_count: 2
+    tokens_total: 40202901
+    estimated_usd: 9.38
+    session_count: 3
 ---
 
 # SPEC-031: `Lut3d::resample`
@@ -193,7 +203,7 @@ below; numbers are pinned by the tests where the Failing Tests say so.
 - **DEC-006 bullet** (add after "`bake` node coordinates", dated 2026-12-20, SPEC-031): "**Resample.**
   `Lut3d::resample(size, interp)` checks the size, returns a copy at the table's own size, and
   otherwise is `bake(size, domain, |c| eval(c, interp))` over the same domain. At its own size the
-  result equals the source bit for bit. When `size - 1` is a multiple of `N - 1`, the result
+  result equals the source bit for bit. When `size = k (N - 1) + 1` with `k` 2 to 4 and `size <= 129` (round 2: narrowed to the tested range), the result
   evaluates to the source's value within `128 * f32::EPSILON * max|entry|` (measured at most 61.67
   on random tables, 3.53 on the corpus; SPEC-031). At other sizes the difference depends on the
   look and is recorded, not bounded."

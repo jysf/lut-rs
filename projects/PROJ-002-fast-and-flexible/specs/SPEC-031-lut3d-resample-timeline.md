@@ -11,3 +11,4 @@ Cycle prompts live in `prompts/SPEC-031-<cycle>.md`.
 - [x] **build**: 2026-12-20, branch pushed, no PR yet; on `feat/spec-031-resample`; prompt `prompts/SPEC-031-build.md`, handoff HANDOFF-090. Tests first.
 - [x] **verify**: 2026-12-20 at `6cd18ac`, HANDOFF-091: ⚠ PUNCH LIST (3 items, all text). Code, tests, fuzz, oracle and CI hold; 16 wrong behaviours built, two uncaught (one equivalent, one oracle comparison-count gap). The refinement bound is stated for every refinement but tested only for k 2 to 4, size <= 129, and fails beyond.
 - [x] **build (round 2)**: 2026-12-20, HANDOFF-092. The three text items plus the oracle's comparison count (architect, from the verifier's follow-up). User chose rework and a second verify.
+- [ ] **verify (round 2)**: HANDOFF-093.
