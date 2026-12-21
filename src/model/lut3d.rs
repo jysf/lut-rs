@@ -99,8 +99,8 @@ impl Lut3d {
     ///
     /// When `size = k (N - 1) + 1` with `k` from 2 to 4 and `size <= 129` (each old node is a
     /// new node), the result evaluates to the source's value within
-    /// `128 * f32::EPSILON * max|entry|`. Larger refinements were measured above the bound (C up
-    /// to about 180 at size 256) and are not bounded. At other sizes the difference depends on
+    /// `128 * f32::EPSILON * max|entry|`. Refinements to larger sizes were measured above the
+    /// bound (C up to about 180 at size 256) and are not bounded. At other sizes the difference depends on
     /// the look and is not bounded.
     ///
     /// ```

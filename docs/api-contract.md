@@ -713,9 +713,11 @@ The same look at another size. The rule (DEC-006):
 The error is `TableError`, not the brief's `SizeError`, because of that last case.
 
 **Refinement bound.** When `size = k (N - 1) + 1` with `k` from 2 to 4 and `size <= 129`, the result
-evaluates to the source's value within `128 * f32::EPSILON * max|entry|`, for both interpolations. Larger refinements were measured above the bound (C up to about 180 at size
+evaluates to the source's value within `128 * f32::EPSILON * max|entry|`, for both interpolations. Refinements to larger sizes were measured above the bound (C up to about 180 at size
 256) and are not bounded. Tested over a 37 by 37 by 37 grid of the source's domain. Measured: at most 3.53
-on the corpus tables (`resolve_shaper_3d_17`'s main table) and 61.67 on random tables.
+on the corpus tables (`resolve_shaper_3d_17`'s main table), 61.67 on T3's random tables (sizes 2 to 33),
+and up to about 120 on random tables across the whole range (N 2 to 64, `k` 2 to 4; worst N 37 to 73), so
+the margin there is small.
 
 **Other sizes** lose or gain detail and the difference depends on the look; it is recorded, not bounded.
 Measured as the largest absolute difference between `resample(size).eval(x)` and `eval(x)` over the same
@@ -738,5 +740,5 @@ rounding level; 9 and 18 are not.
 
 **OCIO agreement is checked for tetrahedral only.** `ociobakelut --cubesize` resamples tetrahedrally over
 [0, 1] and has no interpolation option; `oracle/resample.sh` checks 39 corpus files at sizes 2, 9, 33 and
-65 within 1e-6 (worst 6.56e-7 on aarch64, macOS and Linux, and 5.07e-7 on x86_64; see `oracle/FINDINGS.md`). Trilinear resampling is covered by the
+65 within 1e-6 (worst 6.56e-7 on every platform run; x86_64 runners gave 5.07e-7 or 6.56e-7 depending on the runner; see `oracle/FINDINGS.md`). Trilinear resampling is covered by the
 bit-exact node tests and the refinement bound.

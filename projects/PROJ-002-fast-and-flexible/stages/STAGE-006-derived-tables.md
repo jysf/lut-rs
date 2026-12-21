@@ -109,11 +109,11 @@ STAGE-007 do not depend on each other, so the order is a choice, not a constrain
 
 Ordered. IDs assigned by `just frame-stage STAGE-006` on 2026-12-20, after the user confirmed the list.
 
-- [ ] SPEC-031 (verify) [M] `Lut3d::resample`: node-sampling rule in DEC-006, measured difference from the source, `ociobakelut --cubesize` check, fuzz target
+- [x] SPEC-031 (shipped on 2026-12-20) [M] `Lut3d::resample`: node-sampling rule in DEC-006, measured difference from the source, `ociobakelut --cubesize` check, fuzz target
 - [ ] SPEC-032 (frame) [L] `compose`: any two `Cube` bodies into one 3D table, bound against sequential application measured and pinned, fuzz target; depends on SPEC-031
 - [ ] SPEC-033 (frame) [M] `lut_from_hald`: Hald layout from P-07, `HaldError`, round trip, ffmpeg `haldclut` check, fuzz target
 
-**Count:** 0 shipped / 3 active / 0 pending
+**Count:** 1 shipped / 2 active / 0 pending
 
 SPEC-033 does not depend on the other two and can run in parallel with them; SPEC-032
 follows SPEC-031 (`depends_on`). Sizes lean large on purpose: PROJ-001's

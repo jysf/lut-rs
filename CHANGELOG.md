@@ -6,7 +6,7 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 
 ### Added
 
-- `Lut3d::resample(size, interp)`: the same look at a new 3D size, for a texture budget or to match another tool. At the table's own size it returns a copy; otherwise it samples the source at the new size's nodes over the same domain (DEC-006). When `size = k (N - 1) + 1` with `k` from 2 to 4 and `size <= 129`, the result matches the source within `128 * f32::EPSILON * max|entry|`. Larger refinements were measured above the bound (C up to about 180 at size 256) and are not bounded. A `resample` fuzz target runs in its own CI job, and the result is checked against `ociobakelut --cubesize` within 1e-6 (SPEC-031).
+- `Lut3d::resample(size, interp)`: the same look at a new 3D size, for a texture budget or to match another tool. At the table's own size it returns a copy; otherwise it samples the source at the new size's nodes over the same domain (DEC-006). When `size = k (N - 1) + 1` with `k` from 2 to 4 and `size <= 129`, the result matches the source within `128 * f32::EPSILON * max|entry|`. Refinements to larger sizes were measured above the bound (C up to about 180 at size 256) and are not bounded. A `resample` fuzz target runs in its own CI job, and the result is checked against `ociobakelut --cubesize` within 1e-6 (SPEC-031).
 
 ### Changed
 
