@@ -100,10 +100,20 @@ cost:
       duration_minutes: 13
       recorded_at: 2026-12-20
       notes: "Round 2: three text fixes and the oracle comparison count, tests first. tokens_total is left null: the orchestrator re-sums it from the transcript after the session."
+    - cycle: verify
+      handoff: HANDOFF-093
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 7935806
+      estimated_usd: 3.16
+      duration_minutes: 14
+      recorded_at: 2026-12-20
+      notes: "Punch list of 2, both text: (1) DEC-006 Resample bullet cites SPEL instead of SPEC-031 (typo from b98ffdc); (2) the 5.07e-7 x86_64 worst in docs/api-contract.md and oracle/FINDINGS.md is not a property of x86_64: the round-2 CI x86_64 native run gives 6.56e-7 (green_to_white at 65) with the same OCIO 2.6.0 and cache key, round 1 gave 5.07e-7. Round-1 items 1 to 3 closed; item 4 count check works (156 comparisons, 14 self-test cases, 10 harness mutants built, all caught except -lt and a duplicated size). tokens_total left null: the orchestrator re-sums it from the transcript."
   totals:
-    tokens_total: 40202901
-    estimated_usd: 9.38
-    session_count: 3
+    tokens_total: 48138707
+    estimated_usd: 12.54
+    session_count: 4
 ---
 
 # SPEC-031: `Lut3d::resample`
