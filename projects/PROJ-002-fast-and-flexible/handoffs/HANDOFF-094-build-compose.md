@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  tokens_total: 11379136           # REAL combined count — what cost-audit reads
+  estimated_usd: 2.20               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 71
   branch: feat/spec-032-compose
   pr: null
   completed_at: 2026-12-21         # YYYY-MM-DD
-  notes: "tokens_total and estimated_usd left null for the orchestrator to re-sum from the transcript. Every STOP condition was clear: all 36 T4 pins matched, T3 failed at index 13 channel 0, the oracle ran 11 pairs with worst e 7.15256e-07. Two small deviations: oracle comparison_count is checked before size_count, and ci/package-files.txt lists src/compose.rs."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Cost re-summed by the orchestrator from the transcript (11,379,136 tokens, $2.20, 71 min). Every STOP condition was clear: all 36 T4 pins matched, T3 failed at index 13 channel 0, the oracle ran 11 pairs with worst e 7.15256e-07. Two small deviations: oracle comparison_count is checked before size_count, and ci/package-files.txt lists src/compose.rs."
+  synced_at: 2026-12-21
 ---
 
 # HANDOFF-094: `compose` (build)
@@ -202,7 +202,7 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** null: left for the orchestrator to re-sum from the transcript (basis `transcript`)
+- **Tokens (total):** 11,379,136, re-summed by the orchestrator from the transcript (basis `transcript`), $2.20, 71 minutes
 - **Estimated USD:** null (same)
 - **Duration (minutes):** about 150, most of it the gates and the gate self-test
 - **Source of the number:** none available inside the session

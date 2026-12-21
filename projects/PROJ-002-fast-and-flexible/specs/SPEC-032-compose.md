@@ -69,11 +69,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 45000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-094
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 11379136
+      estimated_usd: 2.20
+      duration_minutes: 71
+      recorded_at: 2026-12-21
+      notes: "Cost re-summed by the orchestrator from the transcript (11,379,136 tokens, $2.20, 71 min). Every STOP condition was clear: all 36 T4 pins matched, T3 failed at index 13 channel 0, the oracle ran 11 pairs with worst e 7.15256e-07. Two small deviations: oracle comparison_count is checked before size_count, and ci/package-files.txt lists src/compose.rs."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 11379136
+    estimated_usd: 2.20
+    session_count: 1
 ---
 
 # SPEC-032: `compose`
