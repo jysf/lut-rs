@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  tokens_total: 21980425           # REAL combined count — what cost-audit reads
+  estimated_usd: 3.46               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 82
   branch: feat/spec-031-resample
   pr: null
   completed_at: 2026-12-20         # YYYY-MM-DD
-  notes: "Oracle pin corrected by the architect to 39 files (tier 3 included) after a mid-build STOP; random-table C 61.67. Deviations: fuzz-long summary step sets FUZZ_TARGETS to all six targets; RESAMPLE_ONLY accepts commas or spaces. tokens_total is left for the orchestrator to re-sum from the transcript. The user must add the fuzz-derived job name to the main ruleset required checks."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Oracle pin corrected by the architect to 39 files (tier 3 included) after a mid-build STOP; random-table C 61.67. Deviations: fuzz-long summary step sets FUZZ_TARGETS to all six targets; RESAMPLE_ONLY accepts commas or spaces. tokens_total re-summed by the orchestrator from the subagent transcript (both runs, before and after the STOP; dedupe by message id). The user must add the fuzz-derived job name to the main ruleset required checks."
+  synced_at: 2026-12-20
 ---
 
 # HANDOFF-090: `Lut3d::resample` (build)
