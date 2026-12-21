@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-20
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-031
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 15922775           # REAL combined count — what cost-audit reads
+  estimated_usd: 5.28               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 51
+  branch: feat/spec-031-resample
+  pr: 161
+  completed_at: 2026-12-20         # YYYY-MM-DD
+  notes: "Punch list of 3, all text: (1) the refinement bound in DEC-006, the rustdoc and CHANGELOG is stated for every size - 1 multiple of N - 1 but fails at legal sizes outside the tested k 2 to 4, size <= 129 (random 65 to 193 tetrahedral C 138.9, 86 to 256 C 162.3, 128 to 255 C 163.3); (2) docs/fuzzing.md says fuzz-derived is a required check (it is not yet) and gives the target sizes as 0 to 257; (3) HANDOFF-090's reflection is unanswered. Code, tests, fuzz target, oracle and CI pass; 16 wrong behaviours built, all caught except two (one equivalent, one oracle coverage gap). tokens_total re-summed by the orchestrator from the subagent transcript (dedupe by message id); duration from the harness."      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-20
 ---
 
 # HANDOFF-091: `Lut3d::resample` (verify)
@@ -171,49 +171,91 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-031-resample` at `6cd18ac` (code head `1b5007b`), PR #161. Nothing committed or pushed by verify.
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** The code, test, fuzz, oracle, CI and safety criteria: yes. Docs and DEC: written, but three texts state the refinement bound wider than it holds (punch item 1).
+- **For `verify`:** ⚠ PUNCH LIST (3 items, all text; no code change needed).
+
+**Punch list**
+
+1. **Text: the refinement bound is stated for every refinement, and it fails outside the tested range.** `decisions/DEC-006-numeric-contract-and-determinism.md` (the Resample bullet), the rustdoc of `Lut3d::resample` (`src/model/lut3d.rs`, "When `size - 1` is a multiple of `N - 1`...") and `CHANGELOG.md` (the Unreleased resample line) all claim `128 * f32::EPSILON * max|entry|` for any `size - 1` that is a multiple of `N - 1`. T3 tests only `k` in 2 to 4 with `size <= 129`, and `docs/api-contract.md` says so. At legal sizes outside that range the claim is false. Inputs: random tables built as T3 builds them (xorshift seed `0xABCD_EF01_2345_6789 ^ N`, values in [-0.5, 1.5]), with C measured as T3 measures it:
+   - `N = 65` on [0, 100]^3 resampled to 193 (k = 3), tetrahedral: C = 138.9 (300,000 random points) and 121.0 on the 37^3 grid.
+   - `N = 86` resampled to 256 (k = 3), tetrahedral: C = 162.3 on [0, 100]^3 and 143.7 on the unit domain.
+   - `N = 128` resampled to 255 (k = 2), trilinear on [0, 100]^3: C = 163.3 (257^3 grid).
+   C grows roughly with `N` when `k` is odd. The fix is text: narrow the three statements to what is tested (`k` 2 to 4, `size <= 129`), as api-contract already does, or raise the bound and extend T3. The spec's own DEC wording (Outputs) has the same gap; the builder copied it.
+2. **Text, `docs/fuzzing.md`.** "Its name is a required check of the `main` ruleset, like the first's" is not true yet: the rulesets API lists `gate fuzz (parse targets, ...)` and not the derived job (the handback's user action is still open). In the same file, the target-table row says "resampled to a size from 0 to 257". The target picks 0, 1, 257 or 2 to 17.
+3. **Text, HANDOFF-090.** The four reflection questions are unanswered (`<answer>`), so verify check 6 fails. Record them, or record that the builder did not answer.
+
+**What I ran (all on this host, aarch64 macOS, unless CI is named)**
+
+- `just gates`: rc 0. `wasm-test` ran `tests/resample.rs` under wasm32 in debug and in release (5 tests each, T3 excluded by cfg; the T6 digest passes).
+- `REQUIRE_ALL=1 just gates-selftest`: **86 passed, 0 failed, 0 skipped** (log in the verifier's scratch directory; no tree edits while it ran).
+- `just validate`, `just decisions-index --check`: pass. `just decisions-audit --changed main`: advisory list only (DEC-002, 004, 006, 009, 010, 012, 013, 014). All referenced DECs have confidence 0.8, so §16 raises no yellow flag.
+- `cargo test --release --test resample -- --nocapture`: T1 to T6 green. T3 prints worst C 3.53 (corpus) and 61.67 (random, size 33 on [0, 100]). T6 digest `0x3967344A19E09AF2`.
+- CI on `6cd18ac`, read through `gh api .../jobs/<id>/logs`: x86_64 `gate test` runs every resample test (T6 included) green in all three feature configurations. `fuzz-derived` ran `cargo fuzz run resample ... -max_total_time=600`: "Done 789872 runs in 601 second(s)", success. All four oracle jobs print `RESAMPLE files=39 pass=39` and "resample selftest: all cases passed". The worst e is 6.56e-7 on aarch64 Linux and macOS, and 5.07e-7 (`saturation_half_17` at 9) on x86_64 native and in the container. When I last looked, the `fuzz` (parse targets) and `gates self-test` CI jobs were still running.
+- `./oracle/resample.sh` (native): `RESAMPLE files=39 pass=39 worst=6.55651e-07 worst_file=tier3/green_to_white.cube worst_size=65`, rc 0, 156 comparisons. The worst over tiers 1 and 2 alone is 5.96e-7, as FINDINGS says. `--selftest`: all 12 cases ok.
+- `FUZZ_TARGETS=resample FUZZ_SECONDS=60 sh ci/gates.sh fuzz` on an unmodified scratch worktree at `6cd18ac`: rc 0, 357,126 runs in 61 s, peak RSS 533 MB, memory bound printed, lock unchanged.
+- `actionlint` on `ci.yml`, `oracle.yml` and `fuzz-long.yml`: clean.
+- The api-contract difference table, recomputed independently (37-point grid, 9/18/33/65, both interpolations): every cell matches.
+- `EXPECTED_FILES=39`, cross-checked independently: a Python reading of the manifest columns plus a keyword scan of the files gives 38 unit-domain 3D files without keywords, plus `input_range_unused.cube` (a 3D table with an unused `LUT_1D_INPUT_RANGE`, lenient accept+warn, OCIO accept) = 39. The skips are 1D (3), shaped (5), a non-unit domain (`domain_only`, `input_range_only`) and the tier-3 1D file. Skipping non-unit domains is correct (OCIO ignores the domain). Skipping shaped files is complete, because the example rejects any non-`D3` body.
+
+**Wrong behaviours built (in a scratch `git worktree`, then removed) and what caught each**
+
+| # | Wrong behaviour | Caught by |
+|---|---|---|
+| L1 | no copy branch (bake-of-eval at the own size) | T1, T6 |
+| L2 | copy that turns `-0.0` into `+0.0` (`v + 0.0`) | T1, T6 |
+| L3 | `NonFinite` reported as `Length` | T5 |
+| L4 | `Err(Length)` at target size 6 only | no test; **fuzz target** (panics at `resample.rs:197`) |
+| L5 | trilinear at target size 6 only | no test; **fuzz target** (entry check, `resample.rs:178`) |
+| F1 + L4 | fuzz target accepts any `Err` (harness mutant) paired with L4 | nothing: the 30 s run is clean (145,741 runs), so the `Err(other) => panic!` arm is what catches L4 |
+| F2 + L5 | fuzz target skips the node check, paired with L5 | nothing: the run is clean (313,206 runs), so the node check is what catches L5 |
+| L6 | the explicit size check removed | **survives, equivalent**: `bake` checks the size before it allocates, and the copy branch cannot match an out-of-range size. Pair L6b (no check, plus a copy branch that also fires for `size > 256`) fails T4. L6c (that same copy fault with the check present) passes, so the check comes first and masks it, as the rule requires |
+| L9 | copy only for tetrahedral (trilinear bakes) | T1, T6 |
+| O1 | `oracle.py cube-table` drops the first data row | main run exit 2 (`compare` reason=length); self-test `resample_control` |
+| O2 | the file count also counts skipped files | main run `reason=file_count got 50`; self-test `resample_control` |
+| O3 | the file-count check disabled | self-test `resample_file_count` (exit 2, wanted 1) |
+| O4 | `MAX_REL` loosened to 1e-5 | self-test `resample_bump_over` |
+| O5 | the example does not skip non-unit domains | main run `reason=file_count got 41` |
+| O7 | the size list shortened to `2 9 33` | **nothing**: the main run and the self-test both pass (the summary's worst moves to size 9). The harness never checks how many comparisons ran |
+
+The builder's own nearest-wrong runs (`Domain::UNIT`, the other interpolation, the other node grouping) were not rebuilt. L1 matches their result.
+
+**Numerics.** The rule matches DEC-006's node formula. The copy branch is justified by the existing node-exactness caveat, and L1 shows it is load-bearing. The size check comes first (L6/L6b/L6c). `-0.0` is kept (L2). Non-finite reporting gives the first entry in table order, and T5 rescans to confirm index 13. Inside the tested range the margin is about 2x and honest, though the 37^3 grid undersamples: 33 to 97 tetrahedral on [0, 100] gives 61.83 on 300,000 random points and 65.67 on a 193^3 grid, against 128. Outside the range the bound does not hold (punch item 1).
+
+**CI.** `fuzz-derived` is a true copy of `fuzz`; a diff of the two jobs shows only the id, the name, the `FUZZ_TARGETS` env and the artifact name. The `fuzz` job's name is unchanged and still the required one. Both jobs use the same `changes` condition, so the docs-only skip applies. `fuzz-long.yml` has `resample` in all five matrices. The summary step's `FUZZ_TARGETS` deviation is needed: without it, `fuzz-summary` judges only the default five targets, and the 24-hour run would never judge `resample`. The other deviations (commas in `RESAMPLE_ONLY`, two extra self-test cases, the example in `oracle.yml`'s `paths`, the 37-point table grid) are sound.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The orchestrator sums it from this session's transcript (basis `transcript`); the agent cannot read its own count.
+- **Estimated USD:** null
+- **Duration (minutes):** about 165, mostly the gate run and the 86-case self-test
+- **Source of the number:** none available to the agent; transcript to be summed by the orchestrator
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none by verify. The build's deviations are judged above.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `oracle/resample.sh`: assert the number of comparisons (156) or the size list in the summary, so that O7 goes red.
+  - The worst oracle `e` depends on the platform (6.56e-7 on aarch64, 5.07e-7 on x86_64). `docs/api-contract.md` quotes 6.56e-7 without a platform; FINDINGS names macOS arm64.
+  - The default fuzz target list now lives in two places (`ci/gates.sh` and the `fuzz-long.yml` summary step). A seventh target must touch both, or the 24-hour summary silently skips it.
+  - If the bound is to cover every legal refinement, a bound that scales with `N` (measured C up to 163 at `N = 128`) and a T3 extension (release-only or `#[ignore]`) would be needed.
+  - User action is still open: add `gate fuzz (derived tables, 10 minutes each, then the memory bound)` to the `main` ruleset's required checks.
+  - Signal `tetra-eval-overflow-near-max` stands, unchanged by this spec.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Little. The handoff asked whether the 128 margin is honest "given the sampling density". The real gap was the range of sizes the claim covers, and only measuring beyond the tested `M <= 129` showed it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The spec's checklist item 11 ("every member" claims narrowed to where they are tested) was the right rule. It was applied to the api-contract text but not to the DEC wording the spec itself supplied.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — I would start the 86-case self-test first, with nothing else running, since it dominates the wall time. I would also measure the bound at the largest legal sizes in the first minutes, before anything else.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — fidelity
