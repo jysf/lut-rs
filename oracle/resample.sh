@@ -17,14 +17,16 @@
 #
 #   RESAMPLE files=<n> pass=<n> worst=<max e> worst_file=<name> worst_size=<m>
 #
-# Exit 0 only if every comparison passed; 1 for a failed comparison (reason=compare) or a file-count
-# mismatch (reason=file_count); 2 for a usage or tool error. The tools come from oracle/run.sh, so
+# Exit 0 only if every comparison passed; 1 for a failed comparison (reason=compare), a file-count
+# mismatch (reason=file_count) or a comparison count other than files x EXPECTED_SIZES
+# (reason=comparison_count, 156 for the full run); 2 for a usage or tool error. The tools come from oracle/run.sh, so
 # ORACLE_MODE (native, the default, or container) picks where OpenColorIO runs; the example always
 # runs on the host with cargo. In container mode the working files are under a directory mounted
 # with ORACLE_MOUNT.
 #
 # Environment, for the self-test only (only `--selftest` and the cases it runs set them):
 #   RESAMPLE_MANIFEST   another manifest in place of tests/corpus/tier1/MANIFEST.tsv
+#   RESAMPLE_SIZES      the sizes to resample to, in place of "2 9 33 65" (separated by spaces or commas)
 #   RESAMPLE_ONLY       check only these tier-relative names (separated by spaces or commas), after
 #                       the file-count check on the whole list
 # LUT_RS_ORACLE_FAULT selects a fault inside the example (see examples/oracle_resample.rs).
@@ -43,7 +45,10 @@ EXPECTED_FILES=39
 MAX_REL=1e-6
 # The sizes resampled to: the smallest, two refinements of the 17-point files' neighbours and the
 # largest the reader accepts by default.
-SIZES="2 9 33 65"
+SIZES=$(printf '%s' "${RESAMPLE_SIZES:-2 9 33 65}" | tr ',' ' ')
+# The number of sizes the list above must hold. A shorter list (an edit, or RESAMPLE_SIZES) would
+# still pass every comparison it makes, so the run counts its comparisons against files x this.
+EXPECTED_SIZES=4
 
 usage_error() {
     echo "resample.sh: reason=$1 $2" >&2
@@ -150,6 +155,14 @@ run_driver() {
         if [ "$file_ok" -eq 1 ]; then passed=$((passed + 1)); fi
     done <"$W/checked"
 
+    # Exactly one comparison per file and size must have run.
+    comparisons=$(wc -l <"$W/results" | tr -d ' ')
+    wanted=$((files * EXPECTED_SIZES))
+    if [ "$comparisons" -ne "$wanted" ]; then
+        echo "resample.sh: reason=comparison_count got $comparisons wanted $wanted" >&2
+        exit 1
+    fi
+
     # The worst finite max e over every file and size.
     summary=$(awk '
         $3 != "nan" && (worst_file == "" || $3 + 0 > worst) { worst = $3 + 0; worst_text = $3; worst_file = $1; worst_size = $2 }
@@ -234,6 +247,12 @@ run_selftest() {
     case_run resample_file_count 1 file_count RESAMPLE_MANIFEST="$T/manifest-bad.tsv" RESAMPLE_ONLY=tier1/identity_2.cube --
     grep -q 'got 38' "$T/out" || fail "resample_file_count: the message does not give the count: $(tail -n 2 "$T/out")"
     grep -q 'wanted 39' "$T/out" || fail "resample_file_count: the message does not give the wanted count: $(tail -n 2 "$T/out")"
+
+    # The comparison count: the size list cut to three of four sizes still passes every comparison it
+    # makes, so only the count of comparisons (files x EXPECTED_SIZES) can fail it.
+    case_run resample_size_count_control 0 ok RESAMPLE_ONLY=$GAMMA "RESAMPLE_SIZES=2,9,33,65" --
+    case_run resample_size_count 1 comparison_count RESAMPLE_ONLY=$GAMMA "RESAMPLE_SIZES=2,9,33" --
+    grep -q 'got 3 wanted 4' "$T/out" || fail "resample_size_count: the message does not give the counts: $(tail -n 2 "$T/out")"
 
     # A fault name the example does not know is a tool error, not a pass.
     case_run resample_unknown_fault_control 0 ok RESAMPLE_ONLY=tier1/identity_2.cube LUT_RS_ORACLE_FAULT= --
