@@ -194,13 +194,13 @@ this — it transcribes it. The reflection questions are part of completion.*
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The oracle's file count (the design said 38; the corpus gives 39 once tier 3's `green_to_white` is counted), and how the fuzz target should pick sizes; both took a loop to settle. The rest was close to a transcription.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — A note that the refinement bound had to be stated only for the range T3 tests. I copied the spec's wording (every `size - 1` multiple of `N - 1`) into DEC-006, the rustdoc and the CHANGELOG, and verify found it wider than the test.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Write each public statement of a bound from the test's own parameters (k, largest size) instead of copying the design's sentence, and make the oracle count its comparisons, not only the files. Run T3 once in release mode first: it takes 40 to 75 s in debug.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -208,7 +208,7 @@ this — it transcribes it. The reflection questions are part of completion.*
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

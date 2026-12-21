@@ -97,9 +97,11 @@ impl Lut3d {
     ///    result in table order returns [`TableError::NonFinite`], which only entries near
     ///    `f32::MAX` can reach (tetrahedral evaluation can overflow there).
     ///
-    /// When `size - 1` is a multiple of `N - 1` (each old node is a new node), the result
-    /// evaluates to the source's value within `128 * f32::EPSILON * max|entry|`. At other
-    /// sizes the difference depends on the look and is not bounded.
+    /// When `size = k (N - 1) + 1` with `k` from 2 to 4 and `size <= 129` (each old node is a
+    /// new node), the result evaluates to the source's value within
+    /// `128 * f32::EPSILON * max|entry|`. Larger refinements were measured above the bound (C up
+    /// to about 180 at size 256) and are not bounded. At other sizes the difference depends on
+    /// the look and is not bounded.
     ///
     /// ```
     /// use lut_rs::{Interp, Lut3d};

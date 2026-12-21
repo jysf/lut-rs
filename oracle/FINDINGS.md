@@ -453,13 +453,14 @@ skips those, 1D files and shaped files. The checked set is 39 files: every accep
 and OCIO accept, all of tiers 2 and 3) that is a plain 3D table over [0, 1]. The design probe counted 38
 because it covered tiers 1 and 2 only; `tier3/green_to_white.cube` is the 39th.
 
-**Measured** (macOS arm64, native mode, OCIO 2.6.0), 156 comparisons:
+**Measured** (macOS arm64, native mode, OCIO 2.6.0), 156 comparisons (the run fails with `reason=comparison_count` unless exactly files x 4 sizes ran):
 
 ```
 RESAMPLE files=39 pass=39 worst=6.55651e-07 worst_file=tier3/green_to_white.cube worst_size=65
 ```
 
-The worst over tiers 1 and 2 alone was 5.96e-7 (`iridas_acescg_to_srgb_17` and
+The worst figure is platform-dependent: 6.56e-7 on aarch64 (macOS and Linux), 5.07e-7 on x86_64
+(`saturation_half_17` at size 9). The worst over tiers 1 and 2 alone was 5.96e-7 (`iridas_acescg_to_srgb_17` and
 `resolve_3d_acescg_to_srgb_17` to 65). The bound has margin on both sides in the self-test: on
 `identity_17` (worst `e` 0), a bump of 1.5e-6 fails (`reason=compare`) and 0.9e-6 passes.
 

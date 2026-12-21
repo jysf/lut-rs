@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-031
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  branch: feat/spec-031-resample
+  pr: 161
+  completed_at: 2026-12-20               # YYYY-MM-DD
+  notes: "Round 2: three text fixes and the oracle comparison count, tests first. tokens_total is left null: the orchestrator re-sums it from the transcript after the session."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -145,41 +145,38 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-031-resample` (pushed; PR #161 not touched)
+- **Completed at:** 2026-12-20
+- **All acceptance criteria met?** yes. `REQUIRE_ALL=1 just gates-selftest` was not run (no `ci/` change).
+- **Item 4, tests first:** `resample_size_count_control` (`RESAMPLE_SIZES=2,9,33,65`) and `resample_size_count` (`RESAMPLE_SIZES=2,9,33`, exit 1, `reason=comparison_count`, `got 3 wanted 4`) were added to the self-test before the script changed. Against today's script the control passed and the fault case failed: `FAIL resample_size_count: exit 0, wanted 1` (the script ignored the variable and ran all four sizes). After the count check, `--selftest` passes all 14 cases.
+- **Items 1 to 3:** the bound reads the same in DEC-006, the rustdoc, CHANGELOG and `docs/api-contract.md` (`k` 2 to 4, `size <= 129`, plus the sentence on larger refinements, C up to about 180 at size 256). `docs/fuzzing.md` and HANDOFF-090's reflection fixed. The worst figure names its platforms in api-contract and FINDINGS.
+- **Oracle:** `RESAMPLE files=39 pass=39 worst=6.55651e-07 worst_file=tier3/green_to_white.cube worst_size=65`, 156 comparisons.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator re-sums it from the transcript (basis `transcript`)
+- **Estimated USD:** null
+- **Duration (minutes):** about 25
+- **Source of the number:** none available to the agent
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `RESAMPLE_SIZES` accepts commas as well as spaces (the self-test's `case_run` splits environment words on spaces), like `RESAMPLE_ONLY`.
+  - The spec's own older wording (lines 131 and 196) still says "multiple of"; it is not in this handoff's file list.
+- **Follow-up work identified:** none beyond the verifier's other follow-ups (out of scope).
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; the Round 2 section gave each item, input and fix. The only choice was how to pass a size list through `case_run`, which splits on spaces.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — The same: tests first for the one code-like item, then the text in one pass with a grep over every place the bound is stated.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -187,7 +184,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — none
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
