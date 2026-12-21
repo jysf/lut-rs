@@ -4,7 +4,33 @@
 #   oracle/compose.sh             compose every pair of oracle/compose_pairs.tsv at sizes 2, 9, 33 and 65 and compare
 #   oracle/compose.sh --selftest  show the comparison red against its faults, each next to a control
 #
-# (Unfinished: the driver is a stub while the self-test cases are written first.)
+# `ociobakelut --lut F --lut G --cubesize M --format resolve_cube` applies F then G at each node of a
+# size-M table over [0, 1], tetrahedrally (it has no interpolation option). For each pair of
+# oracle/compose_pairs.tsv and each size M, `oracle.py cube-table` reads what it wrote,
+# examples/oracle_compose.rs writes lut-rs's tetrahedral `compose`, and `oracle.py compare --kind f32
+# --max-rel 1e-6` compares them (DEC-009's bound; e = |a - o| / max(1, |o|), and resolve_cube writes 6
+# decimals). Only the nodes are compared: between them both sides bake the same table, so the large
+# loss against sequential application (docs/api-contract.md) is not what this check measures.
+#
+# Exactly EXPECTED_PAIRS pairs must be listed, or the run fails with reason=pair_count. The last line is
+#
+#   COMPOSE pairs=<n> pass=<n> worst=<max e> worst_pair=<first>+<then> worst_size=<m>
+#
+# Exit 0 only if every comparison passed; 1 for a failed comparison (reason=compare), a pair-count
+# mismatch (reason=pair_count), a comparison count other than pairs x EXPECTED_SIZES
+# (reason=comparison_count, 44 for the full run) or a number of distinct sizes other than
+# EXPECTED_SIZES (reason=size_count); 2 for a usage or tool error, among them an example that refuses a
+# pair whose first table is not over [0, 1] (reason=harness, quoting reason=domain). The tools come
+# from oracle/run.sh, so ORACLE_MODE (native, the default, or container) picks where OpenColorIO runs;
+# the example always runs on the host with cargo. In container mode the working files are under a
+# directory mounted with ORACLE_MOUNT.
+#
+# Environment, for the self-test only (only `--selftest` and the cases it runs set them):
+#   COMPOSE_PAIRS   another pair list in place of oracle/compose_pairs.tsv
+#   COMPOSE_SIZES   the sizes to compose to, in place of "2 9 33 65" (separated by spaces or commas)
+#   COMPOSE_ONLY    check only these row numbers (1-based, separated by spaces or commas), after the
+#                   pair-count check on the whole list
+# LUT_RS_ORACLE_FAULT selects a fault inside the example (see examples/oracle_compose.rs).
 
 set -eu
 
@@ -12,13 +38,130 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 self=$here/compose.sh
 
+# The number of listed pairs. A different count means the list was edited (or damaged), and the
+# measurements would silently cover another set.
+EXPECTED_PAIRS=11
+# DEC-009's OCIO bound.
+MAX_REL=1e-6
+# The sizes composed to: the smallest, 9 and the sizes (33, 65) where trilinear and tetrahedral differ
+# visibly on the ACEScg pairs.
+SIZES=$(printf '%s' "${COMPOSE_SIZES:-2 9 33 65}" | tr ',' ' ')
+# The number of distinct sizes the list above must hold. A repeated size still passes the comparison
+# count, so the run counts the distinct sizes as well.
+EXPECTED_SIZES=4
+
 usage_error() {
     echo "compose.sh: reason=$1 $2" >&2
     exit 2
 }
 
+# build_composer: build the example once and set `composer` to the binary.
+build_composer() {
+    command -v cargo >/dev/null 2>&1 || usage_error harness "cargo is not on PATH"
+    cargo build --quiet --release --locked --example oracle_compose --manifest-path "$root/Cargo.toml" ||
+        usage_error harness "cargo build of the oracle_compose example failed"
+    composer=${CARGO_TARGET_DIR:-$root/target}/release/examples/oracle_compose
+    [ -x "$composer" ] || usage_error harness "no example binary at $composer"
+}
+
+# ---------------------------------------------------------------- the driver
+
 run_driver() {
-    usage_error harness "the driver is not written yet"
+    mode=$("$here/run.sh" --mode) || exit 2
+    pairs=${COMPOSE_PAIRS:-$here/compose_pairs.tsv}
+
+    W=$(mktemp -d)
+    trap 'rm -rf "$W"' EXIT INT TERM
+
+    # The rows: comment and blank lines are skipped; each row is `first<TAB>then`.
+    awk -F'\t' '!/^#/ && NF > 0 { print $1 "\t" $2 }' "$pairs" >"$W/list"
+    count=$(wc -l <"$W/list" | tr -d ' ')
+    if [ "$count" -ne "$EXPECTED_PAIRS" ]; then
+        echo "compose.sh: reason=pair_count got $count wanted $EXPECTED_PAIRS" >&2
+        exit 1
+    fi
+    if [ -n "${COMPOSE_ONLY:-}" ]; then
+        : >"$W/only"
+        for row in $(printf '%s' "$COMPOSE_ONLY" | tr ',' ' '); do
+            case $row in
+                '' | *[!0-9]*) usage_error usage "COMPOSE_ONLY names $row, which is not a row number" ;;
+            esac
+            [ "$row" -ge 1 ] && [ "$row" -le "$count" ] || usage_error usage "COMPOSE_ONLY names row $row, which is not in 1 to $count"
+            sed -n "${row}p" "$W/list" >>"$W/only"
+        done
+        cp "$W/only" "$W/list"
+    fi
+
+    build_composer
+
+    # tool_path NAME: where the oracle's tools see the file NAME of the working directory.
+    if [ "$mode" = container ]; then
+        ORACLE_MOUNT=$W
+        export ORACLE_MOUNT
+        tool_path() { printf '/data/%s' "$1"; }
+    else
+        tool_path() { printf '%s/%s' "$W" "$1"; }
+    fi
+
+    tab=$(printf '\t')
+    : >"$W/results"
+    npairs=0
+    passed=0
+    while IFS=$tab read -r first second; do
+        npairs=$((npairs + 1))
+        label="$first+$second"
+        # The tools read copies under the working directory, so the path is the same in every mode.
+        cp "$root/tests/corpus/$first" "$W/first.cube"
+        cp "$root/tests/corpus/$second" "$W/then.cube"
+        pair_ok=1
+        for m in $SIZES; do
+            rm -f "$W/ocio.cube" "$W/ocio.f32" "$W/lutrs.f32"
+            "$here/run.sh" exec ociobakelut --lut "$(tool_path first.cube)" --lut "$(tool_path then.cube)" \
+                --cubesize "$m" --format resolve_cube "$(tool_path ocio.cube)" >/dev/null ||
+                usage_error harness "$label: ociobakelut failed at size $m"
+            "$here/run.sh" cube-table "$(tool_path ocio.cube)" "$(tool_path ocio.f32)" >/dev/null ||
+                usage_error harness "$label: cube-table failed at size $m"
+            "$composer" "$root/tests/corpus/$first" "$root/tests/corpus/$second" "$m" "$W/lutrs.f32" >"$W/said" 2>&1 ||
+                usage_error harness "$label: the example failed at size $m: $(cat "$W/said")"
+            rc=0
+            line=$("$here/run.sh" compare "$(tool_path lutrs.f32)" "$(tool_path ocio.f32)" --kind f32 \
+                --max-rel "$MAX_REL") || rc=$?
+            printf '%s size=%s %s\n' "$label" "$m" "$line"
+            if [ "$rc" -eq 2 ]; then
+                usage_error harness "$label: compare failed at size $m"
+            fi
+            max=$(printf '%s\n' "$line" | tr ' ' '\n' | sed -n 's/^max=//p')
+            printf '%s %s %s\n' "$label" "$m" "$max" >>"$W/results"
+            if [ "$rc" -ne 0 ]; then
+                pair_ok=0
+                echo "compose.sh: reason=compare $label at size $m is not within $MAX_REL of ociobakelut" >&2
+            fi
+        done
+        if [ "$pair_ok" -eq 1 ]; then passed=$((passed + 1)); fi
+    done <"$W/list"
+
+    # Exactly one comparison per pair and size must have run, and the sizes must be EXPECTED_SIZES
+    # different ones (a repeated size passes the first count).
+    comparisons=$(wc -l <"$W/results" | tr -d ' ')
+    wanted=$((npairs * EXPECTED_SIZES))
+    if [ "$comparisons" -ne "$wanted" ]; then
+        echo "compose.sh: reason=comparison_count got $comparisons wanted $wanted" >&2
+        exit 1
+    fi
+    distinct=$(awk '{ print $2 }' "$W/results" | sort -u | wc -l | tr -d ' ')
+    if [ "$distinct" -ne "$EXPECTED_SIZES" ]; then
+        echo "compose.sh: reason=size_count got $distinct wanted $EXPECTED_SIZES" >&2
+        exit 1
+    fi
+
+    # The worst finite max e over every pair and size.
+    summary=$(awk '
+        $3 != "nan" && (worst_pair == "" || $3 + 0 > worst) { worst = $3 + 0; worst_text = $3; worst_pair = $1; worst_size = $2 }
+        END { printf "worst=%s worst_pair=%s worst_size=%s", (worst_pair == "" ? "nan" : worst_text), (worst_pair == "" ? "none" : worst_pair), (worst_pair == "" ? "none" : worst_size) }
+    ' "$W/results")
+    echo "COMPOSE pairs=$npairs pass=$passed $summary"
+    [ "$passed" -eq "$npairs" ] || exit 1
+    exit 0
 }
 
 # ---------------------------------------------------------------- --selftest
