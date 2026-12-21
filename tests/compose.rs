@@ -398,7 +398,7 @@ impl Fnv {
 
 /// The pinned hash of every composed entry below. One literal for every platform: a mismatch
 /// anywhere is a contract failure, never a reason to pin a per-platform value.
-const COMPOSE_DIGEST: u64 = 0;
+const COMPOSE_DIGEST: u64 = 0xBCAD_AA9B_36E2_F420;
 
 #[test]
 fn compose_digest() {

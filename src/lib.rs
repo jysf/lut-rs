@@ -102,6 +102,7 @@ extern crate std;
 #[macro_use]
 mod doc_kinds;
 mod apply;
+mod compose;
 mod encoding;
 mod error;
 mod eval;
@@ -111,6 +112,7 @@ mod parse;
 mod write;
 
 pub use apply::{Apply, Layout, Strength};
+pub use compose::compose;
 pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
 pub use error::{ApplyError, DomainError, F16Overflow, SizeError, TableError};
 pub use eval::Interp;
