@@ -8,6 +8,7 @@ LICENSE-MIT
 README.md
 examples/raw_video.rs
 src/apply.rs
+src/compose.rs
 src/doc_kinds.rs
 src/encoding.rs
 src/error.rs

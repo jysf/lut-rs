@@ -742,3 +742,61 @@ rounding level; 9 and 18 are not.
 [0, 1] and has no interpolation option; `oracle/resample.sh` checks 39 corpus files at sizes 2, 9, 33 and
 65 within 1e-6 (worst 6.56e-7 on every platform run; x86_64 runners gave 5.07e-7 or 6.56e-7 depending on the runner; see `oracle/FINDINGS.md`). Trilinear resampling is covered by the
 bit-exact node tests and the refinement bound.
+
+### `compose` (SPEC-032)
+
+```rust
+pub fn compose(first: &Cube, then: &Cube, size: u16, interp: Interp) -> Result<Lut3d, TableError>;
+```
+
+Two cubes in sequence, baked into one 3D table. Any two bodies compose (`D1`, `D3` or `Shaped`). The rule
+(DEC-006):
+
+1. `size` outside 2 to 256 returns `TableError::Size(SizeError::OutOfRange { size, min: 2, max: 256 })`
+   before anything is allocated or evaluated.
+2. The result's domain is `first`'s input domain: the table's domain for a `D1` or `D3` body, the shaper's
+   domain for a `Shaped` one. `then`'s domain plays no part (its evaluation clamps).
+3. The result is `Lut3d::bake(size, domain, |c| then.eval(first.eval(c, interp), interp))`, with
+   `Cube::eval` for both: a `Shaped` body applies its shaper then its table, and a `D1` body ignores
+   `interp`. There is no copy branch (composing with an identity is not `resample`: the last bits differ in
+   most cases). The first non-finite result in table order returns `TableError::NonFinite { index, channel }`;
+   a finite pair can reach it with entries near `f32::MAX`.
+4. Neither cube's title, comments, dialect, video-range flags or encoding is read or checked.
+
+The error is `TableError`, as for `resample`: there is no `ComposeError`, because the two failures (size,
+non-finite) are the two variants `TableError` already has.
+
+**Exact at the nodes, measured between them.** Each entry equals `then.eval(first.eval(node))` bit for bit.
+Between the nodes the result differs from applying the two cubes in turn, by an amount that depends on the
+looks and is recorded, not bounded. The figures below are the largest `e = |a - s| / max(1, |s|)` over one
+sample of `first`'s input domain (a 41 by 41 by 41 grid and 20,000 pseudo-random points; `tests/compose.rs`
+T4 pins each to the bit), where `a` is the composed table's `eval` and `s` the two cubes applied in turn.
+Each is a lower bound on the worst point, not a bound: a denser probe found up to 1.27 times these figures.
+Trilinear, then tetrahedral:
+
+| first then then | 17 | 33 | 65 |
+|---|---|---|---|
+| `iridas_acescg_to_srgb_17` then `iridas_srgb_to_g22_17` | 0.188, 0.182 | 0.137, 0.136 | 0.079, 0.071 |
+| `resolve_1d_srgb_to_g22_17` then `gamma2_17` | 2.5e-3, 2.5e-3 | 1.3e-3, 1.3e-3 | 5.5e-4, 5.5e-4 |
+| `gamma2_17` then `resolve_1d_srgb_to_g22_17` | 2.8e-4, 2.8e-4 | 1.2e-4, 1.2e-4 | 7.5e-5, 7.5e-5 |
+| `gyroflow_legal_to_full` (1D) then `resolve_3d_acescg_to_srgb_17` | 0.321, 0.260 | 0.156, 0.125 | 0.069, 0.060 |
+| `resolve_shaper_3d_17` then `identity_2`, shaper domain | 0.866, 0.915 | 0.966, 0.883 | 0.933, 0.872 |
+| the same, inputs in [lo, 1] | 0.957, 0.957 | 0.915, 0.915 | 0.829, 0.829 |
+
+Smooth and affine pairs lose little (`saturation_half_17` then `swap_rb_17`, `invert_17` then `gamma2_17`:
+under 4e-7). The large figures are where the first table's output leaves [0, 1] and the second clamps it, so
+the composite has a kink inside a cell that no uniform grid represents.
+
+**A shaped `first` keeps little of its look when its shaper domain is wide.** The nodes are spread over the
+shaper's domain. `resolve_shaper_3d_17`'s shaper spans [-0.0069, 222.86]; at size 65 the nodes are 3.48
+apart, so every input in [0, 1] falls in the first cell, and the table loses 0.83 to 0.97 over the inputs
+in [lo, 1]. Baking over [0, 1] instead would help only partly (0.18 at 65, 0.13 at 129, for that file: its
+3D table jumps by about 1,000 between neighbouring entries). `compose` has no domain argument; this is
+question `compose-chosen-domain`.
+
+**OCIO agreement is checked for tetrahedral only.** `ociobakelut --lut F --lut G --cubesize M` bakes F then G
+at each node over [0, 1], tetrahedrally; `oracle/compose.sh` checks 11 pairs at sizes 2, 9, 33 and 65
+within 1e-6 (worst 7.15e-7 on the development host; see `oracle/FINDINGS.md`). Two kinds of pair are not
+checked, because OCIO disagrees beyond 1e-6 for a reason that is not a lut-rs fault: a 1D legal-to-full table
+then a steep 3D table (1.01e-6 to 1.67e-6) and any pair whose `then` is `resolve_shaper_3d_17` (4.6e-6 to
+7.5e-6). Trilinear composition is covered by the bit-exact node tests.

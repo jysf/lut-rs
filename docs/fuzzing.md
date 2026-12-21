@@ -16,6 +16,7 @@ licences); `guidance/toolchain-brief.md` has the toolchain facts for a cold buil
 | `eval` | a parsed LUT evaluated at generated points |
 | `apply` | a parsed 3D LUT applied to generated pixels, checked against a reference path |
 | `resample` | a built 3D table (size 2 to 5) resampled to a size the target picks from 0, 1, 257 or 2 to 17; every entry must be `eval` at its node, errors exact, the own size a copy (SPEC-031) |
+| `compose` | two built cubes (each a 1D, 3D or shaped body), composed to a size the target picks from 0, 1, 257 or 2 to 17; every entry must be sequential evaluation at its node, errors exact (SPEC-032) |
 
 Every target runs with the same flags: `-max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048`, new
 inputs written to `fuzz/corpus/<target>` (git-ignored) and `tests/corpus/tier1` as read-only seeds.
@@ -30,10 +31,10 @@ memory bound and the two checks. `FUZZ_TARGETS` narrows it to some targets. The 
 `.github/workflows/ci.yml` runs it on every change to code, tests, fuzz targets, scripts or CI.
 
 The default list is the first five targets. Five at 10 minutes each fill that job's 60 minutes, so the
-derived-table targets have a second job, `fuzz-derived` (`gate fuzz (derived tables, 10 minutes each, then
-the memory bound)`), a copy of the first that runs `FUZZ_TARGETS=resample ./ci/gates.sh fuzz` and uploads
+derived-table targets (`resample` and `compose`) have a second job, `fuzz-derived` (`gate fuzz (derived tables, 10 minutes each, then
+the memory bound)`), a copy of the first that runs `FUZZ_TARGETS='resample compose' ./ci/gates.sh fuzz` and uploads
 `fuzz-artifacts-derived` on a failure. The `fuzz` job's name is a required check of the `main` ruleset; this one's is to be added to the required checks.
-The 24-hour run covers all six targets.
+The 24-hour run covers all seven targets.
 
 ## The 24-hour run
 

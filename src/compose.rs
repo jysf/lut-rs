@@ -34,12 +34,7 @@ use crate::model::{Body, Cube, Lut3d};
 /// assert_eq!(baked.size(), 5);
 /// # Ok::<(), lut_rs::TableError>(())
 /// ```
-pub fn compose(
-    first: &Cube,
-    then: &Cube,
-    size: u16,
-    interp: Interp,
-) -> Result<Lut3d, TableError> {
+pub fn compose(first: &Cube, then: &Cube, size: u16, interp: Interp) -> Result<Lut3d, TableError> {
     // The size is checked inside `bake` before anything is allocated or evaluated.
     let domain = match &first.body {
         Body::D1(lut) => lut.domain(),
