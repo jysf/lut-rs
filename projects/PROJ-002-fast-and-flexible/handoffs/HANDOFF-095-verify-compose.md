@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-22
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-032
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-5           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 11074370           # REAL combined count — what cost-audit reads
+  estimated_usd: 4.97               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 46
+  branch: feat/spec-032-compose
+  pr: 163
+  completed_at: 2026-12-22         # YYYY-MM-DD
+  notes: "Verified cold at 964ef11. Code and tests are sound: the 36 T4 pins, T3 (index 13, channel 0) and the T5 digest reproduce, 11 library mutants and 2 fuzz-harness pairs behave as expected, and 8 oracle mutants are caught except two recorded survivors. The punch list has three text items: the rustdoc says 0.07 where the T4 pin is 0.060, api-contract gives 0.97 for the [lo, 1] box where the pins reach 0.957, and FINDINGS lacks the per-platform worst. Cost re-summed by the orchestrator from the transcript (11,074,370 tokens, $4.97, 46 min)."
+  synced_at: 2026-12-22
 ---
 
 # HANDOFF-095: `compose` (verify)
@@ -176,41 +176,107 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-032-compose`, PR #163, verified at `964ef11` (the code is `ef17eef`'s).
+- **Completed at:** 2026-12-22
+- **All acceptance criteria met?** Yes for code and tests. Three text items stay open (punch list below).
+- **For `verify`:** ⚠ PUNCH LIST (three text items)
+
+**Acceptance lines, from my own runs (not the handback):**
+- T1 to T5: `cargo test --release --test compose` gave 5 passed. All 36 T4 values print with the spec's bits. T3 scans to `(13, 0)`. T5 is `0xBCADAA9B36E2F420`. CI run 50899912904 shows `tests/compose.rs` passing in both `test` jobs (x86_64 and aarch64). The wasm-test job runs it debug and release (4 tests each; T4 is cfg'd out), and `gate_wasm_test`'s release line has `--test compose`.
+- Oracle, native on this host (aarch64 macOS, OCIO 2.6.0): `COMPOSE pairs=11 pass=11 worst=7.15256e-07` with 44 ORACLE lines. `--selftest` gave all 16 cases `ok`. CI oracle run 50899912900 passed in all four jobs. Worst per job: ubuntu-24.04 7.15256e-7, ubuntu-24.04-arm 6.55651e-7, macos-15 7.15256e-7, container 7.15256e-7. Read from the job logs via `gh api .../jobs/<id>/logs`.
+- Fuzz: the CI `fuzz-derived` job log shows `cargo fuzz run compose ... -max_total_time=600` with `Done 297693 runs in 601 second(s)`, clean. The job took 21.5 min of its 60. Locally, `FUZZ_TARGETS=compose FUZZ_SECONDS=60 sh ci/gates.sh fuzz` exited 0 (119,441 runs; memory bound and lock check passed). `fuzz-long.yml` has `compose` in all five matrices and in the summary's `FUZZ_TARGETS`. `actionlint` is clean on ci.yml, oracle.yml and fuzz-long.yml.
+- Docs and DEC: written (see text checks). `just decisions-index --check`: up to date (15). `just validate`: ok.
+- Safety: no `unsafe`, no indexing or unwrap in `src/compose.rs`, and no dependency change (`fuzz/Cargo.lock` unchanged). `just gates`: exit 0, 12 gates, 2,761 tests passed and 0 failed. `REQUIRE_ALL=1 just gates-selftest`: `86 passed, 0 failed, 0 skipped`. Logged to the scratchpad; no tree edits while it ran (11:22 to 12:06).
+
+**Adversarial (scratch worktrees, removed afterwards; the tree was left clean):**
+- Library mutants of `src/compose.rs`, run against `tests/compose.rs`:
+
+  | Mutant | Caught by |
+  |---|---|
+  | `then`'s domain | T1, T4, T5 |
+  | the 3D table's domain for a `Shaped` first | T1, T4, T5 |
+  | order swapped | T1, T3, T4, T5 |
+  | `first` fixed to trilinear | T1, T4, T5 |
+  | `then` fixed to tetrahedral | T1, T3, T4, T5 |
+  | shaper dropped | T1, T4, T5 |
+  | own-size copy shortcut | T1 only |
+  | non-finite values zeroed | T3 |
+  | `Length` error at size 5 | no test (fuzz only) |
+  | swap at size 3 only | no test (fuzz only) |
+  | size 256 rejected | nothing |
+
+- Fuzz-harness pairs, 60 s each:
+
+  | Library fault | Harness | Result |
+  |---|---|---|
+  | `Length` at size 5 | original | crash at `compose.rs:229` |
+  | `Length` at size 5 | arm that accepts any error | clean, 89,293 runs |
+  | swap at size 3 | original | crash at `compose.rs:211` |
+  | swap at size 3 | node check skipped | clean, 222,562 runs |
+
+  Both of the harness's own assertions carry weight.
+- Oracle mutants, run against `--selftest`:
+
+  | Mutant | Caught by |
+  |---|---|
+  | `size_count` check removed | `compose_size_repeat` |
+  | `comparison_count` check removed | `compose_size_count` |
+  | bound 1e-5 | `compose_bump_over` |
+  | compare failure not recorded | `compose_interp` |
+  | distinct-size count without `sort -u` | `compose_control` |
+  | example's domain check removed | `compose_domain` |
+  | bump fault ignored | `compose_bump_over` |
+
+- Survivors:
+  - (a) A pair list with row 5 replaced by a repeat of row 1 passes the full run: `COMPOSE pairs=11 pass=11`, exit 0. `EXPECTED_PAIRS` pins the count, not the content.
+  - (b) A domain check that reads a `Shaped` first's 3D-table domain passes the self-test. It cannot pass silently: a wide-shaper first then fails at `reason=compare` with e = 1. This is accepted residue.
+  - (c) Rejecting size 256 survives everything (T2 tests 257 and up; the fuzz target never picks 256). It changes output on a real call, but no such check exists today. Listed as a follow-up.
+
+**Numerics:** the rule matches DEC-006 (`bake` node formula, exact at nodes via T1). `bake` checks the size before it evaluates anything: T2 includes the T3 pair, so a late check would return `NonFinite` under tetrahedral. The domain is picked per body. `interp` is passed to both evals. T3 is index 13, channel 0. Loss figures, checked against T4's pins and my own sampling:
+- Affine pairs on the T4 sample: at most 2.38e-7, so "under 4e-7" holds. `invert_17` then `gamma2_17` is not strictly affine, but its composite is representable.
+- A denser probe (101^3 grid plus 300,000 points) found 1.22 times the pinned 65 figures, and 0.329 at size 17 trilinear for case 4. That is consistent with the stated "up to 1.27 times, a lower bound".
+- ACEScg range: the lowest pinned figure is 0.0603, so "0.06 to 0.32" (CHANGELOG) is right and "0.07 to 0.32" (rustdoc) is not.
+
+**Deviations judged:**
+- `comparison_count` before `size_count` is correct. With the spec's order, `COMPOSE_SIZES=2,9,33` would give `size_count`, which contradicts the spec's own case.
+- `src/compose.rs` in `ci/package-files.txt` is required by the `package` gate.
+- FINDINGS giving aarch64 only is punch item 3.
+
+**Punch list:**
+1. **text**, `src/compose.rs` rustdoc: "0.07 to 0.32 on the corpus's ACEScg pairs". The input is T4 case 4 (`gyroflow_legal_to_full` then `resolve_3d_acescg_to_srgb_17`), size 65 tetrahedral, pinned `0x3d76de3c` = 0.060270533. Make it 0.06, as the CHANGELOG says.
+2. **text**, `docs/api-contract.md` shaped-first paragraph: "loses 0.83 to 0.97 over the inputs in [lo, 1]". The input is T4 case 6 (box `[lo, 1]`), pinned 0.8291705 to 0.9572926. Make it 0.83 to 0.96; 0.97 is case 5's whole-domain figure (0.96627).
+3. **text**, `oracle/FINDINGS.md` compose section: the Output asks for the worst per platform run, quoted as the maximum over every run. Only macOS arm64 is given. Add the CI run 50899912900 figures (ubuntu-24.04 7.15256e-7, ubuntu-24.04-arm 6.55651e-7, macos-15 7.15256e-7, container 7.15256e-7) and state that the maximum over every run is 7.15256e-7.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 11,074,370, re-summed by the orchestrator from the transcript (basis `transcript`), $4.97, 46 minutes.
+- **Estimated USD:** null (follows the re-sum)
+- **Duration (minutes):** about 60
+- **Source of the number:** none available inside the session; the transcript re-sum by the orchestrator.
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none by the verifier. The builder's two deviations are accepted (above).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Pin the pair list's content, not only its count: a duplicate-row check, or a checksum of the rows, in `oracle/compose.sh` (survivor a).
+  - A `compose` test at size 256, the largest valid size (survivor c), in release and native only, given the cost.
+  - OCIO coverage of `Shaped` as `then` (for example `tier1/shaper_3d.cube`, unit shaper) and of `D1` then `D1`. Neither is in the 11 pairs.
+  - The "under 4e-7" affine figure is stated but not pinned by any test. DEC-006's bullet gives "to 0.32" without saying it is a sampled lower bound (api-contract does). The design timeline line says "0.07 to 0.32".
+  - Oracle job time: container and macos-15 took about 18.5 of their 30 minutes, and compose adds about 2.3.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The spec's Outputs give the two oracle count checks in an order its own self-test cases contradict, so I had to work out which was meant. Otherwise the contract was precise and mechanical to check.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The `package` gate's file list (`ci/package-files.txt`) for any new `src/` file. The builder found it too.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Grep every loss figure in the docs against the T4 pin table first: that is where all three findings came from. And start the 44-minute gate self-test before reading anything, which I did.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -218,7 +284,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

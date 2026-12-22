@@ -80,10 +80,20 @@ cost:
       duration_minutes: 71
       recorded_at: 2026-12-21
       notes: "Cost re-summed by the orchestrator from the transcript (11,379,136 tokens, $2.20, 71 min). Every STOP condition was clear: all 36 T4 pins matched, T3 failed at index 13 channel 0, the oracle ran 11 pairs with worst e 7.15256e-07. Two small deviations: oracle comparison_count is checked before size_count, and ci/package-files.txt lists src/compose.rs."
+    - cycle: verify
+      handoff: HANDOFF-095
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 11074370
+      estimated_usd: 4.97
+      duration_minutes: 46
+      recorded_at: 2026-12-22
+      notes: "Verified cold at 964ef11. Code and tests are sound: the 36 T4 pins, T3 (index 13, channel 0) and the T5 digest reproduce, 11 library mutants and 2 fuzz-harness pairs behave as expected, and 8 oracle mutants are caught except two recorded survivors. The punch list has three text items: the rustdoc says 0.07 where the T4 pin is 0.060, api-contract gives 0.97 for the [lo, 1] box where the pins reach 0.957, and FINDINGS lacks the per-platform worst. Cost re-summed by the orchestrator from the transcript (11,074,370 tokens, $4.97, 46 min)."
   totals:
-    tokens_total: 11379136
-    estimated_usd: 2.20
-    session_count: 1
+    tokens_total: 22453506
+    estimated_usd: 7.17
+    session_count: 2
 ---
 
 # SPEC-032: `compose`
