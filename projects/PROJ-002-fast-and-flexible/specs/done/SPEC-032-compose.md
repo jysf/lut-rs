@@ -7,19 +7,19 @@
 task:
   id: SPEC-032
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: L                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -90,10 +90,29 @@ cost:
       duration_minutes: 46
       recorded_at: 2026-12-22
       notes: "Verified cold at 964ef11. Code and tests are sound: the 36 T4 pins, T3 (index 13, channel 0) and the T5 digest reproduce, 11 library mutants and 2 fuzz-harness pairs behave as expected, and 8 oracle mutants are caught except two recorded survivors. The punch list has three text items: the rustdoc says 0.07 where the T4 pin is 0.060, api-contract gives 0.97 for the [lo, 1] box where the pins reach 0.957, and FINDINGS lacks the per-platform worst. Cost re-summed by the orchestrator from the transcript (11,074,370 tokens, $4.97, 46 min)."
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-21
+      notes: "orchestrator design session, main-loop, not separately metered (the eight probes, the OCIO pair survey, the 36 T4 pins, the design and HANDOFF-094/095)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-22
+      notes: "orchestrator ship session, main-loop, not separately metered: the three verify punch-list text fixes (user decision: fix at ship, no second round), the per-platform oracle worst from CI run 50899912900, reflection, signals, archive."
   totals:
     tokens_total: 22453506
     estimated_usd: 7.17
-    session_count: 2
+    session_count: 4
+shipped_at: 2026-12-22
 ---
 
 # SPEC-032: `compose`
@@ -428,35 +447,35 @@ as bounds.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Derive every loss figure in the prose from the pins, not from the probe's own notes: the
+   three punch-list items were all prose figures (0.07, 0.97, one host's worst) that drifted from
+   the pinned T4 values or the CI runs. Pinning 36 figures and the oracle's pair, size and
+   comparison counts at design paid off: one build and one verify, no STOP, about 22M tokens
+   against a 45M estimate, and the code never changed after the build.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — DEC-006 gained its Compose bullet in this spec (its 0.32 now marked as sampled). Not changed
+   now, recorded in `guidance/signals.yaml`: `prose-figure-not-from-pin` (lesson, N=1) and
+   `compose-oracle-coverage` (process-debt: the pair list is pinned by count not content, no test
+   at size 256, no OCIO pair with a shaped `then` or 1D then 1D, the affine "under 4e-7" is not
+   pinned). `compose-chosen-domain` stays open in `guidance/questions.yaml`;
+   `tetra-eval-overflow-near-max` stays open for the stage close.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. SPEC-033 (`lut_from_hald`) is next in STAGE-006. The oracle jobs on the container
+   and macos-15 now take about 18.5 of their 30 minutes; one more oracle of this size would need
+   the time limit or a split looked at.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
+   *(Three prose figures disagreed with the pins or the CI runs; the code and tests were right.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — Two looks applied one after the other can be baked into a single 3D table, for an app or
+   device that accepts only one table, instead of chaining them by hand in another tool.
+     Technical: `compose(first, then, size, interp) -> Result<Lut3d, TableError>`, size 2 to 256,
+     over `first`'s input domain (the shaper's for a shaped body); each entry equals sequential
+     application at its node bit for bit; between nodes the loss is measured, not bounded (under
+     4e-7 for affine pairs, 0.06 to 0.32 on the corpus's ACEScg pairs, 0.83 to 0.96 for a shaped
+     `first` with a wide shaper). Tetrahedral agrees with chained `ociobakelut` within 1e-6 on 11
+     pairs at sizes 2, 9, 33 and 65 (worst 7.15e-7 over every platform run); two kinds of pair are
+     recorded, not checked. Bit-identical across platforms (T5 digest); fuzzed in CI.

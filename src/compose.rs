@@ -21,7 +21,7 @@ use crate::model::{Body, Cube, Lut3d};
 /// Loss: each entry equals sequential application at its own node, bit for bit, and between
 /// nodes the result differs from applying the two cubes in turn by an amount that depends on
 /// the looks. It is small for smooth pairs (under 4e-7 for affine ones) and large where the
-/// first cube's output leaves the range the second clamps (0.07 to 0.32 on the corpus's ACEScg
+/// first cube's output leaves the range the second clamps (0.06 to 0.32 on the corpus's ACEScg
 /// pairs). A shaped `first` whose shaper domain is much wider than the inputs used keeps little
 /// of its look: nodes are spread over the whole shaper domain. See `docs/api-contract.md` for
 /// the measured figures.

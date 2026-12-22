@@ -789,14 +789,14 @@ the composite has a kink inside a cell that no uniform grid represents.
 
 **A shaped `first` keeps little of its look when its shaper domain is wide.** The nodes are spread over the
 shaper's domain. `resolve_shaper_3d_17`'s shaper spans [-0.0069, 222.86]; at size 65 the nodes are 3.48
-apart, so every input in [0, 1] falls in the first cell, and the table loses 0.83 to 0.97 over the inputs
-in [lo, 1]. Baking over [0, 1] instead would help only partly (0.18 at 65, 0.13 at 129, for that file: its
+apart, so every input in [0, 1] falls in the first cell, and the table loses 0.83 to 0.96 over the inputs
+in [lo, 1] (up to 0.97 over the whole shaper domain). Baking over [0, 1] instead would help only partly (0.18 at 65, 0.13 at 129, for that file: its
 3D table jumps by about 1,000 between neighbouring entries). `compose` has no domain argument; this is
 question `compose-chosen-domain`.
 
 **OCIO agreement is checked for tetrahedral only.** `ociobakelut --lut F --lut G --cubesize M` bakes F then G
 at each node over [0, 1], tetrahedrally; `oracle/compose.sh` checks 11 pairs at sizes 2, 9, 33 and 65
-within 1e-6 (worst 7.15e-7 on the development host; see `oracle/FINDINGS.md`). Two kinds of pair are not
+within 1e-6 (worst 7.15e-7 over every platform run; see `oracle/FINDINGS.md`). Two kinds of pair are not
 checked, because OCIO disagrees beyond 1e-6 for a reason that is not a lut-rs fault: a 1D legal-to-full table
 then a steep 3D table (1.01e-6 to 1.67e-6) and any pair whose `then` is `resolve_shaper_3d_17` (4.6e-6 to
 7.5e-6). Trilinear composition is covered by the bit-exact node tests.

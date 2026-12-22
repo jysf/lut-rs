@@ -496,8 +496,9 @@ different ones):
 COMPOSE pairs=11 pass=11 worst=7.15256e-07 worst_pair=tier3/green_to_white.cube+tier2/iridas_srgb_to_g22_17.cube worst_size=65
 ```
 
-This is the worst on this host; CI runs on other platforms add their own, and the figure to quote is the
-maximum over every run. The bound has margin on both sides in the self-test: on `identity_1d_17` then
+CI (oracle run 50899912900, head `528ee71`, OCIO 2.6.0) gives, per platform: `ubuntu-24.04` (x86_64)
+7.15256e-7, `ubuntu-24.04-arm` 6.55651e-7, `macos-15` 7.15256e-7 and the container (linux/x86_64) 7.15256e-7.
+The worst over every run is 7.15256e-7, on `green_to_white` then `iridas_srgb_to_g22_17` at size 65. The bound has margin on both sides in the self-test: on `identity_1d_17` then
 `invert_17` (worst `e` 0), a bump of 1.5e-6 fails (`reason=compare`) and 0.9e-6 passes.
 
 **Two pairs disagree beyond 1e-6 and are recorded, not checked.**
