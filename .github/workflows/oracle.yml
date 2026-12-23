@@ -13,7 +13,7 @@ name: oracle
 # Both jobs also run the per-sample OpenColorIO check (oracle/per_sample.sh, SPEC-017): 512 points per
 # accepted corpus file, lut-rs from examples/oracle_samples.rs on the runner's Rust toolchain,
 # OpenColorIO from the job's mode. So `src/**`, the example and Cargo.toml are triggers too.
-# They run the resample check (oracle/resample.sh, SPEC-031) after it. They also run the whole-image ffmpeg check (oracle/per_image.sh, SPEC-020): one 256 by 256 image
+# They run the resample check (oracle/resample.sh, SPEC-031) and the compose check (oracle/compose.sh, SPEC-032) after it. They also run the whole-image ffmpeg check (oracle/per_image.sh, SPEC-020): one 256 by 256 image
 # through lut-rs (examples/oracle_image.rs) and ffmpeg, for both interpolations, with the bound of
 # DEC-009's ffmpeg row.
 #
@@ -32,6 +32,7 @@ on:
       - "examples/oracle_samples.rs"
       - "examples/oracle_image.rs"
       - "examples/oracle_resample.rs"
+      - "examples/oracle_compose.rs"
       - "Cargo.toml"
       - ".github/workflows/oracle.yml"
 
@@ -129,6 +130,15 @@ jobs:
         if: always()
         run: ./oracle/resample.sh --selftest
 
+      # lut-rs `compose` against `ociobakelut --lut F --lut G --cubesize` (SPEC-032): 11 pairs at sizes
+      # 2, 9, 33 and 65, tetrahedral, at the nodes, within DEC-009's 1e-6. Prints a COMPOSE summary line.
+      - name: Check compose against ociobakelut, every listed pair
+        run: ./oracle/compose.sh
+
+      - name: Show the compose check red against its faults
+        if: always()
+        run: ./oracle/compose.sh --selftest
+
       # lut-rs against ffmpeg, whole image (SPEC-020). Prints one line per file and the PERIMAGE
       # summary; exits 1 if a file is outside the bound or an excluded file now behaves differently.
       - name: Check every accepted corpus file against ffmpeg, whole image
@@ -211,6 +221,15 @@ jobs:
       - name: Show the resample check red against its faults
         if: always()
         run: ./oracle/resample.sh --selftest
+
+      # lut-rs `compose` against `ociobakelut --lut F --lut G --cubesize` (SPEC-032): 11 pairs at sizes
+      # 2, 9, 33 and 65, tetrahedral, at the nodes, within DEC-009's 1e-6. Prints a COMPOSE summary line.
+      - name: Check compose against ociobakelut, every listed pair
+        run: ./oracle/compose.sh
+
+      - name: Show the compose check red against its faults
+        if: always()
+        run: ./oracle/compose.sh --selftest
 
       # lut-rs against ffmpeg, whole image (SPEC-020). Prints one line per file and the PERIMAGE
       # summary; exits 1 if a file is outside the bound or an excluded file now behaves differently.

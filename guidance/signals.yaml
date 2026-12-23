@@ -702,3 +702,25 @@ signals:
     last_touched: 2026-12-20
     raised_by: claude
     notes: "N=1. Candidate rule: quote an oracle's worst as the maximum over every platform and run, never as a per-platform property."
+  - id: prose-figure-not-from-pin
+    type: lesson
+    summary: "Loss and agreement figures written in rustdoc, api-contract and FINDINGS drifted from the pinned test values and the CI runs (0.07 where the T4 pin is 0.060; 0.97 where the [lo, 1] pins reach 0.957; one host's oracle worst where the spec asked for every platform)."
+    evidence: "SPEC-032 verify (HANDOFF-095): all three punch-list items were prose figures; code and tests were right. SPEC-031 had the same class twice (a bound stated beyond its sweep, a per-runner oracle worst)."
+    bar: "N=3 same-outcome"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-22
+    last_touched: 2026-12-22
+    raised_by: claude
+    notes: "N=1 as its own signal (related to bound-stated-beyond-sweep and oracle-worst-varies-by-runner, which are N=1 each). Candidate rule: at build, every figure in prose is copied from a pin or a named CI run, and the verify greps each against its source."
+  - id: compose-oracle-coverage
+    type: process-debt
+    summary: "SPEC-032 left four gaps that nothing catches: oracle/compose_pairs.tsv is pinned by row count not content (a repeated row passes), no test or fuzz input uses size 256, no OCIO pair has a shaped then or is 1D then 1D, and the affine 'under 4e-7' figure is not pinned."
+    evidence: "SPEC-032 verify (HANDOFF-095): a pair list with row 5 replaced by row 1 passed the full oracle run; a compose that rejects size 256 survived every test and the fuzz target."
+    bar: "fix in the next spec or patch that touches oracle/compose.sh or tests/compose.rs"
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-22
+    last_touched: 2026-12-22
+    raised_by: claude
+    notes: "Fix: a duplicate-row check or a checksum of the pair rows with a self-test case; size 256 in T2's Ok cases and in the fuzz target's size range; add shaper_3d as then and a 1D then 1D pair if OCIO agrees within 1e-6. Also: the oracle jobs on the container and macos-15 take about 18.5 of 30 minutes after compose."

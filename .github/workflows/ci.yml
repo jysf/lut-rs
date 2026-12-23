@@ -293,7 +293,7 @@ jobs:
 
   # The fuzz targets `parse`, `parse_structured`, `parse_write_parse`, `eval` and `apply`, 10 minutes
   # each (DEC-010), then the memory bound. The pinned nightly and cargo-fuzz are DEC-014's; the gate is
-  # not part of `all`. The derived-table targets (`resample`) run in the second job below: a sixth target
+  # not part of `all`. The derived-table targets (`resample`, `compose`) run in the second job below: a sixth target
   # does not fit this job's 60 minutes (SPEC-031).
   fuzz:
     name: gate fuzz (parse targets, 10 minutes each, then the memory bound)
@@ -327,7 +327,7 @@ jobs:
           path: fuzz/artifacts/
           if-no-files-found: ignore
 
-  # The derived-table fuzz targets (`resample`, SPEC-031), 10 minutes each (DEC-010), then the memory
+  # The derived-table fuzz targets (`resample`, SPEC-031, and `compose`, SPEC-032), 10 minutes each (DEC-010), then the memory
   # bound: a copy of the job above with its own name, so that the target list of that job fits its 60
   # minutes. Its name goes into the `main` ruleset's required checks.
   fuzz-derived:
@@ -353,7 +353,7 @@ jobs:
 
       - name: fuzz
         env:
-          FUZZ_TARGETS: resample
+          FUZZ_TARGETS: resample compose
         run: ./ci/gates.sh fuzz
 
       - name: Upload the crashing inputs

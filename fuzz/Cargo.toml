@@ -60,6 +60,14 @@ test = false
 doc = false
 bench = false
 
+# Compose (SPEC-032): `compose` against sequential `eval` at the bake nodes.
+[[bin]]
+name = "compose"
+path = "fuzz_targets/compose.rs"
+test = false
+doc = false
+bench = false
+
 # The counting allocator (the only `unsafe` in the repository, DEC-014) and the memory bound.
 [[bin]]
 name = "memory_bound"

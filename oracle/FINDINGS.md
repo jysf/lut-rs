@@ -471,3 +471,48 @@ trilinear against OCIO tetrahedral, `iridas_acescg_to_srgb_17`), `resample_bump_
 `resample_bump_under`, `resample_file_count` (a manifest copy with one row marked rejected: 38 files, wanted
 39), `resample_unknown_fault`, and `resample_cube_table_bad_row` and `_bad_count` for `oracle.py cube-table`
 (exit 2, `reason=row` and `reason=count`).
+
+## Compose agreement with chained `ociobakelut` (SPEC-032)
+
+`oracle/compose.sh` composes the 11 pairs of `oracle/compose_pairs.tsv` at sizes 2, 9, 33 and 65 with lut-rs
+(`compose`, tetrahedral) and compares each with `ociobakelut --lut F --lut G --cubesize M --format
+resolve_cube`, read back by `oracle.py cube-table`, within DEC-009's 1e-6 (`e = |a - o| / max(1, |o|)`).
+
+**What OCIO bakes.** The chained bake applies F then G at each node of a size-M table over [0, 1],
+tetrahedrally; it has no interpolation option. Trilinear differs by up to 0.14 on the ACEScg pairs at sizes
+33 and 65, so the check is only a check of the tetrahedral path. At size 9 or 17 a pair of 17-point tables
+can agree under either interpolation (the nodes coincide), which is why the red interpolation case uses a
+pair whose differences show at 33 and 65. OCIO bakes the same table lut-rs does, so its agreement does not
+say the composite is close to sequential application: that loss is large for real looks (`docs/api-contract.md`).
+
+**The pairs.** Five D3 then D3 (rows 1 to 5), two D1 then D3 (rows 6 and 7), two D3 then D1 (rows 8 and
+9) and two Shaped then D3 (rows 10 and 11). The file header lists the two kinds left out.
+
+**Measured** (macOS arm64, native mode, OCIO 2.6.0), 44 comparisons (the run fails with
+`reason=comparison_count` unless exactly pairs x 4 sizes ran, and `reason=size_count` unless the sizes are four
+different ones):
+
+```
+COMPOSE pairs=11 pass=11 worst=7.15256e-07 worst_pair=tier3/green_to_white.cube+tier2/iridas_srgb_to_g22_17.cube worst_size=65
+```
+
+CI (oracle run 50899912900, head `528ee71`, OCIO 2.6.0) gives, per platform: `ubuntu-24.04` (x86_64)
+7.15256e-7, `ubuntu-24.04-arm` 6.55651e-7, `macos-15` 7.15256e-7 and the container (linux/x86_64) 7.15256e-7.
+The worst over every run is 7.15256e-7, on `green_to_white` then `iridas_srgb_to_g22_17` at size 65. The bound has margin on both sides in the self-test: on `identity_1d_17` then
+`invert_17` (worst `e` 0), a bump of 1.5e-6 fails (`reason=compare`) and 0.9e-6 passes.
+
+**Two pairs disagree beyond 1e-6 and are recorded, not checked.**
+(a) `gyroflow_legal_to_full` then `resolve_3d_acescg_to_srgb_17`: 1.01e-6 at size 9, 1.19e-6 at 33, 1.67e-6 at
+65. The 1D step alone agrees within 3.6e-7; a difference of under one ULP in its output is amplified by the
+steep 3D table after it. (b) Any pair whose `then` is `resolve_shaper_3d_17` (its shaper spans [-0.0069,
+222.86] in 1,024 entries): 4.6e-6 to 7.5e-6, the same cause as the evaluation finding above. The 2-ULP slack
+of the per-sample check still leaves 88 failing components of (a) at size 65 and thousands of (b) when applied
+at the nodes here, so these pairs stay out of the list.
+
+**Shown red** (`oracle/compose.sh --selftest`, each next to its control): `compose_interp` (lut-rs trilinear
+against OCIO tetrahedral, row 1), `compose_order` (`then` before `first`, row 4: `invert_17` then
+`gamma2_17`, which does not commute), `compose_bump_over` and `compose_bump_under`, `compose_pair_count` (a
+list of 10 rows: got 10 wanted 11), `compose_size_count` (three sizes: `reason=comparison_count`, got 3 wanted
+4), `compose_size_repeat` (`2,9,33,33`: `reason=size_count`, got 3 wanted 4), `compose_domain` (the example on
+a first table with a `DOMAIN_MIN`/`DOMAIN_MAX`: exit 2, `reason=domain`) and `compose_unknown_fault`.
+

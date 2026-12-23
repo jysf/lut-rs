@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-20
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-032
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 11379136           # REAL combined count — what cost-audit reads
+  estimated_usd: 2.20               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 71
+  branch: feat/spec-032-compose
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-21         # YYYY-MM-DD
+  notes: "Cost re-summed by the orchestrator from the transcript (11,379,136 tokens, $2.20, 71 min). Every STOP condition was clear: all 36 T4 pins matched, T3 failed at index 13 channel 0, the oracle ran 11 pairs with worst e 7.15256e-07. Two small deviations: oracle comparison_count is checked before size_count, and ci/package-files.txt lists src/compose.rs."
+  synced_at: 2026-12-21
 ---
 
 # HANDOFF-094: `compose` (build)
@@ -166,10 +166,35 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-032-compose` (pushed; no PR opened, as instructed)
+- **Completed at:** 2026-12-21
+- **All acceptance criteria met?** yes, for everything that runs on this host. The CI-only ones (x86_64 and wasm32 digest, the 10-minute `fuzz-derived` run, both oracle jobs) are not run here.
+- **Commits** (on `origin/main..HEAD`):
+  1. `test(SPEC-032): compose tests T1 to T5, red before the function exists`
+  2. `feat(SPEC-032): compose, tests T1 to T5 green`
+  3. `feat(SPEC-032): compose fuzz target, fuzz-derived and fuzz-long lists, wasm release test`
+  4. `test(SPEC-032): oracle compose self-test cases, red against the unfinished script`
+  5. `feat(SPEC-032): oracle compose check, pair list, example, oracle.yml steps`
+  6. `docs(SPEC-032): DEC-006 Compose bullet, api-contract, FINDINGS, fuzzing, CHANGELOG, brief; package list`
+  7. the handback commit (timeline, this file)
+- **Red evidence, tests:** before `compose` existed, `cargo test --test compose` failed to compile: `error[E0432]: unresolved import lut_rs::compose` (commit 1; T5's digest was a placeholder `0` until the function existed).
+- **Red evidence, oracle:** `sh oracle/compose.sh --selftest` against the stub driver (commit 4): `FAIL compose_control: exit 2, wanted 0: compose.sh: reason=harness the driver is not written yet`. The cases after the first never ran; the finished script passes all of them.
+- **Nearest wrong behaviours** (scratch edits of `src/compose.rs`, each restored; `git status` clean after). Every one failed `compose_entries_are_sequential_eval_at_nodes` (T1); the others that failed too are listed:
+  - `then`'s domain: T1, T4, T5.
+  - the 3D table's domain for a `Shaped` first: T1, T4, T5.
+  - `then` before `first`: T1, T3, T4, T5.
+  - fixed tetrahedral interpolation for `first`: T1, T4, T5.
+  - fixed trilinear interpolation for `then`: T1, T3, T4, T5.
+  - `Shaped` first evaluated without its shaper: T1, T4, T5.
+  - own-size shortcut (`B` first at size 14 hands its entries to `then`): T1 only.
+  - other node grouping (`lo + k * ((hi - lo) / (M - 1))`): T1 only.
+- **T4:** all 36 pins matched on this host (aarch64 macOS); the test prints each `e_max` and its bits, and they equal the spec's table. Examples: case 1 size 17 `0x3e4019d1` and `0x3e3a1b27`; case 4 size 17 `0x3ea45d27` and `0x3e852bca`; case 6 size 65 `0x3f544485` twice.
+- **T3:** the scan and the error both give index 13, channel 0 (trilinear `Ok`).
+- **T5 digest:** `0xBCAD_AA9B_36E2_F420`, computed on this host; the x86_64 and wasm32 runs are CI's.
+- **Oracle, last line** (native, OCIO 2.6.0, 44 comparisons): `COMPOSE pairs=11 pass=11 worst=7.15256e-07 worst_pair=tier3/green_to_white.cube+tier2/iridas_srgb_to_g22_17.cube worst_size=65`.
+- **Oracle self-test**, all 16 results `ok`: `compose_control`, `compose_interp_control`, `compose_interp`, `compose_order_control`, `compose_order`, `compose_bump_over`, `compose_bump_under`, `compose_pair_count_control`, `compose_pair_count` (got 10 wanted 11), `compose_size_count_control`, `compose_size_count` (got 3 wanted 4), `compose_size_repeat` (got 3 wanted 4), `compose_domain`, `compose_domain_control`, `compose_unknown_fault_control`, `compose_unknown_fault`.
+- **Fuzz, 60 s** (`FUZZ_TARGETS=compose FUZZ_SECONDS=60 sh ci/gates.sh fuzz`): exit 0; `Done 117243 runs in 61 second(s)`, 1,922 exec/s, 788 new units, peak RSS 454 MB; `memory_bound` and the lock check passed.
+- **Gates:** `just gates` exit 0, all 12 gates (fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny, zero-deps, package, docs, agents), 2,761 tests passed and 0 failed summed over the log's `test result` lines. `just validate` and `just decisions-index --check` pass. `REQUIRE_ALL=1 just gates-selftest` (log `/private/tmp/claude-501/s/948065006017/scratchpad/selftest.log`): `gates-selftest: 86 passed, 0 failed, 0 skipped`.
 
 ### Cost self-report
 
@@ -177,30 +202,33 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 11,379,136, re-summed by the orchestrator from the transcript (basis `transcript`), $2.20, 71 minutes
+- **Estimated USD:** null (same)
+- **Duration (minutes):** about 150, most of it the gates and the gate self-test
+- **Source of the number:** none available inside the session
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none (the DEC-006 Compose bullet was added as the spec says)
 - **Deviations from spec:**
-  - [list]
+  - `oracle/compose.sh` checks `comparison_count` before `size_count`. The spec's prose lists `size_count` first, but its own cases need this order: `COMPOSE_SIZES=2,9,33` must give `comparison_count` (3 distinct sizes would otherwise give `size_count`), and `2,9,33,33` passes the comparison count (4) and fails on distinct sizes.
+  - `ci/package-files.txt` gained `src/compose.rs` (the `package` gate fails without it); the spec's Outputs do not name that file.
+  - `cargo fmt` reformatted the `compose` signature onto one line.
+  - The FINDINGS "worst per platform" is only this host's figure so far; CI's platforms add theirs.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing blocked me. The spec's order for the two oracle size checks was the only prose that disagreed with its own cases.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The `package` gate's file list (`ci/package-files.txt`) needs every new `src/` file; it was not in the Outputs.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run `cargo fmt` and the `package` gate right after adding `src/compose.rs`, not at the end of a 15-minute gate run.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -208,7 +236,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — actionability
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
