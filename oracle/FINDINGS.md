@@ -555,8 +555,9 @@ HALD looks=10 levels=6 comparisons=120 pass=120 identity=6 identity_worst=1.0000
 ```
 
 The code check gives a worst of 1 code on every comparison. The worst low `x - b` is `out_of_range` at level 2
-and the worst high is `out_of_range` at level 16, both tetrahedral, inside [-0.05, 1.05]. CI figures per
-platform are added here as the oracle jobs report them, quoted as the maximum over every run.
+and the worst high is `out_of_range` at level 16, both tetrahedral, inside [-0.05, 1.05]. CI (run 51674815517, at 0e617dd) printed
+this same line, every figure equal, on all four oracle jobs: ubuntu-24.04 (x86_64), ubuntu-24.04-arm,
+macos-15 and the container. Without `number_1e37` the comparison does not vary by platform.
 
 **Why both comparisons.** Dividing by 65536 instead of 65535 stays within one code (the code check passes) and
 gives `x - b` down to -1.008, which only the floor check fails. Reading the pixels blue fastest, or the image
