@@ -140,7 +140,7 @@ jobs:
         if: always()
         run: ./oracle/compose.sh --selftest
 
-      # lut-rs `lut_from_hald` against ffmpeg's `haldclut` (SPEC-033): 11 looks at levels 2, 3, 4, 6, 8
+      # lut-rs `lut_from_hald` against ffmpeg's `haldclut` (SPEC-033): 10 looks at levels 2, 3, 4, 6, 8
       # and 16, both interpolations, within DEC-009's ffmpeg row, and the identity image at each
       # level. Prints a HALD summary line.
       - name: Check lut_from_hald against ffmpeg haldclut, every listed look
@@ -242,7 +242,7 @@ jobs:
         if: always()
         run: ./oracle/compose.sh --selftest
 
-      # lut-rs `lut_from_hald` against ffmpeg's `haldclut` (SPEC-033): 11 looks at levels 2, 3, 4, 6, 8
+      # lut-rs `lut_from_hald` against ffmpeg's `haldclut` (SPEC-033): 10 looks at levels 2, 3, 4, 6, 8
       # and 16, both interpolations, within DEC-009's ffmpeg row, and the identity image at each
       # level. Prints a HALD summary line.
       - name: Check lut_from_hald against ffmpeg haldclut, every listed look

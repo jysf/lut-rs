@@ -425,9 +425,6 @@ def cmd_hald_apply(args):
     if len(read_bytes(args.input)) != expected:
         die("%s is not %dx%d rgb48le (%d bytes)" % (args.input, width, height, expected))
     interp = args.interp
-    # Self-test only: the fault on ffmpeg's side, trilinear when tetrahedral is asked.
-    if os.environ.get("HALD_FFMPEG_FAULT", "") == "trilinear" and interp == "tetrahedral":
-        interp = "trilinear"
     side = args.level ** 3
     graph = ("[0:v]format=rgb48le[a];[1:v]format=rgb48le[b];"
              "[a][b]haldclut=interp=%s,format=rgb48le" % interp)

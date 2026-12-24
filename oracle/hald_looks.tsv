@@ -4,16 +4,21 @@
 # `tier1/domain_and_range.cube` is left out: ffmpeg's `lut3d` refuses it (it is not over the unit
 # domain), and a Hald image is made from the look by `lut3d`.
 #
-# `tier1/out_of_range.cube` and `tier1/number_1e37.cube` are listed, but an `rgb48le` image holds
-# only [0, 1], so ffmpeg clips their values to [0, 1] when it makes their Hald images: for these two
-# rows the check covers [0, 1] only. `lut_from_hald` itself keeps any finite value (tests/hald.rs).
+# `tier1/out_of_range.cube` is listed, but an `rgb48le` image holds only [0, 1], so ffmpeg clips its
+# values to [0, 1] when it makes the Hald image: for this row the check covers [0, 1] only.
+# `lut_from_hald` itself keeps any finite value (tests/hald.rs).
+#
+# `tier1/number_1e37.cube` is not listed. Its Hald image is degenerate (clipped to 0 and 1), and
+# ffmpeg 9.0.2 makes a different image of it on x86_64 than on aarch64, so at level 8 the floor
+# `x - b` falls to -0.1738 (tetrahedral) and -0.1607 (trilinear) in CI's ubuntu-24.04 jobs, outside
+# the bound, while lut-rs is identical on both. The floor was not widened for one row (user
+# decision, 2026-12-24). oracle/FINDINGS.md records the other x86-only effect of that file.
 tier1/gamma2_17.cube
 tier1/invert_17.cube
 tier1/saturation_half_17.cube
 tier1/swap_rb_17.cube
 tier1/identity_33.cube
 tier1/out_of_range.cube
-tier1/number_1e37.cube
 tier2/iridas_acescg_to_srgb_17.cube
 tier2/iridas_srgb_to_g22_17.cube
 tier2/resolve_3d_acescg_to_srgb_17.cube

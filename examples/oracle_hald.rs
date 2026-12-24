@@ -21,6 +21,8 @@
 //! - `hald-transpose` (apply): the image is read transposed;
 //! - `hald-scale` (apply): the pixels are decoded as `v / 65536`;
 //! - `hald-trilinear` (apply): trilinear whatever is asked;
+//! - `hald-codes-up` (apply): 2 codes are added to every `apply_u16` output sample, saturating
+//!   (`apply_f32` is untouched, so only the code check sees it);
 //! - `hald-bump=<codes>` (apply): `<codes> / 65535` is added to every `apply_f32` output;
 //! - `identity-swap` (identity): the pixels are re-ordered blue fastest before the call.
 //!
@@ -50,6 +52,8 @@ enum Fault {
     Transpose,
     Scale,
     Trilinear,
+    /// Adds 2 codes to every `u16` output sample, saturating.
+    CodesUp,
     /// Adds this many codes to every `f32` output, possibly negative.
     Bump(f32),
     IdentitySwap,
@@ -68,6 +72,7 @@ fn parse_fault() -> Fault {
         "hald-transpose" => Fault::Transpose,
         "hald-scale" => Fault::Scale,
         "hald-trilinear" => Fault::Trilinear,
+        "hald-codes-up" => Fault::CodesUp,
         "identity-swap" => Fault::IdentitySwap,
         _ if raw.starts_with("hald-bump=") => match raw["hald-bump=".len()..].parse::<f32>() {
             Ok(d) if d.is_finite() => Fault::Bump(d),
@@ -195,6 +200,9 @@ fn run_apply(args: &[String]) {
     let mut ints = image.clone();
     if let Err(e) = cube.apply_u16(&mut ints, Layout::Rgb, &opts) {
         fail("harness", &format!("apply_u16 failed: {e}"));
+    }
+    if fault == Fault::CodesUp {
+        ints.iter_mut().for_each(|v| *v = v.saturating_add(2));
     }
     write_file(
         out_u16,

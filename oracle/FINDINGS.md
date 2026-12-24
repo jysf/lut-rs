@@ -519,10 +519,10 @@ a first table with a `DOMAIN_MIN`/`DOMAIN_MAX`: exit 2, `reason=domain`) and `co
 ## Hald agreement with ffmpeg's `haldclut` (SPEC-033)
 
 `oracle/hald.sh` checks `lut_from_hald` against ffmpeg's `haldclut` filter (run, never read). For each of the
-11 looks of `oracle/hald_looks.tsv` and each of the levels 2, 3, 4, 6, 8 and 16 (sizes 4, 9, 16, 36, 64 and
+10 looks of `oracle/hald_looks.tsv` and each of the levels 2, 3, 4, 6, 8 and 16 (sizes 4, 9, 16, 36, 64 and
 256), ffmpeg makes the Hald image, then the seed-20 256 by 256 image of `per_image.sh` goes through `haldclut`
 and through lut-rs (`lut_from_hald` on the image decoded as `v / 65535`, then `apply_u16` and `apply_f32`), for
-tetrahedral and trilinear: 132 comparisons. Each is compared as `per_image.sh` does (DEC-009's ffmpeg row):
+tetrahedral and trilinear: 120 comparisons. Each is compared as `per_image.sh` does (DEC-009's ffmpeg row):
 `compare --kind u16 --max-codes 1` and `compare-floor` with `x - b` in [-0.05, 1.05].
 
 **What `haldclutsrc` makes.** Its default output is `rgb24`; converted to `rgb48le` afterwards it is off by up to
@@ -534,16 +534,24 @@ against `k * 65535 / (N - 1)` at one code. The layout is red fastest, then green
 P-07 says.
 
 **What it cannot check.** `tier1/domain_and_range.cube` is refused by ffmpeg's `lut3d` (not over the unit
-domain) and is left out. A 16-bit image holds only [0, 1], so ffmpeg clips `out_of_range` and `number_1e37` when
-it makes their Hald images: for those two rows the check covers [0, 1] only. `lut_from_hald` keeps any finite
-value (a float Hald image can hold more); `tests/hald.rs` checks that, and no ffmpeg comparison does.
+domain) and is left out. A 16-bit image holds only [0, 1], so ffmpeg clips `out_of_range` when it makes its
+Hald image: for that row the check covers [0, 1] only. `lut_from_hald` keeps any finite value (a float Hald image
+can hold more); `tests/hald.rs` checks that, and no ffmpeg comparison does.
 
-**Measured** (macOS arm64, native mode, ffmpeg 9.0.2), 132 comparisons in about 1 minute 25 seconds (the run
+**Why `number_1e37` is not listed (round 2).** The first CI run (run 51515811635) failed on x86_64 only: ffmpeg
+9.0.2 makes a different Hald image of `tier1/number_1e37.cube` there than on aarch64 (125 of the 132 comparison
+lines differed), and at level 8 `x - b` fell to -0.173768 (tetrahedral) and -0.160677 (trilinear), below the
+floor of -0.05, with the code check passing (max 1 code). lut-rs reads the image ffmpeg made and is
+bit-identical across platforms. The file's Hald image is degenerate (clipped to 0 and 1), so the row measures
+little; the look was dropped rather than the floor widened (decision of 2026-12-24). It is the same file as the
+x86-only `per_image.sh` effect in "Skipped samples" above, from a different cause there (an overflow skip).
+
+**Measured** (macOS arm64, native mode, ffmpeg 9.0.2), 120 comparisons in about 1 minute 25 seconds (the run
 fails with `reason=comparison_count` unless exactly looks x 6 levels x 2 interpolations ran, `reason=identity_count`
 unless six identity checks ran, and `reason=level_count` unless the levels are six different ones):
 
 ```
-HALD looks=11 levels=6 comparisons=132 pass=132 identity=6 identity_worst=1.0000 worst_low=-0.015084 worst_high=1.020335 worst_look=tier1/out_of_range.cube worst_level=16 worst_interp=tetrahedral
+HALD looks=10 levels=6 comparisons=120 pass=120 identity=6 identity_worst=1.0000 worst_low=-0.015084 worst_high=1.020335 worst_look=tier1/out_of_range.cube worst_level=16 worst_interp=tetrahedral
 ```
 
 The code check gives a worst of 1 code on every comparison. The worst low `x - b` is `out_of_range` at level 2
@@ -555,17 +563,17 @@ gives `x - b` down to -1.008, which only the floor check fails. Reading the pixe
 transposed, moves up to 65,535 codes at every level. Trilinear against ffmpeg tetrahedral moves 6,692 codes on
 `iridas_acescg_to_srgb_17` at level 2 and 1,918 at level 8, but stays within one code on `gamma2_17` and
 `invert_17`, whose channels are independent, so the layout and interpolation red cases use the ACEScg look
-(row 8). An identity table cannot catch every layout fault: swapping the red and blue axes and also the red and
+(row 7). An identity table cannot catch every layout fault: swapping the red and blue axes and also the red and
 blue output channels maps the identity to itself, so the identity check is extra and the layout cases run on a
 non-identity look.
 
-**Shown red** (`oracle/hald.sh --selftest`, 19 cases, each next to its control): `hald_swap` (pixels read blue
-fastest), `hald_transpose` and `hald_interp` (lut-rs trilinear against ffmpeg tetrahedral), each on row 8,
+**Shown red** (`oracle/hald.sh --selftest`, 21 lines: 15 cases and 6 controls): `hald_swap` (pixels read blue
+fastest), `hald_transpose` and `hald_interp` (lut-rs trilinear against ffmpeg tetrahedral), each on row 7,
 exit 1, `reason=max_codes`; `hald_scale` (`v / 65536`: `reason=floor_low` while the code check passes);
-`hald_ffmpeg_interp` (`HALD_FFMPEG_FAULT=trilinear`, ffmpeg runs trilinear when tetrahedral is asked:
+`hald_ffmpeg_interp` (`HALD_FFMPEG_FAULT=trilinear`, read by the driver, which asks `hald-apply` for trilinear when tetrahedral is wanted, so it works in container mode:
 `reason=max_codes`); `hald_bump_over` and `hald_bump_under` (0.06 code above `gamma2_17`'s worst `x - b` of
 1.0085 fails with `reason=floor_high`, 0.03 passes); `hald_identity_swap` (`reason=identity`);
-`hald_look_count` (a list of 10 rows: got 10 wanted 11), `hald_look_repeat`, `hald_level_count` (five levels:
+`hald_codes_up` (`hald-codes-up`: `apply_u16` output 2 codes high on row 1, exit 1, `reason=max_codes` with every floor line passing; shown red against a driver that ignores the code check's exit status); `hald_look_count` (a list of 9 rows: got 9 wanted 10), `hald_look_repeat`, `hald_level_count` (five levels:
 `reason=comparison_count`, got 10 wanted 12), `hald_level_repeat` (`2,3,4,6,8,8`: `reason=level_count`, got 5
 wanted 6) and `hald_unknown_fault` (exit 2, `reason=harness`).
 

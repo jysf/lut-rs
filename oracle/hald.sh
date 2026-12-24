@@ -5,7 +5,7 @@
 #   oracle/hald.sh --selftest  show each check red against its fault, next to a control
 #
 # A Hald CLUT image of level L is L^3 by L^3 pixels (P-07). For each look of oracle/hald_looks.tsv
-# (11) and each level of LEVELS (2, 3, 4, 6, 8 and 16), `oracle.py hald-make` has ffmpeg make the
+# (10) and each level of LEVELS (2, 3, 4, 6, 8 and 16), `oracle.py hald-make` has ffmpeg make the
 # image: `haldclutsrc` in rgb48le (its default rgb24 is off by up to 548 codes) with the look applied
 # by `lut3d` (tetrahedral, rgb48le). Then, for each of tetrahedral and trilinear, the seed-20 image
 # of per_image.sh goes through ffmpeg's `haldclut` (`oracle.py hald-apply`, the interpolation written
@@ -42,7 +42,8 @@
 #   HALD_LEVELS          the levels, in place of "2 3 4 6 8 16" (separated by spaces or commas)
 #   HALD_ONLY            check only these row numbers (1-based, separated by spaces or commas), after
 #                        the look count and repeat checks on the whole list
-#   HALD_FFMPEG_FAULT    `trilinear`: hald-apply runs trilinear when tetrahedral is asked
+#   HALD_FFMPEG_FAULT    `trilinear`: the driver asks hald-apply for trilinear when tetrahedral is
+#                        wanted (read here, not in oracle.py, so it works in container mode too)
 # LUT_RS_ORACLE_FAULT selects a fault inside the example (see examples/oracle_hald.rs).
 
 set -eu
@@ -53,7 +54,7 @@ self=$here/hald.sh
 
 # The number of listed looks. A different count means the list was edited (or damaged), and the
 # measurements would silently cover another set.
-EXPECTED_LOOKS=11
+EXPECTED_LOOKS=10
 # The levels run: 2, 3, 4, 6, 8 and 16 (sizes 4, 9, 16, 36, 64 and 256). A repeated level still
 # passes the comparison count, so the run counts the distinct levels as well.
 EXPECTED_LEVELS=6
@@ -166,8 +167,13 @@ run_driver() {
                 usage_error harness "$name: hald-make failed at level $level"
             for interp in tetrahedral trilinear; do
                 rm -f "$W/lutrs.u16" "$W/lutrs.f32" "$W/ff.rgb48"
+                # Self-test fault on ffmpeg's side: ask for trilinear where tetrahedral is wanted.
+                # Decided here, in the driver, because in container mode oracle.py runs where the
+                # environment is not passed.
+                ff_interp=$interp
+                if [ "${HALD_FFMPEG_FAULT:-}" = trilinear ] && [ "$interp" = tetrahedral ]; then ff_interp=trilinear; fi
                 graph=$("$here/run.sh" hald-apply --level "$level" --hald "$(tool_path look.hald)" --in "$(tool_path in.rgb48)" \
-                    --size "${IMG_W}x${IMG_H}" --interp "$interp" --out "$(tool_path ff.rgb48)") ||
+                    --size "${IMG_W}x${IMG_H}" --interp "$ff_interp" --out "$(tool_path ff.rgb48)") ||
                     usage_error harness "$name: hald-apply failed at level $level ($interp)"
                 "$haldtool" apply "$level" "$W/look.hald" "$W/in.rgb48" "$W/lutrs.u16" "$W/lutrs.f32" "$interp" >"$W/said" 2>&1 ||
                     usage_error harness "$name: the example failed at level $level ($interp): $(tr '\n' ' ' <"$W/said")"

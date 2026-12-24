@@ -839,9 +839,9 @@ the table it makes. The values are the table's outputs; no colour encoding is co
 table out as a Hald image is not part of the API (a test helper does it to show the round trip is exact).
 
 **Agreement with `haldclut` is checked on 16-bit images, [0, 1] only.** `oracle/hald.sh` has ffmpeg make Hald
-images of 11 corpus looks at levels 2, 3, 4, 6, 8 and 16 (`haldclutsrc` in `rgb48le`, then `lut3d`), applies a
+images of 10 corpus looks at levels 2, 3, 4, 6, 8 and 16 (`haldclutsrc` in `rgb48le`, then `lut3d`), applies a
 seeded 256 by 256 image through ffmpeg's `haldclut` and through lut-rs, for both interpolations, and compares
-within one code and DEC-009's round-down floor: 132 comparisons. A 16-bit image holds only [0, 1], so ffmpeg
-clips `out_of_range` and `number_1e37` when it makes their images; `lut_from_hald` itself keeps any finite
+within one code and DEC-009's round-down floor: 120 comparisons. A 16-bit image holds only [0, 1], so ffmpeg
+clips `out_of_range` when it makes its image (`number_1e37` is not in the list: `oracle/FINDINGS.md` says why); `lut_from_hald` itself keeps any finite
 value (a float Hald image can hold more), which `tests/hald.rs` checks and the oracle does not. The measured
 figures and the faults each comparison catches are in `oracle/FINDINGS.md`.
