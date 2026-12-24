@@ -14,12 +14,12 @@ task:
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
   complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -80,10 +80,20 @@ cost:
       duration_minutes: 67
       recorded_at: 2026-12-23
       notes: "Re-summed by the orchestrator from the builder transcript (claude-sonnet-5-5, 89 messages: 178 input, 255,512 cache-write, 17,271,014 cache-read, 77,663 output); 67 min from the harness. Every stated figure held on this host; no STOP. Gates 12 of 12, gates-selftest 86 passed (0 failed, 0 skipped), oracle 132 of 132."
+    - cycle: verify
+      handoff: HANDOFF-097
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 22338439
+      estimated_usd: 6.91
+      duration_minutes: 75
+      recorded_at: 2026-12-23
+      notes: "Cost re-summed by the orchestrator from the verifier transcript (claude-opus-5-5, 114 messages: 228 input, 256,994 cache-write, 22,020,109 cache-read, 61,108 output); 75 min from the harness. Verify at 6b3e752: PUNCH LIST of 3. The library, tests, fuzz target and docs hold; the ffmpeg oracle fails in both oracle jobs on x86_64 (number_1e37 level 8, floor_low, 130 of 132) and hald_ffmpeg_interp cannot go red in container mode. tokens_total left null for the orchestrator to re-sum from the transcript; duration from the session clock (about 75 min, 46 of them the gates self-test)."
   totals:
-    tokens_total: 17604367
-    estimated_usd: 3.14
-    session_count: 1
+    tokens_total: 39942806
+    estimated_usd: 10.05
+    session_count: 2
 ---
 
 # SPEC-033: `lut_from_hald`
