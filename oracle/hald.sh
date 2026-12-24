@@ -4,7 +4,46 @@
 #   oracle/hald.sh             check the looks of oracle/hald_looks.tsv at six Hald levels
 #   oracle/hald.sh --selftest  show each check red against its fault, next to a control
 #
-# STUB (SPEC-033 build, step 1): the self-test below is written first; the driver is not.
+# A Hald CLUT image of level L is L^3 by L^3 pixels (P-07). For each look of oracle/hald_looks.tsv
+# (11) and each level of LEVELS (2, 3, 4, 6, 8 and 16), `oracle.py hald-make` has ffmpeg make the
+# image: `haldclutsrc` in rgb48le (its default rgb24 is off by up to 548 codes) with the look applied
+# by `lut3d` (tetrahedral, rgb48le). Then, for each of tetrahedral and trilinear, the seed-20 image
+# of per_image.sh goes through ffmpeg's `haldclut` (`oracle.py hald-apply`, the interpolation written
+# in the graph) and through lut-rs (examples/oracle_hald.rs: `lut_from_hald` on the image decoded as
+# v / 65535, then `apply_u16` and `apply_f32` on v / 65535). Two bounds, as per_image.sh (DEC-009):
+#
+#   oracle.py compare --kind u16 --max-codes 1        apply_u16 against ffmpeg's code
+#   oracle.py compare-floor --scale 65535 --low -0.05 --high 1.05
+#                                                     x - b, with x = apply_f32's output times 65535
+#                                                     and b ffmpeg's code (round-down floor)
+#
+# No skip file: a 16-bit Hald table holds [0, 1], so no output reaches per_image.sh's overflow skip.
+# Each level also has an identity check: the identity image `haldclutsrc` makes, read by
+# `lut_from_hald`, is within one code of k * 65535 / (N - 1) at every node (`oracle_hald identity`).
+#
+# One line per comparison, then
+#
+#   HALD looks=<n> levels=<n> comparisons=<n> pass=<n> identity=<n> identity_worst=<codes> worst_low=<x-b> worst_high=<x-b> worst_look=<name> worst_level=<L> worst_interp=<name>
+#
+# `worst_look`, `worst_level` and `worst_interp` name the comparison that comes closest to either
+# end of the floor bound. Exactly EXPECTED_LOOKS rows must be listed (reason=look_count), none twice
+# (reason=look_repeat); after the loops the comparisons must number looks x EXPECTED_LEVELS x 2
+# (reason=comparison_count), the identity checks EXPECTED_LEVELS (reason=identity_count) and the
+# distinct levels EXPECTED_LEVELS (reason=level_count).
+#
+# Exit 0 only if every check passed; 1 for a failed comparison (the compare tool's reason:
+# max_codes, floor_low or floor_high), a failed identity check (reason=identity) or a count
+# mismatch; 2 for a usage or tool error. The tools come from oracle/run.sh, so ORACLE_MODE (native,
+# the default, or container) picks where ffmpeg runs; the example always runs on the host with
+# cargo. In container mode the working files are under a directory mounted with ORACLE_MOUNT.
+#
+# Environment, for the self-test only (only `--selftest` and the cases it runs set them):
+#   HALD_LOOKS           another look list in place of oracle/hald_looks.tsv
+#   HALD_LEVELS          the levels, in place of "2 3 4 6 8 16" (separated by spaces or commas)
+#   HALD_ONLY            check only these row numbers (1-based, separated by spaces or commas), after
+#                        the look count and repeat checks on the whole list
+#   HALD_FFMPEG_FAULT    `trilinear`: hald-apply runs trilinear when tetrahedral is asked
+# LUT_RS_ORACLE_FAULT selects a fault inside the example (see examples/oracle_hald.rs).
 
 set -eu
 
@@ -12,8 +51,25 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 self=$here/hald.sh
 
+# The number of listed looks. A different count means the list was edited (or damaged), and the
+# measurements would silently cover another set.
 EXPECTED_LOOKS=11
+# The levels run: 2, 3, 4, 6, 8 and 16 (sizes 4, 9, 16, 36, 64 and 256). A repeated level still
+# passes the comparison count, so the run counts the distinct levels as well.
 EXPECTED_LEVELS=6
+LEVELS=$(printf '%s' "${HALD_LEVELS:-2 3 4 6 8 16}" | tr ',' ' ')
+# The image: per_image.sh's (SPEC-020 fact list).
+IMG_W=256
+IMG_H=256
+IMG_SEED=20
+# DEC-009's ffmpeg row, as per_image.sh has it.
+MAX_CODES=1
+FLOOR_SCALE=65535
+FLOOR_LOW=-0.05
+FLOOR_HIGH=1.05
+# `compare-floor` needs a skip threshold; ffmpeg's float to integer conversion overflows from an
+# output times 65535 of 2^31, which a table over [0, 1] never reaches.
+SKIP_AT=2147483648
 
 usage_error() {
     echo "hald.sh: reason=$1 $2" >&2
@@ -22,8 +78,155 @@ usage_error() {
 
 # ---------------------------------------------------------------- the driver
 
+# build_tool: build the example once and set `haldtool` to the binary.
+build_tool() {
+    command -v cargo >/dev/null 2>&1 || usage_error harness "cargo is not on PATH"
+    cargo build --quiet --release --locked --example oracle_hald --manifest-path "$root/Cargo.toml" ||
+        usage_error harness "cargo build of the oracle_hald example failed"
+    haldtool=${CARGO_TARGET_DIR:-$root/target}/release/examples/oracle_hald
+    [ -x "$haldtool" ] || usage_error harness "no example binary at $haldtool"
+}
+
 run_driver() {
-    echo "HALD stub"
+    mode=$("$here/run.sh" --mode) || exit 2
+    looks=${HALD_LOOKS:-$here/hald_looks.tsv}
+
+    W=$(mktemp -d)
+    trap 'rm -rf "$W"' EXIT INT TERM
+
+    # The rows: comment and blank lines are skipped; each row is one tier-relative look.
+    awk -F'\t' '!/^#/ && NF > 0 { print $1 }' "$looks" >"$W/list"
+    count=$(wc -l <"$W/list" | tr -d ' ')
+    if [ "$count" -ne "$EXPECTED_LOOKS" ]; then
+        echo "hald.sh: reason=look_count got $count wanted $EXPECTED_LOOKS" >&2
+        exit 1
+    fi
+    repeated=$(sort "$W/list" | uniq -d | head -n 1)
+    if [ -n "$repeated" ]; then
+        echo "hald.sh: reason=look_repeat $repeated is listed twice" >&2
+        exit 1
+    fi
+    if [ -n "${HALD_ONLY:-}" ]; then
+        : >"$W/only"
+        for row in $(printf '%s' "$HALD_ONLY" | tr ',' ' '); do
+            case $row in
+                '' | *[!0-9]*) usage_error usage "HALD_ONLY names $row, which is not a row number" ;;
+            esac
+            [ "$row" -ge 1 ] && [ "$row" -le "$count" ] || usage_error usage "HALD_ONLY names row $row, which is not in 1 to $count"
+            sed -n "${row}p" "$W/list" >>"$W/only"
+        done
+        cp "$W/only" "$W/list"
+    fi
+
+    build_tool
+
+    # tool_path NAME: where the oracle's tools see the file NAME of the working directory.
+    if [ "$mode" = container ]; then
+        ORACLE_MOUNT=$W
+        export ORACLE_MOUNT
+        tool_path() { printf '/data/%s' "$1"; }
+    else
+        tool_path() { printf '%s/%s' "$W" "$1"; }
+    fi
+
+    "$here/run.sh" gen-image --width "$IMG_W" --height "$IMG_H" --seed "$IMG_SEED" --out "$(tool_path in.rgb48)" >/dev/null ||
+        usage_error harness "gen-image failed"
+
+    # The identity check of each level: the image ffmpeg makes with no look, read by lut-rs.
+    : >"$W/identity"
+    identity_failed=0
+    for level in $LEVELS; do
+        "$here/run.sh" hald-make --level "$level" --out "$(tool_path id.hald)" >/dev/null ||
+            usage_error harness "hald-make failed at level $level (identity)"
+        rc=0
+        "$haldtool" identity "$level" "$W/id.hald" >"$W/said" 2>&1 || rc=$?
+        cat "$W/said"
+        if [ "$rc" -eq 2 ]; then
+            usage_error harness "the example failed at level $level (identity): $(tr '\n' ' ' <"$W/said")"
+        fi
+        worst=$(tr ' ' '\n' <"$W/said" | sed -n 's/^worst_codes=//p' | head -n 1)
+        printf '%s %s\n' "$level" "$worst" >>"$W/identity"
+        if [ "$rc" -ne 0 ]; then
+            identity_failed=$((identity_failed + 1))
+            echo "hald.sh: reason=identity level $level is not within one code of the identity" >&2
+        fi
+    done
+
+    : >"$W/results"
+    nlooks=0
+    comparisons=0
+    passed=0
+    while IFS= read -r name; do
+        nlooks=$((nlooks + 1))
+        # The tools read a copy under the working directory, so the path is the same in every mode.
+        cp "$root/tests/corpus/$name" "$W/lut.cube"
+        for level in $LEVELS; do
+            rm -f "$W/look.hald"
+            "$here/run.sh" hald-make --level "$level" --lut "$(tool_path lut.cube)" --out "$(tool_path look.hald)" >/dev/null ||
+                usage_error harness "$name: hald-make failed at level $level"
+            for interp in tetrahedral trilinear; do
+                rm -f "$W/lutrs.u16" "$W/lutrs.f32" "$W/ff.rgb48"
+                graph=$("$here/run.sh" hald-apply --level "$level" --hald "$(tool_path look.hald)" --in "$(tool_path in.rgb48)" \
+                    --size "${IMG_W}x${IMG_H}" --interp "$interp" --out "$(tool_path ff.rgb48)") ||
+                    usage_error harness "$name: hald-apply failed at level $level ($interp)"
+                "$haldtool" apply "$level" "$W/look.hald" "$W/in.rgb48" "$W/lutrs.u16" "$W/lutrs.f32" "$interp" >"$W/said" 2>&1 ||
+                    usage_error harness "$name: the example failed at level $level ($interp): $(tr '\n' ' ' <"$W/said")"
+                rc_codes=0
+                codes=$("$here/run.sh" compare "$(tool_path lutrs.u16)" "$(tool_path ff.rgb48)" --kind u16 --max-codes "$MAX_CODES") || rc_codes=$?
+                rc_floor=0
+                floor=$("$here/run.sh" compare-floor "$(tool_path lutrs.f32)" "$(tool_path ff.rgb48)" \
+                    --scale "$FLOOR_SCALE" --low "$FLOOR_LOW" --high "$FLOOR_HIGH" --skip-at "$SKIP_AT") || rc_floor=$?
+                printf '%s level=%s interp=%s %s %s %s\n' "$name" "$level" "$interp" "$graph" "$codes" "$floor"
+                if [ "$rc_codes" -eq 2 ] || [ "$rc_floor" -eq 2 ]; then
+                    usage_error harness "$name: compare failed at level $level ($interp)"
+                fi
+                min_d=$(printf '%s\n' "$floor" | tr ' ' '\n' | sed -n 's/^min_d=//p')
+                max_d=$(printf '%s\n' "$floor" | tr ' ' '\n' | sed -n 's/^max_d=//p')
+                printf '%s %s %s %s %s\n' "$name" "$level" "$interp" "$min_d" "$max_d" >>"$W/results"
+                comparisons=$((comparisons + 1))
+                if [ "$rc_codes" -eq 0 ] && [ "$rc_floor" -eq 0 ]; then
+                    passed=$((passed + 1))
+                else
+                    echo "hald.sh: $name at level $level ($interp) is outside the bounds of ffmpeg's haldclut (reasons are on the ORACLE lines above)" >&2
+                fi
+            done
+        done
+    done <"$W/list"
+
+    # Exactly one comparison per look, level and interpolation must have run, one identity check per
+    # level, and the levels must be EXPECTED_LEVELS different ones (a repeated level passes the
+    # first count).
+    wanted=$((nlooks * EXPECTED_LEVELS * 2))
+    if [ "$comparisons" -ne "$wanted" ]; then
+        echo "hald.sh: reason=comparison_count got $comparisons wanted $wanted" >&2
+        exit 1
+    fi
+    identities=$(wc -l <"$W/identity" | tr -d ' ')
+    if [ "$identities" -ne "$EXPECTED_LEVELS" ]; then
+        echo "hald.sh: reason=identity_count got $identities wanted $EXPECTED_LEVELS" >&2
+        exit 1
+    fi
+    distinct=$(awk '{ print $2 }' "$W/results" | sort -u | wc -l | tr -d ' ')
+    if [ "$distinct" -ne "$EXPECTED_LEVELS" ]; then
+        echo "hald.sh: reason=level_count got $distinct wanted $EXPECTED_LEVELS" >&2
+        exit 1
+    fi
+
+    # The extremes of x - b, the comparison closest to either end of the bound, and the worst
+    # identity distance.
+    summary=$(awk -v lo="$FLOOR_LOW" -v hi="$FLOOR_HIGH" '
+        {
+            if (wl == "" || $4 + 0 < wl + 0) { wl = $4 }
+            if (wh == "" || $5 + 0 > wh + 0) { wh = $5 }
+            m1 = $4 - lo; m2 = hi - $5; m = (m1 < m2) ? m1 : m2
+            if (wf == "" || m < wm) { wm = m; wf = $1; wlv = $2; wi = $3 }
+        }
+        END { printf "worst_low=%s worst_high=%s worst_look=%s worst_level=%s worst_interp=%s", (wl == "" ? "nan" : wl), (wh == "" ? "nan" : wh), (wf == "" ? "none" : wf), (wf == "" ? "none" : wlv), (wf == "" ? "none" : wi) }
+    ' "$W/results")
+    identity_worst=$(awk '{ if (w == "" || $2 + 0 > w + 0) w = $2 } END { print (w == "" ? "nan" : w) }' "$W/identity")
+    echo "HALD looks=$nlooks levels=$distinct comparisons=$comparisons pass=$passed identity=$identities identity_worst=$identity_worst $summary"
+    [ "$passed" -eq "$comparisons" ] || exit 1
+    [ "$identity_failed" -eq 0 ] || exit 1
     exit 0
 }
 
@@ -75,23 +278,20 @@ run_selftest() {
     awk '
         / ORACLE kind=floor / {
             for (i = 1; i <= NF; i++) {
-                if ($i ~ /^min_d=/) { lo = substr($i, 7) + 0 }
-                if ($i ~ /^max_d=/) { hi = substr($i, 7) + 0 }
+                if ($i ~ /^min_d=/) { lo = substr($i, 7) }
+                if ($i ~ /^max_d=/) { hi = substr($i, 7) }
             }
-            if (!seen || lo < wl) { wl = lo }
-            if (!seen || hi > wh) { wh = hi }
+            if (!seen || lo + 0 < wl + 0) { wl = lo }
+            if (!seen || hi + 0 > wh + 0) { wh = hi }
             seen = 1
         }
         END { printf "worst_low=%s worst_high=%s\n", wl, wh }
     ' "$T/out" >"$T/want-summary"
-    # The summary prints the same numbers the floor lines carry (compare as numbers, not text).
+    # The summary carries the same numbers, as the same text, as the floor lines.
     got_low=$(tr ' ' '\n' <"$T/out" | sed -n 's/^worst_low=//p' | tail -n 1)
     got_high=$(tr ' ' '\n' <"$T/out" | sed -n 's/^worst_high=//p' | tail -n 1)
-    want_low=$(tr ' ' '\n' <"$T/want-summary" | sed -n 's/^worst_low=//p')
-    want_high=$(tr ' ' '\n' <"$T/want-summary" | sed -n 's/^worst_high=//p')
-    awk -v a="$got_low" -v b="$want_low" -v c="$got_high" -v d="$want_high" \
-        'BEGIN { exit !(a != "" && c != "" && a + 0 == b + 0 && c + 0 == d + 0) }' ||
-        fail "hald_control: the summary ($got_low, $got_high) is not the floor lines' ($want_low, $want_high)"
+    [ -n "$got_low" ] && [ "worst_low=$got_low worst_high=$got_high" = "$(cat "$T/want-summary")" ] ||
+        fail "hald_control: the summary (worst_low=$got_low worst_high=$got_high) is not the floor lines' ($(cat "$T/want-summary"))"
 
     # Layout and interpolation, each on row 8, each next to the control (exit 0, above): the code
     # check fails, at some level.
