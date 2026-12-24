@@ -539,8 +539,8 @@ Hald image: for that row the check covers [0, 1] only. `lut_from_hald` keeps any
 can hold more); `tests/hald.rs` checks that, and no ffmpeg comparison does.
 
 **Why `number_1e37` is not listed (round 2).** The first CI run (run 51515811635) failed on x86_64 only: ffmpeg
-9.0.2 makes a different Hald image of `tier1/number_1e37.cube` there than on aarch64 (125 of the 132 comparison
-lines differed), and at level 8 `x - b` fell to -0.173768 (tetrahedral) and -0.160677 (trilinear), below the
+9.0.2 makes a different Hald image of `tier1/number_1e37.cube` there than on aarch64 Linux (the x86_64 and
+aarch64 Linux jobs differed only on that file's lines, 9 of its 12 comparisons), and at level 8 `x - b` fell to -0.173768 (tetrahedral) and -0.160677 (trilinear), below the
 floor of -0.05, with the code check passing (max 1 code). lut-rs reads the image ffmpeg made and is
 bit-identical across platforms. The file's Hald image is degenerate (clipped to 0 and 1), so the row measures
 little; the look was dropped rather than the floor widened (decision of 2026-12-24). It is the same file as the
@@ -556,8 +556,13 @@ HALD looks=10 levels=6 comparisons=120 pass=120 identity=6 identity_worst=1.0000
 
 The code check gives a worst of 1 code on every comparison. The worst low `x - b` is `out_of_range` at level 2
 and the worst high is `out_of_range` at level 16, both tetrahedral, inside [-0.05, 1.05]. CI (run 51674815517, at 0e617dd) printed
-this same line, every figure equal, on all four oracle jobs: ubuntu-24.04 (x86_64), ubuntu-24.04-arm,
-macos-15 and the container. Without `number_1e37` the comparison does not vary by platform.
+this same summary line on all four oracle jobs: ubuntu-24.04 (x86_64), ubuntu-24.04-arm, macos-15 and the
+container. The per-comparison figures do vary by platform. The three Linux jobs agree line for line. macos-15 (and
+this host) differ from them on 74 of the 120 lines, in `min_d` and `max_d`, by up to about 0.003: for example,
+`gamma2_17` at level 2, tetrahedral, gives `min_d=-0.002797 max_d=1.004558` on Linux and
+`-0.005750 1.004611` on macOS. This comes from the macOS and Linux builds of the same ffmpeg 9.0.2 tarball, and every line
+is within the bound. The summary maxima agree because the worst rows are the clipped `out_of_range` look on every
+platform.
 
 **Why both comparisons.** Dividing by 65536 instead of 65535 stays within one code (the code check passes) and
 gives `x - b` down to -1.008, which only the floor check fails. Reading the pixels blue fastest, or the image

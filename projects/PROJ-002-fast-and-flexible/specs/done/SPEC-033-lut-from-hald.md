@@ -7,19 +7,19 @@
 task:
   id: SPEC-033
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
   verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: [punch-list, punch-list]  # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, punch-list, punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -110,10 +110,29 @@ cost:
       duration_minutes: 22
       recorded_at: 2026-12-24
       notes: "Cost re-summed by the orchestrator from the verifier transcript (claude-opus-5-5, 69 messages: 138 input, 196,192 cache-write, 10,098,263 cache-read, 38,593 output); 22 min from the harness. Verify round 2 at 6869e1a: PUNCH LIST of 1 (FINDINGS text on platform variation). All three round-1 items closed; oracle native 120 of 120, self-test 21 of 21, gates 12 of 12. Tokens measured mid-session from the verifier transcript (61 messages: 122 input, 184,670 cache-write, 8,588,437 cache-read, 27,364 output), before the final handback edits; the orchestrator may re-sum. USD at the component rates implied by HANDOFF-097's figures."
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-23
+      notes: "orchestrator design session, main-loop, not separately metered (the haldclutsrc rgb48le probe, the 11-look ffmpeg sweep on aarch64, the 1/65536 and interpolation probes, the design and HANDOFF-096/097), plus the round-2 design (number_1e37 dropped by user decision, HANDOFF-098)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-24
+      notes: "orchestrator ship session, main-loop, not separately metered: the oracle.yml rustup fix (0e617dd), HANDOFF-099, the verify-round-2 punch-list fix in FINDINGS (user decision: fix at ship, no third round), the spec's --in flag text, reflection, signals, archive."
   totals:
     tokens_total: 58184218
     estimated_usd: 15.23
-    session_count: 4
+    session_count: 6
+shipped_at: 2026-12-24
 ---
 
 # SPEC-033: `lut_from_hald`
@@ -263,7 +282,7 @@ pinned build) with scratch code that builds a `Lut3d` from Hald pixels by the ru
     `rgb48le`, and checks the output is `6 * L^6` bytes; without `--lut` it is the identity. The
     graph it ran is printed as `ffmpeg-graph=...`; a path needing escaping is refused, as in
     `ffmpeg-apply`.
-  - `oracle.py hald-apply --level L --hald H --input X --size 256x256 --interp I --out Y`: the image
+  - `oracle.py hald-apply --level L --hald H --in X --size 256x256 --interp I --out Y`: the image
     and the Hald image as two `rgb48le` inputs, `[0:v]format=rgb48le[a];[1:v]format=rgb48le[b];
     [a][b]haldclut=interp=I,format=rgb48le`, one frame, output size checked, graph printed.
   - The example: `oracle_hald apply <level> <hald.rgb48le> <in.rgb48le> <out.u16> <out.f32>
@@ -463,35 +482,47 @@ ffmpeg figures are claimed for the seed-20 image, not as bounds beyond it.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Run the design probe's ffmpeg sweep on every platform the oracle jobs use, not one host. The
+   probe ran on aarch64 only. On x86_64, ffmpeg 9.0.2 makes a different Hald image of the clipped
+   `number_1e37` look, which failed the floor at level 8 in CI, and that cost a second build and
+   verify round. At ship I made the same mistake in prose: I wrote that the comparison did not
+   vary by platform from the summary line alone. The per-comparison figures differ between macOS
+   and Linux on 74 of 120 lines (verify round 2). The library itself never changed after the
+   first build.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Not changed now; recorded in `guidance/signals.yaml`:
+   - `oracle-worst-varies-by-runner` is now N=2, for the ffmpeg differences between platforms.
+   - `prose-figure-not-from-pin` is now N=2, for the "does not vary" sentence and the "125 of
+     132" figure.
+   - `hald-oracle-coverage` (process-debt): the look list is pinned by row count, not content,
+     so `number_1e37` swapped in for row 10 passes on aarch64. Levels are pinned by count. A
+     fault hook read in `oracle.py` again is caught only by the CI container job. `src/hald.rs`
+     has an unreachable `_ =>` arm.
+   - `runner-stable-half-updated` (process-debt): ci.yml's 20 install lines lack the uninstall
+     step that oracle.yml now has.
+
+   The user still has to add `gate fuzz (derived tables, ...)` to the main ruleset's required
+   checks.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. SPEC-033 is the last spec in STAGE-006, so the stage can close next. The
+   oracle work left open (`compose-oracle-coverage`, `hald-oracle-coverage`,
+   `resample-oracle-size-pin`, and pinning look and pair rows by content) is one patch's worth.
+   It is a candidate for the stage close.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — verify
+   *(The x86_64 oracle failure showed up in CI and was named as a defect by verify round 1; the
+   code and tests were right.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — A colour look saved as a Hald image (the square "colour chart" picture many photo and video
+   tools export) can be loaded as a 3D table and applied, instead of having to convert it to a
+   .cube file in another tool first.
+     Technical: `lut_from_hald(level, rgb) -> Result<Lut3d, HaldError>`, levels 2 to 16 (table
+     size `level^2`, `level^6` pixels). The checks run in order: level, then count, both before
+     any allocation, then the first non-finite value in pixel then channel order. The pixels are
+     copied bit for bit over `Domain::UNIT`, red fastest. It agrees with ffmpeg 9.0.2's
+     `haldclut` within 1 code in 16 bits on 10 looks at 6 levels and both interpolations (120 of
+     120, floor `x - b` in [-0.0151, 1.0203]) on x86_64, aarch64, macOS and the container. It is
+     bit-identical across platforms (T6 digest) and fuzzed in CI.
