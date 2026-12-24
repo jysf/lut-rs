@@ -111,7 +111,7 @@ Ordered. IDs assigned by `just frame-stage STAGE-006` on 2026-12-20, after the u
 
 - [x] SPEC-031 (shipped on 2026-12-20) [M] `Lut3d::resample`: node-sampling rule in DEC-006, measured difference from the source, `ociobakelut --cubesize` check, fuzz target
 - [x] SPEC-032 (shipped on 2026-12-22) [L] `compose`: any two `Cube` bodies into one 3D table, bound against sequential application measured and pinned, fuzz target; depends on SPEC-031
-- [ ] SPEC-033 (frame) [M] `lut_from_hald`: Hald layout from P-07, `HaldError`, round trip, ffmpeg `haldclut` check, fuzz target
+- [ ] SPEC-033 (design) [M] `lut_from_hald`: Hald layout from P-07, `HaldError`, round trip, ffmpeg `haldclut` check, fuzz target
 
 **Count:** 2 shipped / 1 active / 0 pending
 

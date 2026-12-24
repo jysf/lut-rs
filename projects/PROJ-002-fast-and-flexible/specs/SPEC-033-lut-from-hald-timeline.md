@@ -7,4 +7,5 @@ Cycle prompts live in `prompts/SPEC-033-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] **design**: 2026-12-23. The probe found that `haldclutsrc` must be made in `rgb48le` inside the graph (its default `rgb24` is off by up to 548 codes; in 16 bits it is within 1 code of the node values), that ffmpeg's `haldclut` agrees with lut-rs on the same pixels (11 looks, levels 2, 3, 4, 6, 8 and 16, both interpolations: 132 of 132 within 1 code, floor `x - b` in [-0.0151, 1.0203]), that a 1/65536 scale passes the code check and fails only the floor (so both comparisons stay), that trilinear and tetrahedral agree on per-channel looks (so the red cases use an ACEScg look), and that the fuzz malloc limit allows exact counts only up to level 7. `HaldError` has three variants; the table is the pixels bit for bit.
+- [ ] **build**: branch `feat/spec-033-lut-from-hald`; prompt `prompts/SPEC-033-build.md`, handoff HANDOFF-096. Tests first.
