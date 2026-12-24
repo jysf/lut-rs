@@ -90,10 +90,20 @@ cost:
       duration_minutes: 75
       recorded_at: 2026-12-23
       notes: "Cost re-summed by the orchestrator from the verifier transcript (claude-opus-5-5, 114 messages: 228 input, 256,994 cache-write, 22,020,109 cache-read, 61,108 output); 75 min from the harness. Verify at 6b3e752: PUNCH LIST of 3. The library, tests, fuzz target and docs hold; the ffmpeg oracle fails in both oracle jobs on x86_64 (number_1e37 level 8, floor_low, 130 of 132) and hald_ffmpeg_interp cannot go red in container mode. tokens_total left null for the orchestrator to re-sum from the transcript; duration from the session clock (about 75 min, 46 of them the gates self-test)."
+    - cycle: build
+      handoff: HANDOFF-098
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 7908226
+      estimated_usd: 1.41
+      duration_minutes: 57
+      recorded_at: 2026-12-24
+      notes: "Cost re-summed by the orchestrator from the rework transcript (claude-sonnet-5-5, 63 messages: 130 input, 156,495 cache-write, 7,727,083 cache-read, 24,518 output); 57 min from the harness. Fixes done and pushed at e812e87; native and three CI jobs pass the Hald check; the ubuntu-24.04-arm job fails in Install Rust (runner rustup clippy conflict), so the per-platform FINDINGS figures and the arm figure wait for the orchestrator. tokens_total left for the orchestrator to sum from the transcript."
   totals:
-    tokens_total: 39942806
-    estimated_usd: 10.05
-    session_count: 2
+    tokens_total: 47851032
+    estimated_usd: 11.46
+    session_count: 3
 ---
 
 # SPEC-033: `lut_from_hald`

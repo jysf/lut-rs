@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  tokens_total: 7908226            # REAL combined count — what cost-audit reads
+  estimated_usd: 1.41              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 57
   branch: feat/spec-033-lut-from-hald
   pr: null
   completed_at: 2026-12-24         # YYYY-MM-DD
-  notes: "Fixes done and pushed at e812e87; native and three CI jobs pass the Hald check; the ubuntu-24.04-arm job fails in Install Rust (runner rustup clippy conflict), so the per-platform FINDINGS figures and the arm figure wait for the orchestrator. tokens_total left for the orchestrator to sum from the transcript."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Cost re-summed by the orchestrator from the rework transcript (claude-sonnet-5-5, 63 messages: 130 input, 156,495 cache-write, 7,727,083 cache-read, 24,518 output); 57 min from the harness. Fixes done and pushed at e812e87; native and three CI jobs pass the Hald check; the ubuntu-24.04-arm job fails in Install Rust (runner rustup clippy conflict), so the per-platform FINDINGS figures and the arm figure wait for the orchestrator. tokens_total left for the orchestrator to sum from the transcript."
+  synced_at: 2026-12-24
 ---
 
 # HANDOFF-098: `lut_from_hald` (build, round 2)
@@ -172,9 +172,9 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** null (the orchestrator sums it from the transcript)
-- **Estimated USD:** null
-- **Duration (minutes):** about 130, most of it waiting for CI
+- **Tokens (total):** 7,908,226 (basis `transcript`, re-summed by the orchestrator)
+- **Estimated USD:** 1.41
+- **Duration (minutes):** 57 (harness), much of it waiting for CI
 - **Source of the number:** none available to me
 
 ### Drift and new artifacts
