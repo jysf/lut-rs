@@ -100,10 +100,20 @@ cost:
       duration_minutes: 57
       recorded_at: 2026-12-24
       notes: "Cost re-summed by the orchestrator from the rework transcript (claude-sonnet-5-5, 63 messages: 130 input, 156,495 cache-write, 7,727,083 cache-read, 24,518 output); 57 min from the harness. Fixes done and pushed at e812e87; native and three CI jobs pass the Hald check; the ubuntu-24.04-arm job fails in Install Rust (runner rustup clippy conflict), so the per-platform FINDINGS figures and the arm figure wait for the orchestrator. tokens_total left for the orchestrator to sum from the transcript."
+    - cycle: verify
+      handoff: HANDOFF-099
+      agent: claude-opus-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 10333186
+      estimated_usd: 3.77
+      duration_minutes: 22
+      recorded_at: 2026-12-24
+      notes: "Cost re-summed by the orchestrator from the verifier transcript (claude-opus-5-5, 69 messages: 138 input, 196,192 cache-write, 10,098,263 cache-read, 38,593 output); 22 min from the harness. Verify round 2 at 6869e1a: PUNCH LIST of 1 (FINDINGS text on platform variation). All three round-1 items closed; oracle native 120 of 120, self-test 21 of 21, gates 12 of 12. Tokens measured mid-session from the verifier transcript (61 messages: 122 input, 184,670 cache-write, 8,588,437 cache-read, 27,364 output), before the final handback edits; the orchestrator may re-sum. USD at the component rates implied by HANDOFF-097's figures."
   totals:
-    tokens_total: 47851032
-    estimated_usd: 11.46
-    session_count: 3
+    tokens_total: 58184218
+    estimated_usd: 15.23
+    session_count: 4
 ---
 
 # SPEC-033: `lut_from_hald`

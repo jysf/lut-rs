@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-24
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                  # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-033
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                     # completed | blocked | rejected
+  agent: claude-opus-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
-  pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  verdict: punch-list                    # verify handoffs: approved | punch-list | rejected
+  basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 10333186              # REAL combined count — what cost-audit reads
+  estimated_usd: 3.77              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 22
+  branch: feat/spec-033-lut-from-hald
+  pr: 165
+  completed_at: 2026-12-24               # YYYY-MM-DD
+  notes: "Cost re-summed by the orchestrator from the verifier transcript (claude-opus-5-5, 69 messages: 138 input, 196,192 cache-write, 10,098,263 cache-read, 38,593 output); 22 min from the harness. Verify round 2 at 6869e1a: PUNCH LIST of 1 (FINDINGS text on platform variation). All three round-1 items closed; oracle native 120 of 120, self-test 21 of 21, gates 12 of 12. Tokens measured mid-session from the verifier transcript (61 messages: 122 input, 184,670 cache-write, 8,588,437 cache-read, 27,364 output), before the final handback edits; the orchestrator may re-sum. USD at the component rates implied by HANDOFF-097's figures."
+  synced_at: 2026-12-24
 ---
 
 # HANDOFF-099: `lut_from_hald` (verify, round 2)
@@ -199,49 +199,176 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-033-lut-from-hald` at `6869e1a`, PR #165 (not changed).
+- **Completed at:** 2026-12-24
+- **All acceptance criteria met?** yes, by code and runs. One statement in `oracle/FINDINGS.md` is
+  wrong (punch item 1); the measurements under it hold.
+- **For `verify`:** ⚠ PUNCH LIST (1 item).
+
+### Verdict: ⚠ PUNCH LIST
+
+1. **FINDINGS says the Hald comparison does not vary by platform. It does (oracle/FINDINGS.md,
+   Hald section, two sentences).** Input: the per-comparison lines of the Hald check step in
+   run 51674815517 (at 0e617dd), jobs 159735682814 (ubuntu-24.04), 159735682886
+   (ubuntu-24.04-arm), 159735682502 (container) and 159735683091 (macos-15), and my native run
+   here (macOS arm64). With `ffmpeg-graph=` and `exact=` removed:
+   - The three Linux jobs (x86_64, aarch64 and the container) print the same 126 lines (120
+     comparisons and 6 IDENTITY lines).
+   - macOS differs from them on 74 of the 126 lines, in `min_d`/`max_d`. Example:
+     `gamma2_17` level 2 tetrahedral is `min_d=-0.002797 max_d=1.004558` on Linux and
+     `-0.005750 1.004611` on macOS.
+   - My native run matches macos-15 line for line.
+   - All four print the same `HALD` summary line, because the worst row (`out_of_range`, clipped)
+     is the same everywhere.
+
+   Two sentences need fixing:
+   - "Without `number_1e37` the comparison does not vary by platform" is false. True version:
+     the summary maxima do not vary; the per-comparison figures differ between macOS and Linux,
+     all within the bound.
+   - "(125 of the 132 comparison lines differed)" sits in a sentence about x86_64 against aarch64.
+     In round-1 run 51515811635, x86_64 Linux (159207742050) and aarch64 Linux (159207741585)
+     differ on 12 of 138 lines, the 12 `number_1e37` lines. The 125 is x86_64 Linux against
+     **macOS** (159207742536); aarch64 Linux against macOS is 124. So the `number_1e37` effect is
+     x86_64 against aarch64. The broad difference is macOS against Linux, and it is a separate
+     effect.
+
+   The same short phrase in the spec's probe-2 round-2 note ("ffmpeg makes different Hald images"
+   on x86_64) could also say this effect is `number_1e37` only. The `hald_looks.tsv` header is
+   accurate. This is text only: no figure, bound or count changes.
+
+### Round-1 items, closed (from the tree and my runs)
+
+- **Item 1 (look list).** `oracle/hald_looks.tsv` has 10 rows and no `number_1e37`; row 7 is
+  `tier2/iridas_acescg_to_srgb_17.cube`. `EXPECTED_LOOKS=10`, `ROW_ACESCG=7`,
+  `HALD_ONLY=1,7`, `got 9 wanted 10`. The repeat case replaces the last row (row 10) by row 1.
+  Native run (75 s): `HALD looks=10 levels=6 comparisons=120 pass=120 identity=6
+  identity_worst=1.0000 worst_low=-0.015084 worst_high=1.020335 worst_look=tier1/out_of_range.cube
+  worst_level=16 worst_interp=tetrahedral`, exit 0, every comparison `max=1`. FINDINGS gives the
+  reason and the per-platform line (with the wording fault in punch item 1).
+- **Item 2 (`hald_ffmpeg_interp` in container mode).** `oracle.py` no longer reads
+  `HALD_FFMPEG_FAULT`, and `hald.sh` passes `--interp "$ff_interp"`. The CI container job's
+  self-test at 0e617dd prints `ok   hald_ffmpeg_interp` and all 21 lines. In round 1's container
+  job (159207741935) the same case printed `FAIL hald_ffmpeg_interp: exit 0, wanted 1`.
+- **Item 3 (`hald_codes_up`).** Mutant: `|| rc_codes=$?` changed to `|| rc_codes=0`. Result:
+  `FAIL hald_codes_up: exit 0, wanted 1`. The ORACLE line shows `max=3 ... reason=max_codes` with
+  the floor passing and the summary `pass=12`. Every case before it passed, so this case is the
+  only thing that catches the mutant.
+
+### Adversarial, round 2 (scratch copy, separate target dir; the worktree was never edited)
+
+| Mutant | Caught by |
+|---|---|
+| `number_1e37` put back as row 7 (11 rows) | `FAIL hald_control: reason=look_count got 11 wanted 10` |
+| the same, with `EXPECTED_LOOKS=11` | `FAIL hald_look_count: ... got 10 wanted 11`. Only the message grep catches it: the layout cases still pass with `number_1e37` as row 7. If that string is also updated, nothing on aarch64 catches it; x86_64 CI fails it (round 1). |
+| `number_1e37` in place of row 10 (still 10 rows), driver run | **nothing locally**: exit 0, `pass=120`. x86_64 CI would fail it at level 8. This is round 1's recorded follow-up (rows are not pinned by content). |
+| a different row 7 (rows 7 and 8 swapped, `iridas_srgb_to_g22_17` at row 7) | `FAIL hald_interp: no reason=max_codes` (it fails the floor instead) |
+| `HALD_FFMPEG_FAULT` read in `oracle.py` again, not in the driver | **nothing natively**: 21 of 21 pass, because native `oracle.py` inherits the environment. The CI container job catches it, as round 1's container log shows. |
+| driver computes `ff_interp` but passes `$interp` | `FAIL hald_ffmpeg_interp: exit 0, wanted 1` |
+| `hald-codes-up` also adds 2 codes to `apply_f32` | `FAIL hald_codes_up: a floor line is not ok` |
+| `hald-codes-up` also adds 0.02 code to `apply_f32` (inside the bound) | survives. This is residue: the floor result is unchanged, so the case still isolates the code check. |
+
+### The `oracle.yml` change
+
+Uninstalling first is safe:
+- The install line that follows is unchanged (`--profile minimal -c rustfmt -c clippy -t
+  wasm32-unknown-unknown`).
+- `rust-toolchain.toml` still pins `stable` with `rustfmt`, `clippy` and `wasm32-unknown-unknown`.
+- Later steps reach cargo through the `rust-toolchain.toml` override in the repository root.
+
+The logs at 0e617dd show what it does on all four jobs. rustup warns "removing the default
+toolchain", uninstalls, then installs 1.101.0. The round-2 failing log (159646844741) shows the
+conflict this avoids: "recovering from a partially installed toolchain", "detected conflict:
+'bin/cargo-clippy'", and the same error on every later cargo step. So the comment is accurate.
+
+The `|| true` means a failed uninstall falls through to the install, which then fails visibly.
+`actionlint` on `oracle.yml`, `ci.yml` and `fuzz-long.yml` is clean.
+
+`ci.yml`'s 20 install lines do not have the change. Its arm jobs passed at 7ba1d83 and at 6869e1a,
+so adding it there is a follow-up, not part of this PR (one-spec-per-PR).
+
+### No regressions
+
+- `./oracle/hald.sh`: exit 0, as above.
+- `./oracle/hald.sh --selftest`: 21 `ok` lines (15 cases and 6 controls, counted against the
+  spec's case list), then `all cases passed`, in 2 min 44 s.
+- `just gates`: 12 of 12, exit 0.
+- `just validate`: 35 artifacts.
+- `just decisions-index --check`: 15 decisions.
+- `just decisions-audit --changed main` flags DEC-013 for `oracle.yml`. The change is consistent
+  with it: the tools still run natively or in the container, and the self-test hook is now read
+  on the host, which is DEC-013's intent.
+- I agree the gate self-test is not needed. Round 2 touches nothing under `ci/`, `src/`, `tests/`
+  or `fuzz/`; no gate reads `oracle/`, `examples/oracle_hald.rs` or `oracle.yml`; and
+  `docs`/`package` passed in `just gates`.
+
+### Text against code
+
+Correct: `10`, `120`, `21`, `15`, `-0.015084`, `1.020335`, `row 7` and `number_1e37`, in the spec,
+FINDINGS, `docs/api-contract.md`, the CHANGELOG, the `oracle.yml` comments, the `hald.sh` header
+and `hald_looks.tsv`. The header's -0.1738 and -0.1607 are round 1's -0.173768 and -0.160677,
+rounded. Stale on purpose: round-1 history (the spec's probe-2 "132 of 132", the timeline's design
+and build lines, the earlier handoffs). Wrong: the FINDINGS sentences in item 1.
+
+### CI on #165
+
+- Run 51674815517 (oracle, at 0e617dd): all four jobs succeed, each with the same `HALD` line and
+  21 `ok   hald` lines (read with `gh api .../jobs/<id>/logs`).
+- At 6869e1a (CI 51678920895, oracle 51678920911) when I read them: every `gate` job, `cost-capture
+  audit`, both bench jobs and the ubuntu-24.04 and ubuntu-24.04-arm oracle jobs passed. Still
+  pending: `oracle native self-test (macos-15)`, `oracle container self-test`, both `gate fuzz`
+  jobs and `gates self-test`. None had failed.
+
+### Cold read
+
+What I read:
+- `guidance/cycles/verify.md`, the AGENTS.md sections it names, the toolchain brief and the
+  constraints;
+- the spec whole, HANDOFF-097's handback and HANDOFF-098's handback;
+- the whole non-project diff `6be7f9f..HEAD`, and `hald.sh` whole;
+- the four 0e617dd oracle logs, round 1's three native logs and its container log, and the
+  failing arm log.
+
+It was enough. The platform finding came only from diffing the per-comparison lines across job
+logs; the summary lines alone hide it.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 10,333,186 (69 messages: 138 input, 196,192 cache-write, 10,098,263 cache-read, 38,593 output), re-summed by the orchestrator from the whole transcript
+- **Estimated USD:** 3.00 (at the per-component rates implied by HANDOFF-097's figures)
+- **Duration (minutes):** about 55
+- **Source of the number:** transcript (each message.id once, largest usage)
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
+- **New decisions emitted:** none
+- **Deviations from spec:** none by the verifier. The timeline has no verify-round lines; I left
+  it for the orchestrator.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Pin the look rows by content, not only by count. Round 1's follow-up, restated: `number_1e37`
+    in place of row 10 passes on aarch64.
+  - The `number_1e37`-back-with-count-11 mutant is caught only by the `got 9 wanted 10` message
+    grep. A content pin would also cover it.
+  - The ffmpeg-side hook's container-only failure (oracle.py reading the environment) is caught
+    only by the container job, not natively. That is fine while the container job runs the
+    self-test.
+  - `ci.yml`: the same `rustup toolchain uninstall stable || true` before each stable install, in
+    case the runner's half-updated stable reaches those jobs.
+  - FINDINGS could record that macOS and Linux ffmpeg 9.0.2, built from the same pinned tarball,
+    give different per-comparison floor figures (about 0.003 apart), so future per-platform
+    claims are checked line by line.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing was unclear. The handoff's "all four print the same line" was true of the summary,
+   and FINDINGS stretched it to every comparison.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — DEC-013, for the `oracle.yml` and container-mode points; `decisions-audit` found it.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Diff the per-comparison lines across platforms first; it took two commands and found the
+   only defect.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — fidelity
