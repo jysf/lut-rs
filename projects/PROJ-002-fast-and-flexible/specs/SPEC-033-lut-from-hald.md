@@ -69,11 +69,21 @@ cost:
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
   tokens_estimate: 25000000
-  sessions: []
+  sessions:
+    - cycle: build
+      handoff: HANDOFF-096
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 17604367
+      estimated_usd: 3.14
+      duration_minutes: 67
+      recorded_at: 2026-12-23
+      notes: "Re-summed by the orchestrator from the builder transcript (claude-sonnet-5-5, 89 messages: 178 input, 255,512 cache-write, 17,271,014 cache-read, 77,663 output); 67 min from the harness. Every stated figure held on this host; no STOP. Gates 12 of 12, gates-selftest 86 passed (0 failed, 0 skipped), oracle 132 of 132."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 17604367
+    estimated_usd: 3.14
+    session_count: 1
 ---
 
 # SPEC-033: `lut_from_hald`

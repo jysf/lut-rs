@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  tokens_total: 17604367            # REAL combined count — what cost-audit reads
+  estimated_usd: 3.14              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 67
   branch: feat/spec-033-lut-from-hald
   pr: null
   completed_at: 2026-12-23         # YYYY-MM-DD
-  notes: "tokens_total and estimated_usd are left null for the orchestrator to re-sum from the transcript. Every stated figure held on this host; no STOP. Gates 12 of 12, gates-selftest 86 passed (0 failed, 0 skipped), oracle 132 of 132."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Re-summed by the orchestrator from the builder transcript (claude-sonnet-5-5, 89 messages: 178 input, 255,512 cache-write, 17,271,014 cache-read, 77,663 output); 67 min from the harness. Every stated figure held on this host; no STOP. Gates 12 of 12, gates-selftest 86 passed (0 failed, 0 skipped), oracle 132 of 132."
+  synced_at: 2026-12-23
 ---
 
 # HANDOFF-096: `lut_from_hald` (build)
@@ -221,7 +221,7 @@ above AND the `## Handback
 
 ### Cost self-report
 
-- **Tokens (total):** null; the orchestrator re-sums from the transcript (basis `transcript`).
+- **Tokens (total):** 17,604,367 (basis `transcript`, re-summed by the orchestrator), about $3.14, 67 minutes.
 - **Estimated USD:** null
 - **Duration (minutes):** about 150, mostly the 65-minute gates self-test and the full gates run.
 - **Source of the number:** none available inside the session.
