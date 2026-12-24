@@ -149,7 +149,10 @@ fn hald_level_out_of_range() {
         );
     }
     let message = lut_from_hald(17, &[]).unwrap_err().to_string();
-    assert_eq!(message, "Hald level 17 is outside the supported range 2 to 16");
+    assert_eq!(
+        message,
+        "Hald level 17 is outside the supported range 2 to 16"
+    );
 }
 
 // ---- T3: the pixel count, before the values --------------------------------------------
@@ -197,7 +200,10 @@ fn hald_pixel_count() {
             found: 63
         }
     );
-    assert_eq!(err.to_string(), "Hald image has 63 pixels but 64 are required");
+    assert_eq!(
+        err.to_string(),
+        "Hald image has 63 pixels but 64 are required"
+    );
 }
 
 // ---- T4: the first non-finite value, in pixel then channel order -----------------------
@@ -209,7 +215,13 @@ fn hald_non_finite_reports_first() {
 
     let mut a = base();
     a[0][0] = f32::NAN;
-    assert_eq!(first(&a), HaldError::NonFinite { index: 0, channel: 0 });
+    assert_eq!(
+        first(&a),
+        HaldError::NonFinite {
+            index: 0,
+            channel: 0
+        }
+    );
 
     let mut b = base();
     b[728][2] = f32::INFINITY;
@@ -323,7 +335,7 @@ impl Fnv {
 
 /// The pinned hash of every entry below. One literal for every platform: a mismatch anywhere
 /// is a contract failure, never a reason to pin a per-platform value.
-const HALD_DIGEST: u64 = 0;
+const HALD_DIGEST: u64 = 0x5E3F_0834_D926_2A45;
 
 #[test]
 fn hald_digest() {
