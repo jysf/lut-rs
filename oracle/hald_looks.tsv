@@ -1,0 +1,20 @@
+# The looks checked against ffmpeg's `haldclut` (SPEC-033): one tier-relative look per row, in the
+# order the self-test cases number them (row 1 is the first line below).
+#
+# `tier1/domain_and_range.cube` is left out: ffmpeg's `lut3d` refuses it (it is not over the unit
+# domain), and a Hald image is made from the look by `lut3d`.
+#
+# `tier1/out_of_range.cube` and `tier1/number_1e37.cube` are listed, but an `rgb48le` image holds
+# only [0, 1], so ffmpeg clips their values to [0, 1] when it makes their Hald images: for these two
+# rows the check covers [0, 1] only. `lut_from_hald` itself keeps any finite value (tests/hald.rs).
+tier1/gamma2_17.cube
+tier1/invert_17.cube
+tier1/saturation_half_17.cube
+tier1/swap_rb_17.cube
+tier1/identity_33.cube
+tier1/out_of_range.cube
+tier1/number_1e37.cube
+tier2/iridas_acescg_to_srgb_17.cube
+tier2/iridas_srgb_to_g22_17.cube
+tier2/resolve_3d_acescg_to_srgb_17.cube
+tier3/green_to_white.cube
