@@ -363,6 +363,87 @@ def cmd_ffmpeg_apply(args):
         die("ffmpeg wrote %d bytes, expected %d" % (produced, expected))
 
 
+def run_ffmpeg(command, out_path, expected):
+    """Run an ffmpeg command that writes `out_path`; die unless it wrote `expected` bytes."""
+    remove_stale(out_path)
+    try:
+        result = subprocess.run(command, capture_output=True, text=True)
+    except OSError as err:
+        die("cannot run ffmpeg: %s" % err)
+    if result.returncode != 0:
+        die("ffmpeg failed (exit %d): %s" % (result.returncode, result.stderr.strip()))
+    try:
+        produced = os.path.getsize(out_path)
+    except OSError as err:
+        die("ffmpeg wrote no output: %s" % err)
+    if produced != expected:
+        die("ffmpeg wrote %d bytes, expected %d" % (produced, expected))
+
+
+def check_hald_level(level):
+    if level < 2 or level > 16:
+        die("--level must be 2 to 16")
+    return 6 * level ** 6
+
+
+def cmd_hald_make(args):
+    """A Hald CLUT image of `level` (SPEC-033): the identity, or `--lut` applied to it.
+
+    `haldclutsrc` makes `rgb24` by default, off by up to 548 codes from k * 65535 / (N - 1) once
+    converted, so `format=rgb48le` goes inside the graph, before the look.
+    """
+    expected = check_hald_level(args.level)
+    graph = "haldclutsrc=level=%d,format=rgb48le" % args.level
+    if args.lut is not None:
+        if any(ch in args.lut for ch in ":'\\,;[]="):
+            die("LUT path %r has a character that needs filter-graph escaping" % args.lut)
+        graph += ",lut3d=file=%s:interp=tetrahedral,format=rgb48le" % args.lut
+    print("ffmpeg-graph=%s" % graph)
+    command = [
+        ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-nostdin",
+        "-f", "lavfi", "-i", graph, "-frames:v", "1",
+        "-f", "rawvideo", "-pix_fmt", "rgb48le", args.out,
+    ]
+    run_ffmpeg(command, args.out, expected)
+
+
+def cmd_hald_apply(args):
+    """`haldclut` applying the Hald image `--hald` of `--level` to the image `--input`."""
+    allowed = ("trilinear", "tetrahedral")
+    if args.interp not in allowed:
+        die("unknown interpolation %r for haldclut; use one of: %s" % (args.interp, ", ".join(allowed)))
+    hald_bytes = check_hald_level(args.level)
+    try:
+        width, height = (int(v) for v in args.size.lower().split("x"))
+    except ValueError:
+        die("--size must look like 256x256")
+    if width < 1 or height < 1:
+        die("--size must be positive")
+    if len(read_bytes(args.hald)) != hald_bytes:
+        die("%s is not a level %d Hald image (%d bytes)" % (args.hald, args.level, hald_bytes))
+    expected = width * height * 6
+    if len(read_bytes(args.input)) != expected:
+        die("%s is not %dx%d rgb48le (%d bytes)" % (args.input, width, height, expected))
+    interp = args.interp
+    # Self-test only: the fault on ffmpeg's side, trilinear when tetrahedral is asked.
+    if os.environ.get("HALD_FFMPEG_FAULT", "") == "trilinear" and interp == "tetrahedral":
+        interp = "trilinear"
+    side = args.level ** 3
+    graph = ("[0:v]format=rgb48le[a];[1:v]format=rgb48le[b];"
+             "[a][b]haldclut=interp=%s,format=rgb48le" % interp)
+    print("ffmpeg-graph=%s" % graph)
+    command = [
+        ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-y", "-nostdin",
+        "-f", "rawvideo", "-pix_fmt", "rgb48le", "-video_size", "%dx%d" % (width, height),
+        "-framerate", "1", "-i", args.input,
+        "-f", "rawvideo", "-pix_fmt", "rgb48le", "-video_size", "%dx%d" % (side, side),
+        "-framerate", "1", "-i", args.hald,
+        "-filter_complex", graph, "-frames:v", "1",
+        "-f", "rawvideo", "-pix_fmt", "rgb48le", args.out,
+    ]
+    run_ffmpeg(command, args.out, expected)
+
+
 # ---------------------------------------------------------------- compare
 
 
@@ -689,6 +770,21 @@ def build_parser():
     p.add_argument("--size", required=True)
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_ffmpeg_apply)
+
+    p = sub.add_parser("hald-make")
+    p.add_argument("--level", type=int, required=True)
+    p.add_argument("--lut")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_hald_make)
+
+    p = sub.add_parser("hald-apply")
+    p.add_argument("--level", type=int, required=True)
+    p.add_argument("--hald", required=True)
+    p.add_argument("--in", dest="input", required=True)
+    p.add_argument("--size", required=True)
+    p.add_argument("--interp", required=True)
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_hald_apply)
 
     p = sub.add_parser("compare")
     p.add_argument("a")

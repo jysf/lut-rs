@@ -79,3 +79,12 @@ bench = false
 # Not part of the main crate's workspace: the main crate has none, and this keeps
 # `cargo` from searching upward for one.
 [workspace]
+
+# Hald (SPEC-033): `lut_from_hald` against its rule, with level 8 to 16 counts that only fit
+# when the count is checked before the table is allocated.
+[[bin]]
+name = "lut_from_hald"
+path = "fuzz_targets/lut_from_hald.rs"
+test = false
+doc = false
+bench = false
