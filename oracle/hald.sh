@@ -264,15 +264,15 @@ run_selftest() {
         printf 'ok   %s\n' "$name"
     }
 
-    # The row numbers: 1 is gamma2_17 (worst x - b 1.0085, channels independent), 8 is
+    # The row numbers: 1 is gamma2_17 (worst x - b 1.0085, channels independent), 7 is
     # iridas_acescg_to_srgb_17 (trilinear and tetrahedral differ there, so the layout and
     # interpolation faults show on it, SPEC-033 probe 3).
     ROW_GAMMA=1
-    ROW_ACESCG=8
+    ROW_ACESCG=7
 
-    # The control: rows 1 and 8, every level, both interpolations, within the bounds. The summary
+    # The control: rows 1 and 7, every level, both interpolations, within the bounds. The summary
     # line agrees with the per-comparison lines it summarises.
-    case_run hald_control 0 ok HALD_ONLY=1,8 --
+    case_run hald_control 0 ok HALD_ONLY=1,7 --
     grep -q '^HALD looks=2 levels=6 comparisons=24 pass=24 identity=6 ' "$T/out" ||
         fail "hald_control: no HALD summary of 24 passing comparisons: $(tail -n 1 "$T/out")"
     awk '
@@ -293,7 +293,7 @@ run_selftest() {
     [ -n "$got_low" ] && [ "worst_low=$got_low worst_high=$got_high" = "$(cat "$T/want-summary")" ] ||
         fail "hald_control: the summary (worst_low=$got_low worst_high=$got_high) is not the floor lines' ($(cat "$T/want-summary"))"
 
-    # Layout and interpolation, each on row 8, each next to the control (exit 0, above): the code
+    # Layout and interpolation, each on row 7, each next to the control (exit 0, above): the code
     # check fails, at some level.
     case_run hald_swap_control 0 ok HALD_ONLY=$ROW_ACESCG --
     case_run hald_swap 1 max_codes HALD_ONLY=$ROW_ACESCG LUT_RS_ORACLE_FAULT=hald-swap --
@@ -308,6 +308,14 @@ run_selftest() {
 
     # ffmpeg's side: haldclut run trilinear when tetrahedral is asked, against lut-rs tetrahedral.
     case_run hald_ffmpeg_interp 1 max_codes HALD_ONLY=$ROW_ACESCG HALD_FFMPEG_FAULT=trilinear --
+
+    # The code check on its own: apply_u16's output 2 codes high is within the floor bound (the
+    # floor reads apply_f32, which this fault leaves alone), so only `compare --kind u16` can
+    # fail it. Row 1, whose floor figures are the narrowest.
+    case_run hald_codes_up_control 0 ok HALD_ONLY=$ROW_GAMMA --
+    case_run hald_codes_up 1 max_codes HALD_ONLY=$ROW_GAMMA LUT_RS_ORACLE_FAULT=hald-codes-up --
+    grep -q 'ORACLE kind=floor ' "$T/out" || fail "hald_codes_up: no floor line: $(tail -n 3 "$T/out")"
+    if grep 'ORACLE kind=floor ' "$T/out" | grep -vq 'reason=ok'; then fail "hald_codes_up: a floor line is not ok: $(grep 'ORACLE kind=floor ' "$T/out" | grep -v 'reason=ok' | head -n 1)"; fi
 
     # The edge of the floor bound, on both sides: row 1's worst x - b is 1.0085, so a bump of 0.06
     # code is outside 1.05 and a bump of 0.03 inside.
@@ -326,7 +334,7 @@ run_selftest() {
     if cmp -s "$T/looks-good.tsv" "$T/looks-repeat.tsv"; then fail "hald_look_repeat: the repeat list equals the good one"; fi
     case_run hald_look_control 0 ok HALD_LOOKS="$T/looks-good.tsv" HALD_ONLY=$ROW_GAMMA --
     case_run hald_look_count 1 look_count HALD_LOOKS="$T/looks-short.tsv" HALD_ONLY=$ROW_GAMMA --
-    grep -q 'got 10 wanted 11' "$T/out" || fail "hald_look_count: the message does not give the counts: $(tail -n 2 "$T/out")"
+    grep -q 'got 9 wanted 10' "$T/out" || fail "hald_look_count: the message does not give the counts: $(tail -n 2 "$T/out")"
     case_run hald_look_repeat 1 look_repeat HALD_LOOKS="$T/looks-repeat.tsv" HALD_ONLY=$ROW_GAMMA --
     grep -q 'tier1/gamma2_17.cube' "$T/out" || fail "hald_look_repeat: the message does not name the repeated row: $(tail -n 2 "$T/out")"
 
