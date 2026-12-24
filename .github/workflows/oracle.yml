@@ -105,8 +105,13 @@ jobs:
         if: always()
         run: ./tests/corpus/fetch_selftest.sh
 
+      # The runner image's own stable can be left half-updated after a new stable release; rustup
+      # then stops on a file conflict ("detected conflict: 'bin/cargo-clippy'"), and every later
+      # cargo step retries and fails the same way. Removing it first makes the install clean.
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       # lut-rs against OpenColorIO, sample by sample (SPEC-017). Prints one ORACLE line per file and
       # the PERSAMPLE summary; exits 1 if any file is over the bound.
@@ -207,8 +212,13 @@ jobs:
         if: always()
         run: ./tests/corpus/fetch_selftest.sh
 
+      # The runner image's own stable can be left half-updated after a new stable release; rustup
+      # then stops on a file conflict ("detected conflict: 'bin/cargo-clippy'"), and every later
+      # cargo step retries and fails the same way. Removing it first makes the install clean.
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       # lut-rs against OpenColorIO, sample by sample (SPEC-017). Prints one ORACLE line per file and
       # the PERSAMPLE summary; exits 1 if any file is over the bound.
