@@ -800,3 +800,48 @@ within 1e-6 (worst 7.15e-7 over every platform run; see `oracle/FINDINGS.md`). T
 checked, because OCIO disagrees beyond 1e-6 for a reason that is not a lut-rs fault: a 1D legal-to-full table
 then a steep 3D table (1.01e-6 to 1.67e-6) and any pair whose `then` is `resolve_shaper_3d_17` (4.6e-6 to
 7.5e-6). Trilinear composition is covered by the bit-exact node tests.
+
+### `lut_from_hald` (SPEC-033)
+
+```rust
+pub fn lut_from_hald(level: u16, rgb: &[[f32; 3]]) -> Result<Lut3d, HaldError>;
+```
+
+A 3D table from the pixels of a Hald CLUT image the caller has decoded. The crate reads no image file.
+
+**The layout** (P-07). A Hald image of level `L` is `L^3` pixels wide and `L^3` high and holds the `L^6` nodes
+of a table of size `N = L^2`, red fastest, then green, then blue, read row-major. Node `(r, g, b)` is at column
+`x = r + N * (g % L)` and row `y = g / L + L * b`, so its index in the row-major pixel slice is
+`y * L^3 + x`, which is `r + N*g + N*N*b`: the same index as the table entry. Levels 2 to 16 give sizes 4 to
+256, the 3D size limit.
+
+**The rule** (DEC-006):
+
+1. `level` outside 2 to 16 returns `HaldError::Level { level, min: 2, max: 16 }`, whatever the pixels are.
+2. `rgb.len()` other than `level^6` returns `HaldError::Length { expected: level^6, found: rgb.len() }`. Both
+   checks run before anything is allocated.
+3. The first non-finite value in pixel order, then channel order, returns `HaldError::NonFinite { index,
+   channel }`; `index` counts pixels, not floats.
+4. Otherwise the result is a `Lut3d` of size `level^2` over the unit domain whose entry `i` is pixel `i`, bit
+   for bit: no scaling, clamping or rounding, so `-0.0` and values outside [0, 1] are kept.
+
+**Errors** (`HaldError`, `#[non_exhaustive]`, `Display` without a trailing newline, no source):
+
+| Variant | Message |
+|---|---|
+| `Level { level, min, max }` | `Hald level {level} is outside the supported range {min} to {max}` |
+| `Length { expected, found }` | `Hald image has {found} pixels but {expected} are required` |
+| `NonFinite { index, channel }` | `Hald pixel {index} has a non-finite value in channel {channel}` |
+
+**What the caller decodes.** Pass the image's pixels row-major, as `f32`: an 8-bit image as `v / 255`, a
+16-bit one as `v / 65535`. An 8-bit image holds only 256 levels per channel, so it carries less precision than
+the table it makes. The values are the table's outputs; no colour encoding is converted or checked. Writing a
+table out as a Hald image is not part of the API (a test helper does it to show the round trip is exact).
+
+**Agreement with `haldclut` is checked on 16-bit images, [0, 1] only.** `oracle/hald.sh` has ffmpeg make Hald
+images of 11 corpus looks at levels 2, 3, 4, 6, 8 and 16 (`haldclutsrc` in `rgb48le`, then `lut3d`), applies a
+seeded 256 by 256 image through ffmpeg's `haldclut` and through lut-rs, for both interpolations, and compares
+within one code and DEC-009's round-down floor: 132 comparisons. A 16-bit image holds only [0, 1], so ffmpeg
+clips `out_of_range` and `number_1e37` when it makes their images; `lut_from_hald` itself keeps any finite
+value (a float Hald image can hold more), which `tests/hald.rs` checks and the oracle does not. The measured
+figures and the faults each comparison catches are in `oracle/FINDINGS.md`.
