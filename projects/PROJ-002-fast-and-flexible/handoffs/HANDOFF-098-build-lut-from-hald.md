@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-24
-  status: pending                  # pending | accepted | completed | rejected
+  status: rejected                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-033
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: blocked                  # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-033-lut-from-hald
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-24         # YYYY-MM-DD
+  notes: "Fixes done and pushed at e812e87; native and three CI jobs pass the Hald check; the ubuntu-24.04-arm job fails in Install Rust (runner rustup clippy conflict), so the per-platform FINDINGS figures and the arm figure wait for the orchestrator. tokens_total left for the orchestrator to sum from the transcript."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -161,9 +161,9 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
+- **Branch / PR:** `feat/spec-033-lut-from-hald`, PR #165; commits `9ce2703` (self-test cases first) and `e812e87` (fixes, docs).
+- **Completed at:** 2026-12-24 (blocked on CI arm job)
+- **All acceptance criteria met?** no: `ubuntu-24.04-arm` oracle job fails in the `Install Rust` step (`failed to install component: 'clippy-preview-aarch64-unknown-linux-gnu', detected conflict: 'bin/cargo-clippy'`), before any Hald step, in run 51642972917 and its rerun. It passed in runs 51515811635 and 51526979115, so the runner image changed; fixing it needs a workflow file edit, outside the allowed set. FINDINGS per-platform figures not yet added.
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
 
 ### Cost self-report
@@ -172,17 +172,21 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (the orchestrator sums it from the transcript)
+- **Estimated USD:** null
+- **Duration (minutes):** about 130, most of it waiting for CI
+- **Source of the number:** none available to me
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
   - `DEC-NNN` — <title> (if any)
 - **Deviations from spec:**
-  - [list]
+  - Also edited `.github/workflows/oracle.yml` (two comments, 11 -> 10 looks), `CHANGELOG.md`, `docs/api-contract.md` for the counts.
+  - Self-test evidence: against round 1, `FAIL hald_codes_up: exit 2, wanted 1: ... unknown LUT_RS_ORACLE_FAULT=hald-codes-up`; a 9-row list gave `look_count got 10 wanted 11`. Round 2 native: `HALD looks=10 levels=6 comparisons=120 pass=120 identity=6 identity_worst=1.0000 worst_low=-0.015084 worst_high=1.020335 worst_look=tier1/out_of_range.cube worst_level=16 worst_interp=tetrahedral`; `--selftest` 21 ok lines, then `all cases passed`.
+  - Red: with `|| rc_codes=0` on the code check in hald.sh, `FAIL hald_codes_up: exit 0, wanted 1 ... max=3 verdict=fail reason=max_codes ... pass=12`; restored (cmp identical).
+  - Gates: `just gates` 12 of 12, `just validate` 35 artifacts, `decisions-index --check` 15 decisions.
+  - CI run 51642972917 on e812e87 (rerun): ubuntu-24.04 (x86_64), macos-15 and the container each print the same line as native (worst_low -0.015084, worst_high 1.020335, out_of_range level 16 tetrahedral) and pass the self-test; ubuntu-24.04-arm blocked as above.
 - **Follow-up work identified:**
   - [any new specs that should be added to the stage's backlog]
 
