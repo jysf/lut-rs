@@ -12,7 +12,7 @@ task:
   id: PATCH-004
   type: patch                      # epic | story | task | bug | chore | patch
   cycle: patch                     # patch | verify | ship  (collapsed from a spec's 5)
-  blocked: false
+  blocked: true                    # fuzz-compose-256-malloc-limit (guidance/questions.yaml)
   priority: medium
   complexity: M                    # S | M  (an L fix is probably a spec, not a patch)
 
@@ -195,10 +195,17 @@ Run in a separate session from the patch pass.
 
 *Filled at the end of the patch pass, before verify.*
 
-- **Branch / PR:**
-- **Fix summary:** <one or two lines>
-- **New decision emitted:** none expected
-- **Reflection (1 line):**
+- **Branch / PR:** `patch/patch-004`; no PR (the patch pass does not open one).
+- **Fix summary:** Items 1, 2, 3, 5 and 6 and the test half of item 4 are done: `oracle/LIST_PINS` and the
+  two checks in each driver, `run.sh` dropping `HALD_FFMPEG_FAULT`, named `TableError` arms in
+  `src/hald.rs`, the compose size-256 test (tetrahedral only), `ci.yml` uninstalling stable first, and the
+  `1e37` finiteness bound in the contract, the rustdoc and the eval fuzz target, with two eval tests. The
+  fuzz half of item 4 is **not done**: a size-256 compose is one 201 MB allocation and the gate's
+  `-malloc_limit_mb=2` stops it (question `fuzz-compose-256-malloc-limit`); the compose fuzz target is
+  unchanged, so `task.blocked` is true.
+- **New decision emitted:** none
+- **Reflection (1 line):** A fuzz target's size choice has to be checked against the gate's single-allocation
+  ceiling at design time; the patch's own "at most 1 in 256" rate could never have run.
 - **Defect-catch-stage:** verify (each gap was found by a STAGE-006 verify)
 
 ## Ship

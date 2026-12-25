@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-24
-  status: pending                  # pending | accepted | completed | rejected
+  status: rejected                 # pending | accepted | completed | rejected
 
 task:
   spec_id: PATCH-004
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: blocked                  # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: patch/patch-004
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-24         # YYYY-MM-DD
+  notes: "tokens_total is null: the implementer session has no token counter to read; the orchestrator re-sums it from the transcript. Blocked on one piece only (question fuzz-compose-256-malloc-limit): everything else in the patch is done and pushed."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -149,41 +149,124 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `patch/patch-004`, pushed; no PR (the patch pass does not open one).
+- **Completed at:** 2026-12-24
+- **All acceptance criteria met?** No. The fuzz half of item 4 (size 256 in the compose fuzz target) cannot be
+  done without a gate change: a size-256 table is one 201,326,592-byte allocation and the gate runs every
+  target with `-malloc_limit_mb=2`. A scratch target that picked 256 and the input of two all-zero 1D cubes
+  followed by the two selecting bytes stopped with `libFuzzer: out-of-memory`, exit 71, under the gate's own
+  flags (`fz_big256_gate.log`). Question `fuzz-compose-256-malloc-limit` is in `guidance/questions.yaml`; the
+  compose fuzz target is unchanged; `task.blocked` is true in PATCH-004; `just advance-cycle` was not run.
+  Everything else is done.
+- **For `verify`:** not applicable.
+
+**Failing tests, before and after** (before: the HEAD drivers with the seven new cases added, run natively in a
+scratch copy; each case exits 0 where it must exit 1):
+
+| Case | Before | After |
+|---|---|---|
+| `resample_size_repeat` | exit 0, no `size_set` | exit 1, `reason=size_set got "2 9 33" wanted "2 9 33 65"` |
+| `resample_size_other` | exit 0 | exit 1, `size_set got "2 9 33 64"` |
+| `resample_file_swap` | exit 0 | exit 1, `reason=list_pin` (count still 39). The swap: `identity_2` marked not accepted by OpenColorIO and `comment_trailing` (lut-rs accepts, OpenColorIO rejects) marked accepted |
+| `compose_pair_substitute` | exit 0 | exit 1, `reason=list_pin` |
+| `compose_size_other` | exit 0 | exit 1, `size_set got "2 9 33 64"` |
+| `hald_look_substitute` | exit 0 | exit 1, `reason=list_pin` |
+| `hald_level_other` | exit 0 | exit 1, `level_set got "2 3 4 6 8 15"` |
+
+- `hald_ffmpeg_interp`, natively, in a scratch copy where the hook's read moves from `hald.sh` into `oracle.py`'s
+  `hald-apply`: with HEAD's `run.sh`, `HALD_ONLY=7 HALD_FFMPEG_FAULT=trilinear` exits 1 with 6 `max_codes`
+  reasons (the case passes, the gap); with the new `run.sh` it exits 0 with none (the case fails).
+- `eval_finite_at_reader_limit`: passes today; red against a scratch `tetrahedral_at` with `+ (w3 * f32::MAX)`
+  added.
+- `eval_tetrahedral_overflow_documented`: passes today; red against a scratch `eval` that clamps `inf` to
+  `f32::MAX`.
+- `compose_size_256_is_accepted`: passes today; red against a scratch `Lut3d::MAX_SIZE = 255` (that mutant also
+  fails `compose_size_out_of_range`, which pins `max: 256`).
+- `src/hald.rs`: a scratch extra `TableError` variant gives E0004 at `src/hald.rs:87` with the named arms; with
+  HEAD's wildcard no error is reported at `src/hald.rs` (the only error left is the exhaustive match in
+  `src/parse/reader.rs`).
+
+**Margin mutants** (scratch copies; each selftest run stops at the first failing case):
+
+| Mutant | Caught by |
+|---|---|
+| resample size check on the count of distinct sizes only | `resample_size_other` (`resample_size_repeat` still passes on the mutant, its count of 3 differs from 4; `resample_size_other` is the first case to exit 0) |
+| compose size check on the count only | `compose_size_other` |
+| hald level check on the count only | `hald_level_other` |
+| hald list pin over the first nine rows (pin recomputed for nine rows so the control passes) | `hald_look_substitute` |
+| list pin hashed after `*_ONLY` narrows the list (resample, compose, hald) | the **controls**: `resample_control`, `compose_control` and `hald_control` fail with `reason=list_pin` at once. Not the `*_substitute` cases: the narrowed hash never equals the pin, so each substitute case exits 1 with `list_pin` on the mutant too. Those cases could only tell the two apart un-narrowed, where both behave the same |
+| eval fuzz bound `f32::MAX` in place of `1e37` | the target's own check, run on a crafted 300-byte mode-B input (size-2 table of `f32::MAX`, triple `(0.2, 0.1, 0)` last-but-one, last byte `0x08` for tetrahedral): the mutant panics, "gave a non-finite output: [0.2, 0.1, 0.0] -> [inf, inf, inf]"; the new target passes it (exit 0); HEAD's target panics on it |
+
+**Checks** (all on the final tree, logs under `/private/tmp/claude-501/s/948065006017/scratchpad/patch004/`):
+- `just gates`: exit 0 (`final_gates.log`), including wasm-test with the new tests and msrv.
+- `cargo test --all-features`: 524 passed, 0 failed, 2 ignored (`final_cargo_test.log`); 3 new tests. The
+  size-256 test ran in about 9 s in a debug build with tetrahedral alone (the whole `compose` test binary 9.26
+  s); with both interpolations it ran in about 29 s, so only tetrahedral is kept, as the patch says.
+- Self-tests, native: resample 17 `ok` lines (14 before), compose 18 (16 before), hald 23 (21 before); each
+  ends `... selftest: all cases passed`.
+- Full native runs, summary lines unchanged from the HEAD runs of this session:
+  - `RESAMPLE files=39 pass=39 worst=6.55651e-07 worst_file=tier3/green_to_white.cube worst_size=65`
+  - `COMPOSE pairs=11 pass=11 worst=7.15256e-07 worst_pair=tier3/green_to_white.cube+tier2/iridas_srgb_to_g22_17.cube worst_size=65`
+  - `HALD looks=10 levels=6 comparisons=120 pass=120 identity=6 identity_worst=1.0000 worst_low=-0.015084 worst_high=1.020335 worst_look=tier1/out_of_range.cube worst_level=16 worst_interp=tetrahedral`
+- `actionlint`: clean. `just validate`: clean. `shellcheck` on the four scripts: clean.
+- The eval fuzz target, built with `nightly-2026-07-11`, ran 30 s on its own corpus without a crash (about
+  18,000 exec/s).
+
+**Existing tests edited:** none. Test and self-test cases were only added: `tests/compose.rs` gained
+`compose_size_256_is_accepted`; `tests/eval_overflow.rs` is new; the three drivers gained seven cases and no
+existing case changed.
+
+**Finiteness claims narrowed** (from a grep for `finite`, `overflow` and `never overflow` over `src`, `docs`,
+`tests`, `fuzz`, `oracle/FINDINGS.md`, `README.md`):
+- `fuzz/fuzz_targets/eval.rs`: the module comment ("a finite table gives a finite output") and the assertion,
+  now only for entries within `1e37`.
+- `docs/api-contract.md`, "Saturation" bullet: "A non-finite result cannot come from integer input through a
+  finite table" now says a table within `1e37`.
+- New statements, all stating the bound: `docs/api-contract.md` "Finite output", and the rustdoc of
+  `Lut3d::eval`, `Lut1d::eval` and `Cube::eval`.
+- Left alone: `SPEC-020` design note and `SPEC-016` (done specs, historical); the `src/apply.rs:133` sentence
+  about NaN and infinite samples (about samples, not table magnitude).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null. The session has no token counter I can read; the orchestrator re-sums it from the
+  transcript.
+- **Estimated USD:** null
+- **Duration (minutes):** about 150
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
+  - The fuzz half of item 4 is not done (blocked, above). The compose fuzz target is unchanged.
+  - Item 4's test runs tetrahedral only (the patch allows this above 10 s).
+  - Item 1's `LIST_PINS` is read by each driver in a subshell, not sourced into the shell: its keys
+    `RESAMPLE_SIZES`, `COMPOSE_SIZES` and `HALD_LEVELS` are also the self-test override variables, and a plain
+    `.` would overwrite them.
+  - Item 6: the patch says tetrahedral overflow occurs "at about 10% of points"; the size-2 `f32::MAX` table
+    gave none in 100,000 random points and 132 of 42,333 grid points (0.3%) on grids of 3, 5, 11, 17 and 33
+    points per axis. The contract states no rate. The pinned input is `(0.2, 0.1, 0)`, found on the 11-point grid.
+  - The `1e37` bound is argued as at most `8e37` (three levels of linear steps, each at most twice its larger
+    input), and `4e37` for tetrahedral.
+  - A comment added to `ci.yml` sits above the first stable install only, as the patch says.
+  - `hald_look_substitute` uses the row `tier1/number_1e37.cube` as text, not a `git show` of history (a
+    self-test must not need history).
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - Question `fuzz-compose-256-malloc-limit` (options in the question).
+  - The old SPEC-020 note, "a 2-point table with corners at +-`f32::MAX` gave no non-finite output from integer
+    input", is now known to be about a grid that missed the overflowing points.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Item 4's fuzz half: the rate "at most 1 in 256" does not matter when the one allocation is 96 times the gate's ceiling.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — The gate's `-malloc_limit_mb=2` ceiling (toolchain brief, "The ceiling is written once") for any fuzz target change that grows an allocation.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the size-256 fuzz input under the gate's flags before writing anything else, and run a script that is being re-run while editing it only on a copy.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -191,7 +274,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

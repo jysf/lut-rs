@@ -100,6 +100,12 @@ impl Cube {
     /// - [`Body::Shaped`]: the shaper first, then the 3D table with the given `interp`. The
     ///   shaper's output goes straight into the 3D table, whose domain clamps it.
     /// - [`Body::D1`]: the 1D table. It has one interpolation, so `interp` is ignored.
+    ///
+    /// The output is finite for every input when every entry of the table that produces it is at
+    /// most `1e37` in magnitude (the reader's limit, so for every parsed cube): the 3D table's for
+    /// `D3` and `Shaped` (the shaper's output only picks a position), the 1D table's for `D1`.
+    /// A built table with larger entries can give `inf` under tetrahedral interpolation; see
+    /// [`Lut3d::eval`].
     pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
         match &self.body {
             Body::D1(lut) => lut.eval(rgb),

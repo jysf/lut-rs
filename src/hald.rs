@@ -88,7 +88,9 @@ pub fn lut_from_hald(level: u16, rgb: &[[f32; 3]]) -> Result<Lut3d, HaldError> {
         // The checks above make each of these unreachable; they are mapped, not unwrapped.
         TableError::Length { expected, found } => HaldError::Length { expected, found },
         TableError::NonFinite { index, channel } => HaldError::NonFinite { index, channel },
-        _ => HaldError::Level {
+        // `TableError` is `#[non_exhaustive]` outside the crate only: a new variant is a compile error
+        // here, so it is decided on purpose and not reported as a level error.
+        TableError::Size(_) => HaldError::Level {
             level,
             min: MIN_LEVEL,
             max: MAX_LEVEL,

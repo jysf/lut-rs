@@ -66,8 +66,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # The runner image's own stable can be left half-updated after a new stable release; rustup
+      # then stops on a file conflict ("detected conflict: 'bin/cargo-clippy'"), and every later
+      # cargo step retries and fails the same way. Removing it first makes the install clean.
+      # (Only the runner's own stable: the 1.90.0 and nightly installs are not touched.)
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: fmt
         run: ./ci/gates.sh fmt
@@ -82,7 +88,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: clippy
         run: ./ci/gates.sh clippy
@@ -108,7 +116,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: Show the architecture (the digest test must run on both)
         run: uname -m
@@ -126,7 +136,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: Install the MSRV toolchain
         run: rustup toolchain install 1.90.0 --profile minimal
@@ -144,7 +156,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t thumbv7m-none-eabi
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t thumbv7m-none-eabi
 
       - name: nostd
         run: ./ci/gates.sh nostd
@@ -159,7 +173,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: wasm-build
         run: ./ci/gates.sh wasm-build
@@ -174,7 +190,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t wasm32-wasip1
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t wasm32-wasip1
 
       - name: Install wasmtime@51.0.0
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
@@ -194,7 +212,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: Install cargo-deny@0.19.9
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
@@ -214,7 +234,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: zero-deps
         run: ./ci/gates.sh zero-deps
@@ -229,7 +251,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: package
         run: ./ci/gates.sh package
@@ -244,7 +268,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: docs
         run: ./ci/gates.sh docs
@@ -308,7 +334,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: Install the fuzz toolchain (DEC-014)
         run: rustup toolchain install nightly-2026-07-11 --profile minimal
@@ -343,7 +371,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: Install the fuzz toolchain (DEC-014)
         run: rustup toolchain install nightly-2026-07-11 --profile minimal
@@ -388,7 +418,9 @@ jobs:
           fetch-depth: 0
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: Show the architecture and the CPU model
         run: |
@@ -437,7 +469,9 @@ jobs:
           fetch-depth: 0
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       - name: Show the architecture and the CPU model
         run: |
@@ -484,7 +518,9 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t thumbv7m-none-eabi -t wasm32-wasip1
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown -t thumbv7m-none-eabi -t wasm32-wasip1
 
       - name: Install the MSRV toolchain
         run: rustup toolchain install 1.90.0 --profile minimal

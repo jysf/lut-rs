@@ -21,6 +21,11 @@
 #              checked against PINS by the self-test, nothing is provisioned). ORACLE_PYTHON
 #              names a python that can import PyOpenColorIO. ORACLE_HOST=1 means the same.
 # CI never sets ORACLE_HOST. See oracle/native.sh for ORACLE_CACHE and ORACLE_NO_PROVISION.
+#
+# Driver hooks stay with the driver. `HALD_FFMPEG_FAULT` is read by oracle/hald.sh only; the container
+# never receives the environment, so in host and native mode this script removes it before it runs
+# oracle.py, selftest.sh or an `exec` tool. A hook read anywhere else then fails the self-test case
+# `hald_ffmpeg_interp` on every mode, not only in the container.
 
 set -eu
 
@@ -60,6 +65,7 @@ exec_args_ok() {
 
 # run_local: run on this machine with whatever FFMPEG, ORACLE_PYTHON and PATH say (native, host).
 run_local() {
+    unset HALD_FFMPEG_FAULT
     if [ "$1" = selftest ]; then
         shift
         exec sh "$here/selftest.sh" "$@"

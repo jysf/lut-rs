@@ -122,6 +122,10 @@ impl Lut1d {
     /// entries below 0 or above 1 come through. Input at the top of the domain lands in the
     /// last cell with `f = 1` and returns the last node. The same input gives the same bits
     /// on every platform.
+    ///
+    /// The output is finite for every input when every entry is at most `1e37` in magnitude,
+    /// which holds for every parsed table: a channel is one linear step, at most twice its larger
+    /// input. No bound is claimed for larger entries.
     pub fn eval(&self, rgb: [f32; 3]) -> [f32; 3] {
         let mut out = rgb;
         for (c, ((slot, &lo), &hi)) in out

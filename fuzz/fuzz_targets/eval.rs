@@ -1,6 +1,9 @@
 //! Fuzz target: `Cube::eval` on tables from `parse` and on tables built from the bytes
 //! (SPEC-016). The properties: no panic, the same input twice gives the same bits, and a
-//! finite table gives a finite output (a linear step of two finite values never overflows).
+//! table whose entries are all at most `1e37` in magnitude (the reader's limit, so every parsed
+//! table) gives a finite output. A built table with larger entries can overflow under tetrahedral
+//! interpolation (`docs/api-contract.md`, "Finite output"), so that property is not asserted for
+//! it; the determinism property is asserted for every table.
 //!
 //! The first byte picks the mode:
 //!
@@ -136,8 +139,22 @@ fn specials() -> Vec<[f32; 3]> {
     v
 }
 
-/// The properties, for one cube and one input.
-fn check_one(cube: &Cube, interp: Interp, x: [f32; 3]) {
+/// The reader's magnitude limit: a table within it evaluates to a finite output.
+const FINITE_BOUND: f32 = 1e37;
+
+/// Whether every entry of the cube, the table and the shaper, is at most `FINITE_BOUND` in
+/// magnitude.
+fn bounded(cube: &Cube) -> bool {
+    let within = |t: &[[f32; 3]]| t.iter().flatten().all(|v| v.abs() <= FINITE_BOUND);
+    match &cube.body {
+        Body::D1(lut) => within(lut.table()),
+        Body::D3(lut) => within(lut.table()),
+        Body::Shaped { shaper, lut } => within(shaper.table()) && within(lut.table()),
+    }
+}
+
+/// The properties, for one cube and one input; `bounded` is the result of [`bounded`] on the cube.
+fn check_one(cube: &Cube, interp: Interp, x: [f32; 3], bounded: bool) {
     let first = cube.eval(x, interp);
     let again = cube.eval(x, interp);
     assert_eq!(
@@ -145,16 +162,19 @@ fn check_one(cube: &Cube, interp: Interp, x: [f32; 3]) {
         again.map(f32::to_bits),
         "the same input gave different bits: {x:?}"
     );
-    assert!(
-        first.iter().all(|v| v.is_finite()),
-        "a finite table gave a non-finite output: {x:?} -> {first:?}"
-    );
+    if bounded {
+        assert!(
+            first.iter().all(|v| v.is_finite()),
+            "a table within 1e37 gave a non-finite output: {x:?} -> {first:?}"
+        );
+    }
 }
 
 /// Evaluates on the specials and on triples read from the last bytes of `data`.
 fn check_cube(cube: &Cube, interp: Interp, data: &[u8]) {
+    let bounded = bounded(cube);
     for x in specials() {
-        check_one(cube, interp, x);
+        check_one(cube, interp, x, bounded);
     }
     // At most 16 triples, 12 bytes each, from the end of the input.
     let tail = data.len().saturating_sub(16 * 12);
@@ -168,7 +188,7 @@ fn check_cube(cube: &Cube, interp: Interp, data: &[u8]) {
             f32::from_bits(r.bits()),
             f32::from_bits(r.bits()),
         ];
-        check_one(cube, interp, x);
+        check_one(cube, interp, x, bounded);
     }
 }
 
