@@ -14,6 +14,8 @@ task:
   cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false                   # the fuzz half of item 4 dropped (user decision 2026-12-24)
   priority: medium
+  verify_verdict: punch-list  # two text items, fixed at ship if the user agrees
+  verify_rounds: [punch-list]
   complexity: M                    # S | M  (an L fix is probably a spec, not a patch)
 
 project:
@@ -44,10 +46,20 @@ cost:
       duration_minutes: 37
       recorded_at: 2026-12-24
       notes: "re-summed by the orchestrator from the builder transcript (113 message ids, largest output_tokens each: input 226, cache creation 289,955 (all 5m), cache read 24,444,008, output 96,159) at claude-sonnet-5-5 list rates; duration from the harness (2,228,089 ms). Handed back blocked on the fuzz half of item 4; the user dropped it 2026-12-24. Pushed at 31eccb2."
+    - cycle: verify
+      handoff: HANDOFF-101
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 13491466
+      estimated_usd: 4.85
+      duration_minutes: 30
+      recorded_at: 2026-12-24
+      notes: "re-summed by the orchestrator from the verifier transcript (81 message ids: input 162, cache creation 222,921 (all 5m), cache read 13,213,819, output 54,564) at claude-opus-5-5 list rates; duration from the harness (1,827,787 ms). Verdict PUNCH LIST at f68274d (code at 31eccb2), two text items; 14 mutants, none survived."
   totals:
-    tokens_total: 24830348
-    estimated_usd: 4.13
-    session_count: 1
+    tokens_total: 38321814
+    estimated_usd: 8.98
+    session_count: 2
 ---
 
 # PATCH-004: Oracle lists pinned by content, tetrahedral overflow documented, CI stable uninstall

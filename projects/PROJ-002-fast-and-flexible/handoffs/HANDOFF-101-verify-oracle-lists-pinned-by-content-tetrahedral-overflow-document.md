@@ -51,13 +51,13 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 11095818           # REAL combined count — what cost-audit reads
-  estimated_usd: 4.06              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 152
+  tokens_total: 13491466           # REAL combined count — what cost-audit reads
+  estimated_usd: 4.85              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 30
   branch: patch/patch-004
   pr: null                         # not opened (verify does not open the PR)
   completed_at: 2026-12-24         # YYYY-MM-DD
-  notes: "A floor, measured live from this verifier transcript before the handback commit (70 message ids, each once at its largest output: input 140, cache creation 209,918 (all 5m), cache read 10,843,567, output 42,193), priced at claude-opus-5-5 list rates ($4 in, $20 out, $5 5m-write, $0.20 cache-read per MTok). Duration from the transcript timestamps. The orchestrator may re-sum."
+  notes: "re-summed by the orchestrator from the full verifier transcript (81 message ids, largest output_tokens each: input 162, cache creation 222,921 (all 5m), cache read 13,213,819, output 54,564) at claude-opus-5-5 list rates; the verifier measured 11,095,818 before its commit and 152 minutes from timestamps, the harness gives 1,827,787 ms. Verdict PUNCH LIST at f68274d (code at 31eccb2): two text items, the hald self-test split (7 controls, not 6) in FINDINGS and hald.sh exit-code list missing list_pin and level_set; the orchestrator confirmed both."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
