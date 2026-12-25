@@ -252,6 +252,13 @@ impl Cube {
     /// rule, and each result `y` becomes `q = y * 255.0` (NaN gives 0, `q <= 0` gives 0,
     /// `q >= 255.0` gives 255, otherwise `(q + 0.5) as u32`). Alpha is never read or written.
     ///
+    /// - **Fast path** (SPEC-034). Every step before the interpolation reads one channel, and a
+    ///   `u8` channel has 256 values, so the conversion, the shaper, the domain mapping and the
+    ///   cell (or a 1D table's whole output) are computed once per call for the 256 values into
+    ///   tables on the stack (about 7 KiB), with the same operations, and looked up per pixel.
+    ///   The result is the definition's bit for bit, checked on all 2^24 RGB inputs for every
+    ///   accepted corpus table. "No allocation" still holds.
+    ///
     /// # Errors
     ///
     /// [`ApplyError::Length`], then [`ApplyError::StrengthLength`], before any write, as for

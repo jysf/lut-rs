@@ -210,3 +210,33 @@ Trilinear and parse did not change; their ratios are the gate's noise, and none 
 threshold. Tetrahedral `f32` reaches 50.4 to 51.8 MP/s on the EPYC 9V74 and the Xeon 8573C and 37.3
 on the EPYC 7763; the `u16` path is slower than `f32` by the cost of the integer conversion (three
 divisions on the way in and the quantiser on the way out), which this spec leaves as it is.
+
+## After SPEC-034
+
+SPEC-034 tables the steps of `apply_u8` that read one channel (the conversion, a shaper's 1D step,
+the domain mapping and the cell, or a 1D table's whole output) once per call for the 256 sample
+values, and looks them up per pixel (`src/fast_u8.rs`); the interpolation, blend and quantiser are
+the general path's own functions. No output bit moved: every bench digest below is the one on `main`
+(`tetrahedral_u8_rgb` `0x0d0116f1d1ab0c3e`, `trilinear_u8_rgb` `0x993e868c46c0a7c1`, the others
+unchanged). `apply_u8` equals the definition on all 2^24 RGB inputs for the 58 accepted corpus tables
+(`just u8-exhaustive`, 348 cases).
+
+The refactor that gives the general and fast paths one definition of each step first moved the
+inlining of the shared `apply_*` loops: `tetrahedral_u16_rgb` and `tetrahedral_f32_rgb` fell about
+25% on the host (a 10% loss fails the gate). Inline hints on the evaluation steps and one arm per
+interpolation in `Lut3d::eval` restored them; the figures below are after that.
+
+Host figures only (Apple M4 Pro, release, `cd bench && cargo run --release --locked -- run`), four
+runs alternating the merge base (`de797d3`, identical to `main` in code) and the branch, MP/s:
+
+| Path | `main` run 1 | `main` run 2 | SPEC-034 run 1 | SPEC-034 run 2 | Ratio (run 1, run 2) |
+|---|---|---|---|---|---|
+| `tetrahedral_u8_rgb` | 92.7 | 91.8 | 137.8 | 136.2 | 1.49, 1.48 |
+| `trilinear_u8_rgb` | 38.3 | 38.0 | 45.7 | 44.5 | 1.19, 1.17 |
+| `tetrahedral_u16_rgb` | 96.8 | 96.0 | 96.1 | 95.8 | 0.99, 1.00 |
+| `tetrahedral_f32_rgb` | 113.7 | 120.8 | 115.3 | 116.2 | 1.01, 0.96 |
+| `trilinear_u16_rgb` | 38.8 | 38.6 | 38.8 | 38.6 | 1.00, 1.00 |
+| `trilinear_f32_rgb` | 42.8 | 42.9 | 43.6 | 43.2 | 1.02, 1.01 |
+
+The CI per-CPU figures (job ids, head over base per path) are added at ship from the pull request's
+`bench` jobs.

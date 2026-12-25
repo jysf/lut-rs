@@ -12,6 +12,7 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 
 ### Changed
 
+- `apply_u8` is faster with the same output bits: the conversion, shaper, domain mapping and cell are tabled per channel once per call (about 7 KiB on the stack, no allocation) and looked up per pixel. On the Apple M4 Pro host the bench's `tetrahedral_u8_rgb` went from about 92 to 137 MP/s and `trilinear_u8_rgb` from about 38 to 45 MP/s; every output digest is unchanged, and `apply_u8` equals the definition on all 2^24 RGB inputs for every accepted corpus table (SPEC-034).
 - Build and verify sessions now start from a short per-cycle read file (`guidance/cycles/build.md`, `verify.md`) and the `AGENTS.md` sections it names, instead of all of `AGENTS.md`: about 16,300 tokens per cycle, down from 36,529. A new `agents` gate checks the read files and keeps each read under 38,000 bytes (DEC-004, SPEC-030).
 ### Fixed
 
