@@ -181,6 +181,12 @@ impl Lut3d {
     /// the same bits whichever is taken, and on the neutral axis (`r = g = b`) the result is the
     /// linear step between the two diagonal corners; both hold bit for bit except the sign of a
     /// zero result (DEC-006).
+    ///
+    /// The output is finite for every input when every entry is at most `1e37` in magnitude,
+    /// which holds for every parsed table: a channel is a sum of at most four terms (tetrahedral) or
+    /// three levels of linear steps (trilinear), at most `8e37` in all, far under `f32::MAX`. A
+    /// built table with larger entries can give `inf` under tetrahedral interpolation (found with
+    /// every entry `f32::MAX`), and no bound is claimed there.
     pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
         // No wildcard arm: a new variant must be handled here before the crate builds.
         match interp {

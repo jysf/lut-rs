@@ -12,14 +12,18 @@
 # decimals). Only the nodes are compared: between them both sides bake the same table, so the large
 # loss against sequential application (docs/api-contract.md) is not what this check measures.
 #
-# Exactly EXPECTED_PAIRS pairs must be listed, or the run fails with reason=pair_count. The last line is
+# Exactly EXPECTED_PAIRS pairs must be listed, or the run fails with reason=pair_count. The lists are
+# also pinned by content in oracle/LIST_PINS (a count is not a pin): the pair rows by hash and the
+# sizes that ran by value. The last line is
 #
 #   COMPOSE pairs=<n> pass=<n> worst=<max e> worst_pair=<first>+<then> worst_size=<m>
 #
 # Exit 0 only if every comparison passed; 1 for a failed comparison (reason=compare), a pair-count
-# mismatch (reason=pair_count), a comparison count other than pairs x EXPECTED_SIZES
-# (reason=comparison_count, 44 for the full run) or a number of distinct sizes other than
-# EXPECTED_SIZES (reason=size_count); 2 for a usage or tool error, among them an example that refuses a
+# mismatch (reason=pair_count), a hash of the pair rows other than COMPOSE_PAIRS_SHA256
+# (reason=list_pin, checked after the count and before COMPOSE_ONLY narrows the list), a comparison
+# count other than pairs x EXPECTED_SIZES (reason=comparison_count, 44 for the full run), a number of
+# distinct sizes other than EXPECTED_SIZES (reason=size_count) or a set of sizes that ran other than
+# COMPOSE_SIZES (reason=size_set, checked last); 2 for a usage or tool error, among them an example that refuses a
 # pair whose first table is not over [0, 1] (reason=harness, quoting reason=domain). The tools come
 # from oracle/run.sh, so ORACLE_MODE (native, the default, or container) picks where OpenColorIO runs;
 # the example always runs on the host with cargo. In container mode the working files are under a
@@ -38,6 +42,16 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 self=$here/compose.sh
 
+# sha256_stdin: the sha256 of standard input, 64 hex digits. The same two tools in the same order as
+# sha256_of in oracle/native.sh, which cannot be sourced (it runs commands when it is read).
+sha256_stdin() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | cut -d' ' -f1
+    else
+        shasum -a 256 | cut -d' ' -f1
+    fi
+}
+
 # The number of listed pairs. A different count means the list was edited (or damaged), and the
 # measurements would silently cover another set.
 EXPECTED_PAIRS=11
@@ -55,6 +69,17 @@ usage_error() {
     exit 2
 }
 
+# read_pins: PIN_SIZES and PIN_PAIRS_SHA256 from oracle/LIST_PINS. The file is sourced in a
+# subshell because its COMPOSE_SIZES is also the self-test's override variable.
+read_pins() {
+    # shellcheck disable=SC1091
+    PIN_SIZES=$(. "$here/LIST_PINS" && printf '%s' "$COMPOSE_SIZES") ||
+        usage_error harness "cannot read COMPOSE_SIZES from oracle/LIST_PINS"
+    # shellcheck disable=SC1091
+    PIN_PAIRS_SHA256=$(. "$here/LIST_PINS" && printf '%s' "$COMPOSE_PAIRS_SHA256") ||
+        usage_error harness "cannot read COMPOSE_PAIRS_SHA256 from oracle/LIST_PINS"
+}
+
 # build_composer: build the example once and set `composer` to the binary.
 build_composer() {
     command -v cargo >/dev/null 2>&1 || usage_error harness "cargo is not on PATH"
@@ -67,6 +92,7 @@ build_composer() {
 # ---------------------------------------------------------------- the driver
 
 run_driver() {
+    read_pins
     mode=$("$here/run.sh" --mode) || exit 2
     pairs=${COMPOSE_PAIRS:-$here/compose_pairs.tsv}
 
@@ -78,6 +104,13 @@ run_driver() {
     count=$(wc -l <"$W/list" | tr -d ' ')
     if [ "$count" -ne "$EXPECTED_PAIRS" ]; then
         echo "compose.sh: reason=pair_count got $count wanted $EXPECTED_PAIRS" >&2
+        exit 1
+    fi
+    # The count does not say which pairs ran: a row replaced by another keeps it. The rows are pinned
+    # by hash, on the whole list, before COMPOSE_ONLY narrows it.
+    got_pairs=$(sha256_stdin <"$W/list")
+    if [ "$got_pairs" != "$PIN_PAIRS_SHA256" ]; then
+        echo "compose.sh: reason=list_pin got $got_pairs wanted $PIN_PAIRS_SHA256" >&2
         exit 1
     fi
     if [ -n "${COMPOSE_ONLY:-}" ]; then
@@ -151,6 +184,12 @@ run_driver() {
     distinct=$(awk '{ print $2 }' "$W/results" | sort -u | wc -l | tr -d ' ')
     if [ "$distinct" -ne "$EXPECTED_SIZES" ]; then
         echo "compose.sh: reason=size_count got $distinct wanted $EXPECTED_SIZES" >&2
+        exit 1
+    fi
+    # The sizes that ran, from the results, against the pin: another fourth size keeps every count.
+    got_sizes=$(awk '{ print $2 }' "$W/results" | sort -n -u | tr '\n' ' ' | sed 's/ $//')
+    if [ "$got_sizes" != "$PIN_SIZES" ]; then
+        echo "compose.sh: reason=size_set got \"$got_sizes\" wanted \"$PIN_SIZES\"" >&2
         exit 1
     fi
 
@@ -239,6 +278,13 @@ run_selftest() {
     case_run compose_pair_count 1 pair_count COMPOSE_PAIRS="$T/pairs-short.tsv" COMPOSE_ONLY=7 --
     grep -q 'got 10 wanted 11' "$T/out" || fail "compose_pair_count: the message does not give the counts: $(tail -n 2 "$T/out")"
 
+    # The pair list: row 5 replaced by a copy of row 1 keeps the count of 11, so only the pin on the
+    # rows (oracle/LIST_PINS) can fail it. The control is compose_pair_count_control above.
+    { sed -n 1,4p "$T/pairs-good.tsv"; sed -n 1p "$T/pairs-good.tsv"; sed -n '6,$p' "$T/pairs-good.tsv"; } >"$T/pairs-substitute.tsv"
+    if cmp -s "$T/pairs-good.tsv" "$T/pairs-substitute.tsv"; then fail "compose_pair_substitute: the substitute list equals the good one"; fi
+    case_run compose_pair_substitute 1 list_pin COMPOSE_PAIRS="$T/pairs-substitute.tsv" COMPOSE_ONLY=7 --
+    if grep -q 'reason=pair_count' "$T/out"; then fail "compose_pair_substitute: the count changed, so the case does not test the pin: $(tail -n 2 "$T/out")"; fi
+
     # The size count: three sizes of four still pass every comparison they make, so only the count of
     # comparisons (pairs x EXPECTED_SIZES) fails it; a repeated size passes that count, so only the
     # count of distinct sizes fails it.
@@ -247,6 +293,10 @@ run_selftest() {
     grep -q 'got 3 wanted 4' "$T/out" || fail "compose_size_count: the message does not give the counts: $(tail -n 2 "$T/out")"
     case_run compose_size_repeat 1 size_count COMPOSE_ONLY=7 COMPOSE_SIZES=2,9,33,33 --
     grep -q 'got 3 wanted 4' "$T/out" || fail "compose_size_repeat: the message does not give the counts: $(tail -n 2 "$T/out")"
+    # Another fourth size keeps both counts, so only the sizes themselves (oracle/LIST_PINS) can fail
+    # it. The control is compose_size_count_control above.
+    case_run compose_size_other 1 size_set COMPOSE_ONLY=7 COMPOSE_SIZES=2,9,33,64 --
+    grep -q 'got "2 9 33 64" wanted "2 9 33 65"' "$T/out" || fail "compose_size_other: the message does not give the sizes: $(tail -n 2 "$T/out")"
 
     # The domain: OCIO bakes over [0, 1], so a first table with another domain is not compared. The
     # example is run directly, on a file with a DOMAIN_MIN and DOMAIN_MAX, then on row 1's files.

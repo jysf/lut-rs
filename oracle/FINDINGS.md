@@ -472,6 +472,12 @@ trilinear against OCIO tetrahedral, `iridas_acescg_to_srgb_17`), `resample_bump_
 39), `resample_unknown_fault`, and `resample_cube_table_bad_row` and `_bad_count` for `oracle.py cube-table`
 (exit 2, `reason=row` and `reason=count`).
 
+**Lists pinned by content** (PATCH-004). The count of 39 files and the four sizes are also pinned by content
+in `oracle/LIST_PINS`: the sha256 of the sorted checked file names (`reason=list_pin`) and the sizes that
+ran (`reason=size_set`). Shown red: `resample_size_repeat` (`2,9,33,33`), `resample_size_other`
+(`2,9,33,64`), each of which keeps both counts, and `resample_file_swap` (a manifest copy that makes one
+checked file not checked and `comment_trailing` checked, so 39 files still run).
+
 ## Compose agreement with chained `ociobakelut` (SPEC-032)
 
 `oracle/compose.sh` composes the 11 pairs of `oracle/compose_pairs.tsv` at sizes 2, 9, 33 and 65 with lut-rs
@@ -515,6 +521,11 @@ against OCIO tetrahedral, row 1), `compose_order` (`then` before `first`, row 4:
 list of 10 rows: got 10 wanted 11), `compose_size_count` (three sizes: `reason=comparison_count`, got 3 wanted
 4), `compose_size_repeat` (`2,9,33,33`: `reason=size_count`, got 3 wanted 4), `compose_domain` (the example on
 a first table with a `DOMAIN_MIN`/`DOMAIN_MAX`: exit 2, `reason=domain`) and `compose_unknown_fault`.
+
+**Lists pinned by content** (PATCH-004). The 11 pairs and the four sizes are also pinned by content in
+`oracle/LIST_PINS`: the sha256 of the pair rows (`reason=list_pin`) and the sizes that ran
+(`reason=size_set`). Shown red: `compose_pair_substitute` (row 5 replaced by row 1: 11 rows, every count
+holds) and `compose_size_other` (`2,9,33,64`).
 
 ## Hald agreement with ffmpeg's `haldclut` (SPEC-033)
 
@@ -573,13 +584,19 @@ transposed, moves up to 65,535 codes at every level. Trilinear against ffmpeg te
 blue output channels maps the identity to itself, so the identity check is extra and the layout cases run on a
 non-identity look.
 
-**Shown red** (`oracle/hald.sh --selftest`, 21 lines: 15 cases and 6 controls): `hald_swap` (pixels read blue
+**Shown red** (`oracle/hald.sh --selftest`, 23 lines: 16 cases and 7 controls): `hald_swap` (pixels read blue
 fastest), `hald_transpose` and `hald_interp` (lut-rs trilinear against ffmpeg tetrahedral), each on row 7,
 exit 1, `reason=max_codes`; `hald_scale` (`v / 65536`: `reason=floor_low` while the code check passes);
-`hald_ffmpeg_interp` (`HALD_FFMPEG_FAULT=trilinear`, read by the driver, which asks `hald-apply` for trilinear when tetrahedral is wanted, so it works in container mode:
+`hald_ffmpeg_interp` (`HALD_FFMPEG_FAULT=trilinear`, read by the driver, which asks `hald-apply` for trilinear when tetrahedral is wanted, so it works in container mode;
+`oracle/run.sh` removes the variable from the environment of `oracle.py` and the tools in host and native mode, so a hook read in `oracle.py` fails this case there too:
 `reason=max_codes`); `hald_bump_over` and `hald_bump_under` (0.06 code above `gamma2_17`'s worst `x - b` of
 1.0085 fails with `reason=floor_high`, 0.03 passes); `hald_identity_swap` (`reason=identity`);
 `hald_codes_up` (`hald-codes-up`: `apply_u16` output 2 codes high on row 1, exit 1, `reason=max_codes` with every floor line passing; shown red against a driver that ignores the code check's exit status); `hald_look_count` (a list of 9 rows: got 9 wanted 10), `hald_look_repeat`, `hald_level_count` (five levels:
 `reason=comparison_count`, got 10 wanted 12), `hald_level_repeat` (`2,3,4,6,8,8`: `reason=level_count`, got 5
 wanted 6) and `hald_unknown_fault` (exit 2, `reason=harness`).
+
+**Lists pinned by content** (PATCH-004). The 10 looks and the six levels are also pinned by content in
+`oracle/LIST_PINS`: the sha256 of the look rows (`reason=list_pin`) and the levels that ran
+(`reason=level_set`). Shown red: `hald_look_substitute` (row 10 replaced by `tier1/number_1e37.cube`: 10
+rows, no repeat) and `hald_level_other` (`2,3,4,6,8,15`).
 

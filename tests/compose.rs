@@ -183,6 +183,21 @@ fn compose_size_out_of_range() {
     }
 }
 
+/// The largest accepted size, 256 (16,777,216 entries), is composed, not only refused above it:
+/// the identity `Lut1d` of size 2, then the identity 3D table of size 2, the cheapest pair. Only
+/// tetrahedral is run: in a debug build both interpolations took about 29 s together and
+/// tetrahedral alone about 9 s, and the size check does not depend on the interpolation.
+#[test]
+fn compose_size_256_is_accepted() {
+    let first = Cube::new(Body::D1(Lut1d::identity(2).unwrap()));
+    let then = Cube::new(Body::D3(Lut3d::identity(2).unwrap()));
+    let out = compose(&first, &then, 256, TET).unwrap();
+    assert_eq!(out.size(), 256);
+    assert_eq!(out.domain(), Domain::UNIT);
+    assert_eq!(out.table().len(), 256 * 256 * 256);
+    assert!(out.table().iter().flatten().all(|v| v.is_finite()));
+}
+
 // ---- T3: the first non-finite entry ----------------------------------------------------------
 
 #[test]

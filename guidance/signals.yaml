@@ -663,12 +663,12 @@ signals:
     summary: "Tetrahedral Lut3d::eval returns inf for some points when the corner entries are finite but near f32::MAX: the weights' rounding pushes the sum past f32::MAX. The eval fuzz target asserts that a finite table always gives a finite output, which this contradicts."
     evidence: "SPEC-031 design probe 2026-12-20: a size-2 table with every entry f32::MAX gave inf at about 10% of 5e7 points with full-precision fractions (tetrahedral); trilinear gave none. Resampling that table to 11 tetrahedral fails at entry 13, channel 0. Parsed tables cannot reach it (the reader rejects magnitudes above 1e37); built tables (from_table, bake) can."
     bar: "decide at the STAGE-006 close, or sooner if the eval fuzz target finds it"
-    status: open
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-20
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "Options: document the overflow in docs/api-contract.md and narrow the eval fuzz target's assertion to magnitudes the evaluation cannot overflow (a patch), or change the evaluation (it would move output bits, DEC-006). SPEC-031 handles it by returning TableError::NonFinite from resample. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004, before STAGE-007's first spec: document the overflow in docs/api-contract.md and the eval rustdoc, and narrow the eval fuzz target's finite-in, finite-out assertion to magnitudes the evaluation cannot overflow. Not an evaluation change: that would move output bits and change a DEC-006 rule, which this project does not do. Not found by any fuzz run in STAGE-006."
+    notes: "Options: document the overflow in docs/api-contract.md and narrow the eval fuzz target's assertion to magnitudes the evaluation cannot overflow (a patch), or change the evaluation (it would move output bits, DEC-006). SPEC-031 handles it by returning TableError::NonFinite from resample. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004, before STAGE-007's first spec: document the overflow in docs/api-contract.md and the eval rustdoc, and narrow the eval fuzz target's finite-in, finite-out assertion to magnitudes the evaluation cannot overflow. Not an evaluation change: that would move output bits and change a DEC-006 rule, which this project does not do. Not found by any fuzz run in STAGE-006. Done 2026-12-24 in PATCH-004: documented in docs/api-contract.md and the eval rustdoc (finite for entries at most 1e37, every parsed table); the eval fuzz assertion is narrowed to that bound; tests eval_finite_at_reader_limit and eval_tetrahedral_overflow_documented. No evaluation change."
   - id: bound-stated-beyond-sweep
     type: lesson
     summary: "A numeric bound was written for a wider range than the design probe and the test swept, and its measured margin was quoted from the test's sizes, not the stated range."
@@ -685,12 +685,12 @@ signals:
     summary: "oracle/resample.sh counts comparisons (files x 4 sizes) but not which sizes ran: a size list of 2 9 33 33 (65 replaced by a repeat) passes, and the self-test does not catch it."
     evidence: "SPEC-031 verify round 2 built the duplicate-size version (M7); neither the main run nor --selftest failed."
     bar: "fix in the next spec or patch that touches oracle/resample.sh"
-    status: open
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-20
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "Fix: count distinct sizes and require 65 in the default run, with a self-test case for the repeat. Also open from SPEC-031: the fuzz target list lives in two places (ci.yml and fuzz-long.yml); a random table near N 37 to 43 in T3 would test the bound where its margin is smallest (C about 120 of 128). Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (oracle list pins by content, with compose-oracle-coverage and hald-oracle-coverage). 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004."
+    notes: "Fix: count distinct sizes and require 65 in the default run, with a self-test case for the repeat. Also open from SPEC-031: the fuzz target list lives in two places (ci.yml and fuzz-long.yml); a random table near N 37 to 43 in T3 would test the bound where its margin is smallest (C about 120 of 128). Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (oracle list pins by content, with compose-oracle-coverage and hald-oracle-coverage). 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004. Done 2026-12-24 in PATCH-004: the checked file names are pinned by hash and the sizes that ran by value in oracle/LIST_PINS, with self-test cases resample_size_repeat, resample_size_other and resample_file_swap. The fuzz-list duplication and the T3 table near N 37 to 43 were not in scope and are not tracked further."
   - id: oracle-worst-varies-by-runner
     type: lesson
     summary: "An OCIO oracle's worst error on x86_64 changed between CI runs (5.07e-7, then 6.56e-7) with the same OCIO version, so a per-platform figure written from one run was wrong."
@@ -718,31 +718,42 @@ signals:
     summary: "SPEC-032 left four gaps that nothing catches: oracle/compose_pairs.tsv is pinned by row count not content (a repeated row passes), no test or fuzz input uses size 256, no OCIO pair has a shaped then or is 1D then 1D, and the affine 'under 4e-7' figure is not pinned."
     evidence: "SPEC-032 verify (HANDOFF-095): a pair list with row 5 replaced by row 1 passed the full oracle run; a compose that rejects size 256 survived every test and the fuzz target."
     bar: "fix in the next spec or patch that touches oracle/compose.sh or tests/compose.rs"
+    status: done
+    disposition_at: stage-close
+    first_flagged: 2026-12-22
+    last_touched: 2026-12-24
+    raised_by: claude
+    notes: "Fix: a duplicate-row check or a checksum of the pair rows with a self-test case; size 256 in T2's Ok cases and in the fuzz target's size range; add shaper_3d as then and a 1D then 1D pair if OCIO agrees within 1e-6. Also: the oracle jobs on the container and macos-15 take about 18.5 of 30 minutes after compose. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (the pair rows pinned by content; size 256 in T2 and the fuzz size range). The shaped-then and 1D-then-1D OCIO pairs and the affine figure's pin go with it if OCIO agrees within 1e-6, else they are recorded as not checked. 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004. Done 2026-12-24 in PATCH-004: pair rows pinned by hash and sizes by value (compose_pair_substitute, compose_size_other); size 256 tested by compose_size_256_is_accepted. The fuzz target cannot reach 256 under DEC-014's 2 MiB limit (user decision: dropped). The OCIO pairs and the affine pin moved to compose-oracle-pairs."
+  - id: compose-oracle-pairs
+    type: process-debt
+    summary: "No OCIO compose pair has a shaped table second or is 1D then 1D, and the affine 'under 4e-7' compose figure is not pinned by a test."
+    evidence: "SPEC-032 verify (HANDOFF-095); split from compose-oracle-coverage at PATCH-004 ship, 2026-12-24."
+    bar: "fix in the next spec or patch that touches oracle/compose.sh or tests/compose.rs"
     status: open
     disposition_at: stage-close
     first_flagged: 2026-12-22
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "Fix: a duplicate-row check or a checksum of the pair rows with a self-test case; size 256 in T2's Ok cases and in the fuzz target's size range; add shaper_3d as then and a 1D then 1D pair if OCIO agrees within 1e-6. Also: the oracle jobs on the container and macos-15 take about 18.5 of 30 minutes after compose. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (the pair rows pinned by content; size 256 in T2 and the fuzz size range). The shaped-then and 1D-then-1D OCIO pairs and the affine figure's pin go with it if OCIO agrees within 1e-6, else they are recorded as not checked. 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004."
+    notes: "Left out of PATCH-004: AGENTS.md section 15 design checklist line 12 needs a design probe on every oracle platform (x86_64 and aarch64 Linux, macOS) before a figure is pinned, so the pairs need their own design."
   - id: hald-oracle-coverage
     type: process-debt
     summary: "SPEC-033 left gaps that nothing catches on a native run: oracle/hald_looks.tsv is pinned by row count, not content, the levels by count, and a HALD_FFMPEG_FAULT read in oracle.py again is caught only by the CI container job; src/hald.rs has an unreachable `_ =>` arm."
     evidence: "SPEC-033 verify rounds 1 and 2 (HANDOFF-097, HANDOFF-099): number_1e37 in place of row 10 gives exit 0 and pass=120 on aarch64 (only x86_64 CI fails it); the fault read in oracle.py passes 21 of 21 natively; a look dropped after the count check is not caught."
     bar: "fix in the next spec or patch that touches oracle/hald.sh, with compose-oracle-coverage and resample-oracle-size-pin"
-    status: open
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-24
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "Fix: a checksum or content check of the look rows and the level list with a self-test case each; a native self-test case for the driver-side fault hook; remove the unreachable arm. Same class as compose-oracle-coverage (rows pinned by count). Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (look rows and levels pinned by content; a native self-test case for the driver-side fault hook; the unreachable arm removed). 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004."
+    notes: "Fix: a checksum or content check of the look rows and the level list with a self-test case each; a native self-test case for the driver-side fault hook; remove the unreachable arm. Same class as compose-oracle-coverage (rows pinned by count). Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (look rows and levels pinned by content; a native self-test case for the driver-side fault hook; the unreachable arm removed). 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004. Done 2026-12-24 in PATCH-004: look rows pinned by hash and levels by value (hald_look_substitute, hald_level_other); run.sh drops HALD_FFMPEG_FAULT in host and native mode, so hald_ffmpeg_interp catches a hook read in oracle.py natively; the wildcard arm in src/hald.rs is replaced by named arms."
   - id: runner-stable-half-updated
     type: process-debt
     summary: "After the 1.101.0 stable release, the ubuntu-24.04-arm and macos-15 runner images' own stable was half-updated: rustup toolchain install stopped on a file conflict and every later cargo step failed. oracle.yml now uninstalls stable first; ci.yml's 20 install lines do not."
     evidence: "SPEC-033: oracle runs 51642972917 (and rerun), 51648618561 and 51655454129 failed at Install Rust ('detected conflict: bin/cargo-clippy' on arm, 'lib/rustlib/manifest-rustc-aarch64-apple-darwin' on macOS); x86_64 once. Fixed in oracle.yml at 0e617dd; run 51674815517 green on all four jobs."
     bar: "apply to ci.yml the next time any ci.yml job fails the same way, or in the stage-close patch"
-    status: open
+    status: done
     disposition_at: stage-close
     first_flagged: 2026-12-24
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "The step is `rustup toolchain uninstall stable || true` before `rustup toolchain install stable ...`. ci.yml's arm jobs passed with the same command, so the conflict depends on the runner's state. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004: the uninstall-first step in ci.yml's install lines."
+    notes: "The step is `rustup toolchain uninstall stable || true` before `rustup toolchain install stable ...`. ci.yml's arm jobs passed with the same command, so the conflict depends on the runner's state. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004: the uninstall-first step in ci.yml's install lines. Done 2026-12-24 in PATCH-004: all 16 stable installs in ci.yml uninstall stable first."

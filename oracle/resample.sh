@@ -13,13 +13,18 @@
 # The files are selected as per_sample.sh selects them: every tier-1 file that lut-rs accepts (lenient
 # column accept or accept+warn) and OpenColorIO accepts, plus every tier-2 and tier-3 file. The
 # example skips a file whose body is not a plain 3D table or whose domain is not [0, 1]; exactly
-# EXPECTED_FILES must remain, or the run fails with reason=file_count. The last line is
+# EXPECTED_FILES must remain, or the run fails with reason=file_count. The lists are also pinned by
+# content in oracle/LIST_PINS (a count is not a pin): the sorted names of the checked files by hash,
+# and the sizes that ran by value. The last line is
 #
 #   RESAMPLE files=<n> pass=<n> worst=<max e> worst_file=<name> worst_size=<m>
 #
 # Exit 0 only if every comparison passed; 1 for a failed comparison (reason=compare), a file-count
-# mismatch (reason=file_count) or a comparison count other than files x EXPECTED_SIZES
-# (reason=comparison_count, 156 for the full run); 2 for a usage or tool error. The tools come from oracle/run.sh, so
+# mismatch (reason=file_count), a hash of the checked file names other than RESAMPLE_FILES_SHA256
+# (reason=list_pin, checked after the count and before RESAMPLE_ONLY narrows the list), a comparison
+# count other than files x EXPECTED_SIZES (reason=comparison_count, 156 for the full run) or a set of
+# sizes that ran other than RESAMPLE_SIZES (reason=size_set, checked last); 2 for a usage or tool
+# error. The tools come from oracle/run.sh, so
 # ORACLE_MODE (native, the default, or container) picks where OpenColorIO runs; the example always
 # runs on the host with cargo. In container mode the working files are under a directory mounted
 # with ORACLE_MOUNT.
@@ -36,6 +41,16 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 self=$here/resample.sh
+
+# sha256_stdin: the sha256 of standard input, 64 hex digits. The same two tools in the same order as
+# sha256_of in oracle/native.sh, which cannot be sourced (it runs commands when it is read).
+sha256_stdin() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | cut -d' ' -f1
+    else
+        shasum -a 256 | cut -d' ' -f1
+    fi
+}
 
 # The number of checked files: the accepted unit-domain 3D files. A different count means the corpus,
 # a manifest column or the example's skip rule moved, and the measurements would silently cover
@@ -55,6 +70,17 @@ usage_error() {
     exit 2
 }
 
+# read_pins: PIN_SIZES and PIN_FILES_SHA256 from oracle/LIST_PINS. The file is sourced in a
+# subshell because its RESAMPLE_SIZES is also the self-test's override variable.
+read_pins() {
+    # shellcheck disable=SC1091
+    PIN_SIZES=$(. "$here/LIST_PINS" && printf '%s' "$RESAMPLE_SIZES") ||
+        usage_error harness "cannot read RESAMPLE_SIZES from oracle/LIST_PINS"
+    # shellcheck disable=SC1091
+    PIN_FILES_SHA256=$(. "$here/LIST_PINS" && printf '%s' "$RESAMPLE_FILES_SHA256") ||
+        usage_error harness "cannot read RESAMPLE_FILES_SHA256 from oracle/LIST_PINS"
+}
+
 # build_resampler: build the example once and set `resampler` to the binary.
 build_resampler() {
     command -v cargo >/dev/null 2>&1 || usage_error harness "cargo is not on PATH"
@@ -67,6 +93,7 @@ build_resampler() {
 # ---------------------------------------------------------------- the driver
 
 run_driver() {
+    read_pins
     mode=$("$here/run.sh" --mode) || exit 2
     manifest=${RESAMPLE_MANIFEST:-$root/tests/corpus/tier1/MANIFEST.tsv}
 
@@ -101,6 +128,13 @@ run_driver() {
     count=$(wc -l <"$W/checked" | tr -d ' ')
     if [ "$count" -ne "$EXPECTED_FILES" ]; then
         echo "resample.sh: reason=file_count got $count checked files, wanted $EXPECTED_FILES" >&2
+        exit 1
+    fi
+    # The count does not say which files ran: a swap of one checked file for another keeps it. The
+    # sorted names are pinned by hash, on the whole set, before RESAMPLE_ONLY narrows it.
+    got_files=$(LC_ALL=C sort "$W/checked" | sha256_stdin)
+    if [ "$got_files" != "$PIN_FILES_SHA256" ]; then
+        echo "resample.sh: reason=list_pin got $got_files wanted $PIN_FILES_SHA256" >&2
         exit 1
     fi
     if [ -n "${RESAMPLE_ONLY:-}" ]; then
@@ -160,6 +194,13 @@ run_driver() {
     wanted=$((files * EXPECTED_SIZES))
     if [ "$comparisons" -ne "$wanted" ]; then
         echo "resample.sh: reason=comparison_count got $comparisons wanted $wanted" >&2
+        exit 1
+    fi
+    # The sizes that ran, from the results, against the pin: a repeated or another size keeps both
+    # counts above.
+    got_sizes=$(awk '{ print $2 }' "$W/results" | sort -n -u | tr '\n' ' ' | sed 's/ $//')
+    if [ "$got_sizes" != "$PIN_SIZES" ]; then
+        echo "resample.sh: reason=size_set got \"$got_sizes\" wanted \"$PIN_SIZES\"" >&2
         exit 1
     fi
 
@@ -253,6 +294,23 @@ run_selftest() {
     case_run resample_size_count_control 0 ok RESAMPLE_ONLY=$GAMMA "RESAMPLE_SIZES=2,9,33,65" --
     case_run resample_size_count 1 comparison_count RESAMPLE_ONLY=$GAMMA "RESAMPLE_SIZES=2,9,33" --
     grep -q 'got 3 wanted 4' "$T/out" || fail "resample_size_count: the message does not give the counts: $(tail -n 2 "$T/out")"
+
+    # The size set: both counts above hold for a repeated size and for another size, so only the
+    # sizes themselves (the pin in oracle/LIST_PINS) can fail them. The control is
+    # resample_size_count_control above.
+    case_run resample_size_repeat 1 size_set RESAMPLE_ONLY=$GAMMA "RESAMPLE_SIZES=2,9,33,33" --
+    grep -q 'got "2 9 33" wanted "2 9 33 65"' "$T/out" || fail "resample_size_repeat: the message does not give the sizes: $(tail -n 2 "$T/out")"
+    case_run resample_size_other 1 size_set RESAMPLE_ONLY=$GAMMA "RESAMPLE_SIZES=2,9,33,64" --
+    grep -q 'got "2 9 33 64" wanted "2 9 33 65"' "$T/out" || fail "resample_size_other: the message does not give the sizes: $(tail -n 2 "$T/out")"
+
+    # The file list: a manifest copy that makes identity_2 not checked and comment_trailing (which
+    # lut-rs accepts and OpenColorIO rejects) checked still leaves 39 files, so only the pin on the
+    # names (oracle/LIST_PINS) can fail it. The control is resample_file_count_control above.
+    awk -F'\t' -v OFS='\t' '$1 == "identity_2.cube" { $5 = "reject swapped" } $1 == "comment_trailing.cube" { $5 = "accept" } { print }' \
+        "$root/tests/corpus/tier1/MANIFEST.tsv" >"$T/manifest-swap.tsv"
+    if cmp -s "$T/manifest-good.tsv" "$T/manifest-swap.tsv"; then fail "resample_file_swap: the swapped manifest equals the good one"; fi
+    case_run resample_file_swap 1 list_pin RESAMPLE_MANIFEST="$T/manifest-swap.tsv" RESAMPLE_ONLY=$GAMMA --
+    if grep -q 'reason=file_count' "$T/out"; then fail "resample_file_swap: the count changed, so the case does not test the pin: $(tail -n 2 "$T/out")"; fi
 
     # A fault name the example does not know is a tool error, not a pass.
     case_run resample_unknown_fault_control 0 ok RESAMPLE_ONLY=tier1/identity_2.cube LUT_RS_ORACLE_FAULT= --

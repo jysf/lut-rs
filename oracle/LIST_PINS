@@ -1,0 +1,39 @@
+# Content pins for the lists the STAGE-006 oracles check (PATCH-004). KEY=value, sourced by sh (a
+# value with spaces is double-quoted), by oracle/resample.sh, oracle/compose.sh and oracle/hald.sh.
+#
+# A count is not a pin: each driver also counts its files, pairs, looks, sizes and levels, but a
+# list edited to another list of the same length keeps every count. These pin the content, and they
+# sit in neither the drivers nor the lists, so an edit to one of those files alone fails.
+# Changing a line means the list changed on purpose: re-read oracle/FINDINGS.md for the oracle, then
+# update the line. Unlike oracle/PINS, a change here does not rebuild the tool image.
+#
+# Each driver compares the hash over the whole list, before its *_ONLY variable narrows it
+# (reason=list_pin, which prints both hashes), and the sizes or levels that actually ran
+# (reason=size_set or reason=level_set). The self-test overrides (RESAMPLE_SIZES, COMPOSE_SIZES,
+# HALD_LEVELS) share names with the sorted size pins below, so the drivers read this file in a
+# subshell.
+
+# oracle/resample.sh: the sizes resampled to, sorted, one space apart.
+RESAMPLE_SIZES="2 9 33 65"
+
+# oracle/resample.sh: sha256 of the names of the 39 files checked (the files the example does not
+# skip), one per line, as `tier1/<name>` or `tier2/<name>` or `tier3/<name>`, sorted with
+# `LC_ALL=C sort`. To recompute, run the driver with this line set to 0: reason=list_pin prints the
+# hash it got.
+RESAMPLE_FILES_SHA256=d099b8ac2ec439f6f1ce629f264914a8945a4e4bd2b1ed0b02126a8f6e5a2fcb
+
+# oracle/compose.sh: the sizes composed to, sorted, one space apart.
+COMPOSE_SIZES="2 9 33 65"
+
+# oracle/compose.sh: sha256 of the pair rows the driver reads, in file order, one `first<TAB>then` per
+# line (comments and blank lines removed):
+#   awk -F'\t' '!/^#/ && NF > 0 { print $1 "\t" $2 }' oracle/compose_pairs.tsv | shasum -a 256
+COMPOSE_PAIRS_SHA256=6bc8584467a1c3557069a9c7e3dab83f92975eb24bad4572b2366bac9de7dfbc
+
+# oracle/hald.sh: the Hald levels, sorted, one space apart.
+HALD_LEVELS="2 3 4 6 8 16"
+
+# oracle/hald.sh: sha256 of the look rows the driver reads (the first column), in file order, one per
+# line (comments and blank lines removed):
+#   awk -F'\t' '!/^#/ && NF > 0 { print $1 }' oracle/hald_looks.tsv | shasum -a 256
+HALD_LOOKS_SHA256=0e420cf4d29f51331d30f18b1073b98e23294515fecfc3ca103343dac7a8adff

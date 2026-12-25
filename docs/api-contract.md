@@ -246,6 +246,20 @@ The three steps are the crate-internal `map`, `cell` and `lerp` in `src/eval.rs`
 reuse them. The same input gives the same bits on x86_64, aarch64 and wasm32: the test
 `eval_digest_is_pinned` holds one 64-bit FNV-1a digest of output bits and runs on all three in CI.
 
+**Finite output.** If every entry of the evaluated tables is at most `1e37` in magnitude, the output is
+finite for every input, NaN and infinities included. That is every table a parse can produce (the reader
+rejects larger magnitudes) and any built table kept under the same limit. The argument: the fractions and
+weights lie in [0, 1], so a tetrahedral channel is a sum of at most four terms, each at most `1e37`, and a
+trilinear channel is three levels of linear steps, each at most twice its larger input (at most `8e37`
+over three levels), against `f32::MAX` of about `3.4e38`. For a shaped cube the bound is on the 3D table's
+entries, since the shaper's output only picks a position. A built table with larger entries can give an
+infinite output: the size-2 table with every entry `f32::MAX` gives `inf` in every channel under
+tetrahedral interpolation at `(0.2, 0.1, 0)` (the test `eval_tetrahedral_overflow_documented` pins that
+input), because the four rounded products can sum past `f32::MAX`. No bound is claimed above `1e37`; the
+evaluation is not changed (DEC-006), and `bake`, `resample` and `compose` report the first such entry as
+`TableError::NonFinite`. The test `eval_finite_at_reader_limit` holds the bound at `1e37` for every
+interpolation.
+
 **Node exactness (measured, SPEC-015).** Output at a grid node is exact only when `s` computes to
 an integer. Otherwise the node coordinate (the value `bake` feeds node `k`, `lo + (hi - lo) * (k / (N - 1))`)
 lands a distance `d` from the node in cell-position units: `d = f` if the cell is `k`, `1 - f` if it
@@ -477,8 +491,9 @@ literal blend are those of "Apply".
   `+ 0.5` is an `f32` addition: for `q` below 1 the sum can round up to 1, so the `f32` just below
   0.5 gives 1, not 0; the rule is the one written above, applied as written.
 - **Saturation.** Output below 0 or above 1 gives 0 or `max`, never a wrap. A non-finite result
-  cannot come from integer input through a finite table (the design probe found none), and the
-  quantiser's rule for one is pinned by a unit test: NaN gives 0, `+inf` gives `max`, `-inf`
+  cannot come from integer input through a table within `1e37` (see "Finite output" under
+  Evaluation; the design probe found none, and a built table near `f32::MAX` can overflow under
+  tetrahedral interpolation), and the quantiser's rule for one is pinned by a unit test: NaN gives 0, `+inf` gives `max`, `-inf`
   gives 0.
 - **The strength ends.** At strength 0 the pixel is not written and the table is not evaluated.
   The round trip `v -> v / max -> * max -> quantise` returns `v` for every `u8` and `u16` value

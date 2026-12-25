@@ -419,3 +419,27 @@ questions:
       0.18 at size 65 and 0.13 at 129, because its 3D table jumps by about 1,000 between neighbours.
       SPEC-032 keeps the brief's API (first's input domain) and states the loss. Reconsider if a real
       use asks for a narrower domain.
+
+  - id: fuzz-compose-256-malloc-limit
+    question: "PATCH-004 item 4 asks the compose fuzz target to reach size 256, but the gate runs every target with -malloc_limit_mb=2 and a size-256 table is one 201 MB allocation; how should the fuzz target cover size 256?"
+    priority: medium
+    status: answered
+    raised_by: claude-sonnet-5-5
+    raised_at: 2026-12-24
+    assigned_to: null
+    notes: |
+      Measured in the PATCH-004 pass: a scratch compose target where a size byte of 17 and an
+      interpolation byte of 0xFF pick 256, run on the input of two all-zero 1D cubes followed by
+      those two bytes with the gate's own flags (`-max_len=65536 -malloc_limit_mb=2
+      -rss_limit_mb=2048 -runs=1`), stops with `libFuzzer: out-of-memory` and exit status 71. The
+      table is 256^3 entries of 12 bytes, 201,326,592 bytes, in one allocation, 96 times the
+      2 MiB single-allocation ceiling that `ci/gates.sh` writes once as FUZZ_MALLOC_LIMIT_MB and
+      that `memory_bound` also checks (toolchain brief, "The ceiling is written once"). So the fuzz
+      half of item 4 cannot be done as written without a gate change (a per-target ceiling, or a
+      second flag), which the patch rules out. The test half is done: `compose_size_256_is_accepted`
+      in tests/compose.rs. The compose fuzz target is left unchanged. Options: (a) leave size 256 to
+      the test and say so in docs/fuzzing.md; (b) a per-target malloc ceiling in ci/gates.sh and
+      fuzz-long.yml for `compose` only, with its own memory_bound case; (c) a lower-memory check
+      path in the target for size 256 (not possible while `compose` itself allocates the table).
+      Answered 2026-12-24 by the user: drop the fuzz half (option a). Size 256 is covered by
+      compose_size_256_is_accepted alone; DEC-014's 2 MiB limit stays, and no DEC is needed.

@@ -29,11 +29,15 @@
 # end of the floor bound. Exactly EXPECTED_LOOKS rows must be listed (reason=look_count), none twice
 # (reason=look_repeat); after the loops the comparisons must number looks x EXPECTED_LEVELS x 2
 # (reason=comparison_count), the identity checks EXPECTED_LEVELS (reason=identity_count) and the
-# distinct levels EXPECTED_LEVELS (reason=level_count).
+# distinct levels EXPECTED_LEVELS (reason=level_count). The lists are also pinned by content in
+# oracle/LIST_PINS (a count is not a pin): the look rows by hash (reason=list_pin, checked after the
+# count and repeat checks and before HALD_ONLY narrows the list) and the levels that ran by value
+# (reason=level_set, checked after the distinct-level count).
 #
 # Exit 0 only if every check passed; 1 for a failed comparison (the compare tool's reason:
-# max_codes, floor_low or floor_high), a failed identity check (reason=identity) or a count
-# mismatch; 2 for a usage or tool error. The tools come from oracle/run.sh, so ORACLE_MODE (native,
+# max_codes, floor_low or floor_high), a failed identity check (reason=identity), a count
+# mismatch, a hash of the look rows other than HALD_LOOKS_SHA256 (reason=list_pin) or a set of
+# levels that ran other than HALD_LEVELS (reason=level_set); 2 for a usage or tool error. The tools come from oracle/run.sh, so ORACLE_MODE (native,
 # the default, or container) picks where ffmpeg runs; the example always runs on the host with
 # cargo. In container mode the working files are under a directory mounted with ORACLE_MOUNT.
 #
@@ -43,7 +47,9 @@
 #   HALD_ONLY            check only these row numbers (1-based, separated by spaces or commas), after
 #                        the look count and repeat checks on the whole list
 #   HALD_FFMPEG_FAULT    `trilinear`: the driver asks hald-apply for trilinear when tetrahedral is
-#                        wanted (read here, not in oracle.py, so it works in container mode too)
+#                        wanted (read here, not in oracle.py, so it works in container mode too;
+#                        oracle/run.sh removes it before running oracle.py or a tool in host and
+#                        native mode, and the container never receives it, so a read there never sees it)
 # LUT_RS_ORACLE_FAULT selects a fault inside the example (see examples/oracle_hald.rs).
 
 set -eu
@@ -51,6 +57,16 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
 self=$here/hald.sh
+
+# sha256_stdin: the sha256 of standard input, 64 hex digits. The same two tools in the same order as
+# sha256_of in oracle/native.sh, which cannot be sourced (it runs commands when it is read).
+sha256_stdin() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | cut -d' ' -f1
+    else
+        shasum -a 256 | cut -d' ' -f1
+    fi
+}
 
 # The number of listed looks. A different count means the list was edited (or damaged), and the
 # measurements would silently cover another set.
@@ -77,6 +93,17 @@ usage_error() {
     exit 2
 }
 
+# read_pins: PIN_LEVELS and PIN_LOOKS_SHA256 from oracle/LIST_PINS. The file is sourced in a
+# subshell because its HALD_LEVELS is also the self-test's override variable.
+read_pins() {
+    # shellcheck disable=SC1091
+    PIN_LEVELS=$(. "$here/LIST_PINS" && printf '%s' "$HALD_LEVELS") ||
+        usage_error harness "cannot read HALD_LEVELS from oracle/LIST_PINS"
+    # shellcheck disable=SC1091
+    PIN_LOOKS_SHA256=$(. "$here/LIST_PINS" && printf '%s' "$HALD_LOOKS_SHA256") ||
+        usage_error harness "cannot read HALD_LOOKS_SHA256 from oracle/LIST_PINS"
+}
+
 # ---------------------------------------------------------------- the driver
 
 # build_tool: build the example once and set `haldtool` to the binary.
@@ -89,6 +116,7 @@ build_tool() {
 }
 
 run_driver() {
+    read_pins
     mode=$("$here/run.sh" --mode) || exit 2
     looks=${HALD_LOOKS:-$here/hald_looks.tsv}
 
@@ -105,6 +133,13 @@ run_driver() {
     repeated=$(sort "$W/list" | uniq -d | head -n 1)
     if [ -n "$repeated" ]; then
         echo "hald.sh: reason=look_repeat $repeated is listed twice" >&2
+        exit 1
+    fi
+    # The count and the repeat check do not say which looks ran: a row replaced by another keeps
+    # both. The rows are pinned by hash, on the whole list, before HALD_ONLY narrows it.
+    got_looks=$(sha256_stdin <"$W/list")
+    if [ "$got_looks" != "$PIN_LOOKS_SHA256" ]; then
+        echo "hald.sh: reason=list_pin got $got_looks wanted $PIN_LOOKS_SHA256" >&2
         exit 1
     fi
     if [ -n "${HALD_ONLY:-}" ]; then
@@ -215,6 +250,12 @@ run_driver() {
     distinct=$(awk '{ print $2 }' "$W/results" | sort -u | wc -l | tr -d ' ')
     if [ "$distinct" -ne "$EXPECTED_LEVELS" ]; then
         echo "hald.sh: reason=level_count got $distinct wanted $EXPECTED_LEVELS" >&2
+        exit 1
+    fi
+    # The levels that ran, from the results, against the pin: another sixth level keeps every count.
+    got_levels=$(awk '{ print $2 }' "$W/results" | sort -n -u | tr '\n' ' ' | sed 's/ $//')
+    if [ "$got_levels" != "$PIN_LEVELS" ]; then
+        echo "hald.sh: reason=level_set got \"$got_levels\" wanted \"$PIN_LEVELS\"" >&2
         exit 1
     fi
 
@@ -344,6 +385,14 @@ run_selftest() {
     case_run hald_look_repeat 1 look_repeat HALD_LOOKS="$T/looks-repeat.tsv" HALD_ONLY=$ROW_GAMMA --
     grep -q 'tier1/gamma2_17.cube' "$T/out" || fail "hald_look_repeat: the message does not name the repeated row: $(tail -n 2 "$T/out")"
 
+    # The look list: row 10 replaced by tier1/number_1e37.cube (the row the list held before
+    # e812e87) keeps the count of 10 and repeats nothing, so only the pin on the rows
+    # (oracle/LIST_PINS) can fail it. The control is hald_look_control above.
+    { sed '$d' "$T/looks-good.tsv"; echo tier1/number_1e37.cube; } >"$T/looks-substitute.tsv"
+    if cmp -s "$T/looks-good.tsv" "$T/looks-substitute.tsv"; then fail "hald_look_substitute: the substitute list equals the good one"; fi
+    case_run hald_look_substitute 1 list_pin HALD_LOOKS="$T/looks-substitute.tsv" HALD_ONLY=$ROW_GAMMA --
+    if grep -Eq 'reason=look_count|reason=look_repeat' "$T/out"; then fail "hald_look_substitute: a count check fired, so the case does not test the pin: $(tail -n 2 "$T/out")"; fi
+
     # The level counts: five of six levels pass every comparison they make, so only the count of
     # comparisons fails it; a repeated level passes that count, so only the count of distinct levels
     # fails it.
@@ -352,6 +401,11 @@ run_selftest() {
     grep -q 'got 10 wanted 12' "$T/out" || fail "hald_level_count: the message does not give the counts: $(tail -n 2 "$T/out")"
     case_run hald_level_repeat 1 level_count HALD_ONLY=$ROW_GAMMA HALD_LEVELS=2,3,4,6,8,8 --
     grep -q 'got 5 wanted 6' "$T/out" || fail "hald_level_repeat: the message does not give the counts: $(tail -n 2 "$T/out")"
+
+    # Another sixth level keeps every count, so only the levels themselves (oracle/LIST_PINS) can
+    # fail it. The control is hald_level_control above.
+    case_run hald_level_other 1 level_set HALD_ONLY=$ROW_GAMMA HALD_LEVELS=2,3,4,6,8,15 --
+    grep -q 'got "2 3 4 6 8 15" wanted "2 3 4 6 8 16"' "$T/out" || fail "hald_level_other: the message does not give the levels: $(tail -n 2 "$T/out")"
 
     # A fault name the example does not know is a tool error, not a pass.
     case_run hald_unknown_fault_control 0 ok HALD_ONLY=$ROW_GAMMA LUT_RS_ORACLE_FAULT= --
