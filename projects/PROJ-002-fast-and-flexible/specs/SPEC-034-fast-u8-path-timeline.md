@@ -8,6 +8,6 @@ Cycle prompts live in `prompts/SPEC-034-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-25
-- [?] **build** — prompt: `prompts/SPEC-034-build.md` — stopped at step 4: M3 is not caught by T1 (no corpus D3 or Shaped table has per-channel-different domains, so green's and blue's tables coincide); T1, T2, T3 and the fast path are done and green
+- [~] **build** — prompt: `prompts/SPEC-034-build.md` — stopped at step 4 (M3 not caught by T1, equivalent on the corpus); spec amended 2026-12-25 to name T3a, T3b and T2 as its catchers; resumed at M4
 - [ ] **verify** — prompt: pending (waiting on build)
 - [ ] **ship** — prompt: pending (waiting on verify)

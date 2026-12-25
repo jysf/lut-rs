@@ -294,7 +294,7 @@ in the handback; write and run them before the first verify round, signal
 |---|---|
 | M1: `x[v] = f32::from(v) * (1.0 / 255.0)` | T1 (probe 6: 34 of 232 cases on the host), T3a |
 | M2: `at[c][v]` one cell up, capped at `n - 2` | T1, T3a |
-| M3: green's fraction read from blue's table | T1, T3a |
+| M3: green's fraction read from blue's table | T3a (table-build reading), T3b, T2; not T1 (amended at build, 2026-12-25) |
 | M4: the shaper skipped in the `Shaped` tables | T1 (the 5 shaped tables), T3a |
 | M5: the `D1` byte table built with `s = 1` whatever the strength | T1 (`Uniform(0.37)`), T3a |
 | M6: the `D1` byte table used under a per-pixel slice | T1 (per-pixel cycle), T3b |
@@ -304,7 +304,11 @@ in the handback; write and run them before the first verify round, signal
 
 M8 is equivalent on every corpus table: their entries are finite and `y - x` stays finite, so
 `x + 0 * (y - x)` is `x` and quantises back to `v`. Only a table that overflows shows it, which is
-why T3b has one. The fallback of `interpolate` (`None`) cannot be reached, so no test can tell its
+why T3b has one. M3 is equivalent on the corpus too: every accepted `D3` and `Shaped` table has
+the same domain on all three channels, so green's and blue's cell tables hold the same values
+(the corpus files with uneven domains are rejected). T3a, T3b and T2 use a different domain per
+channel, which is why they catch it and T1 cannot; the build found this at step 4 and the
+architect accepted those three as its catchers. The fallback of `interpolate` (`None`) cannot be reached, so no test can tell its
 value; it stays the value `Cube::eval` uses. Reordering the products in a blend or a weighted sum
 is not listed: the order of IEEE multiplication of non-NaN operands does not change a result
 (design checklist line 10); a change of grouping does, and the fast path calls the same
