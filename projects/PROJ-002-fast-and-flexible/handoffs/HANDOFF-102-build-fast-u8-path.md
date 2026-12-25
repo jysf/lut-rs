@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-25
-  status: rejected                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-034
@@ -46,7 +46,7 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: blocked                  # completed | blocked | rejected
+  status: completed                # completed | blocked | rejected
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
@@ -56,8 +56,8 @@ handback:
   duration_minutes: null
   branch: feat/spec-034-fast-u8-path
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: "Stopped at step 4 (nearest wrong behaviours): M3 is not caught by T1; see Handback. Steps 1 to 3 done, steps 5 to 8 not started. tokens_total left for the orchestrator to re-sum."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-25               # YYYY-MM-DD
+  notes: "Build complete after the architect amended M3 (spec commit 5f11d4e): M3 is caught by T3a (table-build reading), T3b and T2, not T1. tokens_total is left for the orchestrator to re-sum from the transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -177,27 +177,27 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** `feat/spec-034-fast-u8-path`, pushed, no PR.
-- **STOPPED at step 4.** The spec's STOP rule: a nearest wrong behaviour is not caught by the test the spec names.
-  M3 (green's fraction read from blue's table) passes T1 with `mismatches=0` in both readings
-  (lookup `look(&cells.f[2], g)` in the pixel loop; table build `f[1] = locate_channel(2, ..)`):
-  no D3 or Shaped corpus table has per-channel-different domains (only `D1`/`D3` rows with DOMAIN
-  keywords are `domain_*`, `keyword_after_data` and `green_to_white`, all with the same bounds on every
-  channel), so the green and blue tables hold the same values. T3a (build reading) and T3b and T2
-  (both readings) do catch it, on non-unit per-channel domains. Architect decision needed: accept
-  T3a/T3b/T2 as M3's catchers, or add a per-channel-domain table to T1.
-- **Commits:** 431c72d test: T1, T2 and the gate wiring; 090642d refactor; 6501a76 test: fast_u8 tables and T3 (stub `apply`); 4b09972 feat: fast path.
-- **T1/T2/T3 on the general path first:** 431c72d ran `U8_EXHAUSTIVE tables=58 cases=348 pixels=5838471168 mismatches=0` (T1 19.8 s total incl. build, test body 18.38 s threaded), T2 green, with `apply_u8` still the general path; 6501a76 ran T3a/T3b green with the module's `apply` a stub calling `apply_samples`.
-- **After the fast path:** same T1 line, 16.60 s threaded (12 threads, host M4 Pro). Refactor commit: `just gates` green, 8:17 total, digests unchanged.
-- **Mutants run so far (T1 = release `apply_u8_exhaustive`, lib = `fast_u8` unit tests, T2 = `apply_u8_sample_every_layout`):**
-  M1: T1 mismatches (e.g. `invert_17 Tetrahedral PerPixel: first pixel 1588 gave [127,128,128], wanted [128,128,128]`), T3a `x[3]`, T2 `pixel 906 sample 2 gave 66 wanted 65`.
-  M2: T1 (`gamma2_17 ... first pixel 0 gave [1,1,1], wanted [0,0,0]`), T3a `at[0][0]`, T2 `gave 24 wanted 0`.
-  M3: NOT caught by T1; T3b `Rgb Trilinear Uniform(1.0)`, T2 `pixel 0 sample 0 gave 94 wanted 79`; table-build variant also T3a `f[1][1]`.
-  M4 to M9: not run.
-- **Not done:** M4 to M9, bench (merge base worktree at the scratchpad `base` is built and the pre-change gate line took 13.4 s), docs, DEC-006 sentence, gates after the fast path, validate, decisions-index.
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-034-fast-u8-path`, pushed, no PR (the design PR comes first).
+- **Completed at:** 2026-12-25
+- **All acceptance criteria met?** yes on the host; CI per-CPU bench figures and the CI `bench` job come at ship.
+- **Commits** (after de797d3): 431c72d test (T1, T2, gate wiring, `just u8-exhaustive`); 090642d refactor (`locate_channel`, `interpolate`, `eval_channel`); 6501a76 test (fast_u8 tables, T3, stub `apply`); 4b09972 feat (fast path); 4bb73ac chore (stopped at M3); 5f11d4e design (architect's amendment); then T3b overflow pixel, the inline-hint perf fix, and the docs commit (see `git log`).
+- **T1 to T3 green on the general path first:** at 431c72d `apply_u8` was still the general path, and T1 gave `U8_EXHAUSTIVE tables=58 cases=348 pixels=5838471168 mismatches=0` (18.38 s test body, threaded) with T2 `apply_u8_sample_every_layout` green; at 6501a76 T3a and T3b were green with the module's `apply` a stub calling `apply_samples`.
+- **T1 with the fast path:** the same last line, 16.60 s threaded on the host (12 threads, Apple M4 Pro). Final tree: whole release `test` gate line (`--lib` and six test binaries, incl. T1) 36.9 s warm; before (merge base, no T1, cold compile) 13.4 s.
+- **Nearest wrong behaviours** (scratch edits, each restored; T1 = release `apply_u8_exhaustive`, T2 = `apply_u8_sample_every_layout`, lib = `fast_u8` unit tests):
+  - M1: T1 (`invert_17 Tetrahedral PerPixel: first pixel 1588 ... gave [127,128,128], wanted [128,128,128]`), T3a (`x[3]`), T2 (`pixel 906 sample 2 gave 66 wanted 65`).
+  - M2: T1 (`gamma2_17 Tetrahedral PerPixel: first pixel 0 ... gave [1,1,1], wanted [0,0,0]`), T3a (`at[0][0]`), T2 (`gave 24 wanted 0`).
+  - M3: caught by T3a (table-build reading: `f[1][1]`), T3b (`Rgb Trilinear Uniform(1.0)`) and T2 (`pixel 0 sample 0 gave 94 wanted 79`); T1 passes it, as the architect's amendment (spec commit 5f11d4e) records: no D3 or Shaped corpus table has per-channel-different domains, so green's and blue's tables coincide. The lookup reading (`look(&cells.f[2], g)`) is caught by T3b and T2 only.
+  - M4: T1 (`shaper_ranges Tetrahedral PerPixel: first pixel 0 gave [0,0,0], wanted [64,64,64]`), T3a (`f[0][0]`), T2 (`gave 0 wanted 71`).
+  - M5 (in `d1`, byte table built with `s = 1`): T1 (`input_range_1d Trilinear Uniform(0.37): first pixel 0 gave [64,64,64], wanted [24,24,24]`), T3b (`Rgb Trilinear Uniform(0.37)`), T2 (`gave 255 wanted 142`). T3a does not catch this edit: it calls `Curves::build` with its own `s`; the spec names T3a for M5.
+  - M6: T1 (`input_range_1d Trilinear PerPixel: first pixel 2 gave [65,64,64], wanted [25,24,24]`), T3b (`Rgb Trilinear PerPixel(...)`), T2 (`gave 240 wanted 184`).
+  - M7: T2 (`Bgra Trilinear pixel 1 sample 0 gave 29 wanted 58`), T3b (`Bgra Trilinear Uniform(1.0)`); T1 passes (Rgb only), as the spec says.
+  - M8: T3b only (`Rgb Tetrahedral Uniform(0.0)`), after T3b was given a size-2 all-`f32::MAX` table over [0,1] x [0,2] x [0,1] and the pixel [51, 51, 0] (maps to (0.2, 0.1, 0.0), where PATCH-004 overflows) planted first in every buffer: with a random-pixel-only T3b and a unit-style domain no pixel overflowed and M8 passed. T1 and T2 pass it.
+  - M9: T1 (`blank_lines Tetrahedral PerPixel: first pixel 3 gave [0,0,0], wanted [3,0,0]`), T3b (`Rgb Trilinear PerPixel(...)`), T2 (`pixel 1 sample 0 gave 0 wanted 55`).
+- **Bench** (host, Apple M4 Pro, `cd bench && cargo run --release --locked -- run`, alternating; both u8 lines with digests):
+  - `main` (de797d3) run 1: `tetrahedral_u8_rgb` 92.724 `0x0d0116f1d1ab0c3e`, `trilinear_u8_rgb` 38.343 `0x993e868c46c0a7c1`; run 2: 91.836 and 37.977, same digests.
+  - Branch run 1: `tetrahedral_u8_rgb` 137.794 `0x0d0116f1d1ab0c3e`, `trilinear_u8_rgb` 45.713 `0x993e868c46c0a7c1`; run 2: 136.152 and 44.498, same digests.
+  - Every other digest unchanged; u16 and f32 paths within 4% of `main` (tetrahedral `f32`: 113.7 and 120.8 against 115.3 and 116.2).
+- **Gates:** `just gates` green on the final tree (fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny, zero-deps, package, docs, agents; no SKIP), and green after the refactor commit (8:17). `just validate` ok (39 artifacts), `just decisions-index --check` ok (15 decisions). Not run here: the fuzz and CI `bench` jobs, the `gates-selftest`.
 
 ### Cost self-report
 
@@ -215,7 +215,12 @@ transcribes it via `just handback-sync`, it does not estimate it.
 - **New decisions emitted:**
   - `DEC-NNN` — <title> (if any)
 - **Deviations from spec:**
-  - [list]
+  - T3 could not precede the refactor (it needs `locate_channel` and `eval_channel`): order was T1 and T2, refactor, T3 with a stub `apply`, fast path.
+  - Items widened to `pub(crate)`: in `src/apply.rs` `Layout::channels`, `Layout::is_bgr`, `clamp_strength`, `blend`, `check`, `Cube::apply_samples` and the `Sample` trait; in `src/model/lut3d.rs` `Lut3d::locate`.
+  - Beyond the spec: `#[inline]` and `#[inline(always)]` hints on `Lut3d::eval`, `locate`, `interpolate`, `tetrahedral_at`, `corners`, `locate_channel`, a private `place` helper, and `Lut1d::eval_channel`, and one arm per interpolation in `Lut3d::eval`. The refactor alone had cut `apply_u16` and `apply_f32` tetrahedral by about 25% on the host (inlining of the shared loops moved; no bit moved); the hints restore them. Putting `#[inline]` on `eval::trilinear` brought the loss back, so those stay unhinted.
+  - T3b: an overflow table with the domain [0,1] x [0,2] x [0,1] and a planted pixel replaces the plain all-`f32::MAX` table (see M8).
+  - M5 is caught by T1, T3b and T2 as an edit in `d1`, not by T3a.
+  - The spec's `task.cycle` and `task.blocked` were not touched (only the timeline and this handoff are in scope); `tokens_total` is null for the orchestrator to re-sum.
 - **Follow-up work identified:**
   - [any new specs that should be added to the stage's backlog]
 

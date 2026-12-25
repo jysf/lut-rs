@@ -8,6 +8,6 @@ Cycle prompts live in `prompts/SPEC-034-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-25
-- [~] **build** — prompt: `prompts/SPEC-034-build.md` — stopped at step 4 (M3 not caught by T1, equivalent on the corpus); spec amended 2026-12-25 to name T3a, T3b and T2 as its catchers; resumed at M4
+- [x] **build** — prompt: `prompts/SPEC-034-build.md` — completed 2026-12-25; branch `feat/spec-034-fast-u8-path`, M3 per the architect's amendment; gates green; u8 bench 1.49x and 1.19x on the host
 - [ ] **verify** — prompt: pending (waiting on build)
 - [ ] **ship** — prompt: pending (waiting on verify)
