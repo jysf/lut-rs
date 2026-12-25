@@ -688,8 +688,9 @@ writing the handoff:
    [`harness-red-end-to-end`]
 5. **Pinned lists.** Pin a list against an independent source (the brief's
    table, a sidecar), or loop its red case over every member; a literal in the
-   same file does not catch a consistent edit of list and pin.
-   [`pinned-list-same-file`]
+   same file does not catch a consistent edit of list and pin. A count is not a
+   pin: check each row's content against its source, or loop a red case over
+   every row. [`pinned-list-same-file`, `hald-oracle-coverage`]
 6. **Where a case can run.** Say which red cases only the container or CI can
    show, and which need the network; probe each network claim with a seeded
    cache. [`selftest-host-cannot-show-strict-red`, `probe-network-claims`]
@@ -711,6 +712,11 @@ writing the handoff:
    covers every member of a set (any packaged path, any header form, every rule a
    session needs), list the members from a probe or the tool's documentation and
    give each a case, or narrow the claim. [`general-claim-one-member-test`]
+12. **Figures come from what was measured.** A bound's stated range is exactly
+   the range the probe swept. A figure in rustdoc, the contract or `FINDINGS.md`
+   is copied from a pin or a named run. An oracle's figure is the maximum over
+   every platform its jobs run on, from a probe on each before the figure is
+   pinned. [`bound-stated-beyond-sweep`]
 
 ### During **build** (implementer reads this)
 
