@@ -14,6 +14,7 @@ src/encoding.rs
 src/error.rs
 src/eval.rs
 src/gpu.rs
+src/hald.rs
 src/lib.rs
 src/model/cube.rs
 src/model/domain.rs

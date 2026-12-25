@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-23
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-033
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 17604367            # REAL combined count — what cost-audit reads
+  estimated_usd: 3.14              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 67
+  branch: feat/spec-033-lut-from-hald
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-23         # YYYY-MM-DD
+  notes: "Re-summed by the orchestrator from the builder transcript (claude-sonnet-5-5, 89 messages: 178 input, 255,512 cache-write, 17,271,014 cache-read, 77,663 output); 67 min from the harness. Every stated figure held on this host; no STOP. Gates 12 of 12, gates-selftest 86 passed (0 failed, 0 skipped), oracle 132 of 132."
+  synced_at: 2026-12-23
 ---
 
 # HANDOFF-096: `lut_from_hald` (build)
@@ -147,74 +147,106 @@ to every ffmpeg command that writes a file, or it waits on an overwrite prompt.
 ## Return Criteria — how to hand back
 
 **Completing this handoff means filling in the `handback:` front-matter block
-above AND the `## Handback` section below.** An unfilled handback is an
-incomplete cycle, and `just handback-sync` will tell the orchestrator so.
-
-On success:
-1. Fill the `handback:` front-matter — **including a real `tokens_total`**.
-2. Fill the `## Handback` section (the reflection is part of it, not optional).
-3. Set `handoff.status` → `completed` and `handback.status` → `completed`.
-4. Push the branch; do not open the PR. Return a short report in your final message.
-
-If you cannot complete the task:
-1. Fill the `## Handback` section with what was done and what blocked you.
-2. Set `handoff.status` → `rejected`, `handback.status` → `blocked`.
-3. **Still report your token usage** — blocked work costs money too.
-4. Set the spec's `task.blocked: true` and add a question to
-   `/guidance/questions.yaml`.
-
----
-
-## Handback
-
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
+above AND the `## Handback
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-033-lut-from-hald`, pushed; no PR opened (as asked).
+- **Completed at:** 2026-12-23
+- **All acceptance criteria met?** yes, except the two that only CI can show: the 10-minute `fuzz-derived` run and the oracle on `ubuntu`, `macos-15` and the container (the figures here are this host's: aarch64 macOS, ffmpeg 9.0.2 native).
+- **Commits** (oldest first, over `6aca51f`):
+  - `6417d51` test: `tests/hald.rs`, T1 to T6 and T1b, before the function.
+  - `9dbb328` feat: `lut_from_hald`, `HaldError`; T6 digest pinned.
+  - `53e5c79` feat: fuzz target, `[[bin]]`, CI lists, `gate_wasm_test --test hald`, `ci/package-files.txt`.
+  - `c68771c` test: `oracle/hald.sh` self-test cases (stub driver), look list, the two `oracle.py` subcommands, `examples/oracle_hald.rs`.
+  - `ae8e6bf` feat: `oracle/hald.sh` driver and the `oracle.yml` steps and paths.
+  - `b09faf1` docs: DEC-006 bullet, api-contract, FINDINGS, fuzzing.md, CHANGELOG, brief line.
+  - the handback commit after these.
+
+### Red evidence
+
+- **Tests before the function:** `cargo test --test hald` at `6417d51` fails to compile, `E0432: no lut_from_hald in the root` and `no HaldError in the root` (recorded in that commit's message).
+- **Oracle cases before the script:** `c68771c` holds the 19 self-test cases and a stub driver that prints `HALD stub` and exits 0. `sh oracle/hald.sh --selftest` stops at the first case: `FAIL hald_control: no reason=ok: HALD stub`, rc=1. With a scratch copy in which a failed case printed and went on, all 19 cases failed (exit code 0 where 1 or 2 was wanted, no `reason=`, no `HALD` summary, no counts in the message). The copy was deleted.
+
+### Nearest wrong behaviours (scratch edits of `src/hald.rs`, each restored; every one caught, none a compile error)
+
+| Edit | Failing tests |
+|---|---|
+| blue fastest | T1, T1b, T5, T6 |
+| image read transposed (`x*W + y`) | T1, T1b, T5, T6 |
+| clamp to [0, 1] | T1, T5, T6 |
+| scale by 0.5, and by 65535/65536 | T1, T1b, T5, T6 |
+| `-0.0` written as `0.0` | T1, T5 |
+| domain `[0, 2]` | T1, T1b, T5 |
+| size `W`, size `L` | T1, T1b, T5, T6 |
+| count checked before the level | T2 |
+| non-finite scan before the level | T2, T3 |
+| limits 1 to 16, limits 2 to 17 | T2 |
+| non-finite scan before the count | T3 |
+| `expected` as floats (`3 * L^6`) | T3 |
+| `expected` as `L^3`, as `L^4` | T1, T1b, T3, T4, T5, T6 |
+| channels scanned before pixels | T4 |
+| the last non-finite instead of the first | T4 |
+| `index` in floats | T4 |
+
+(The script is `scratchpad/mut.py`; it is not in the repository.)
+
+### Pinned digest and the allocate-first fault
+
+- **T6 digest:** `0x5E3F_0834_D926_2A45` (`HALD_DIGEST`), computed once on aarch64 macOS; CI on x86_64 and wasm32 is still to confirm it. The wasm32 run of `tests/hald.rs` (6 tests, T1b excluded) passes locally in debug and release under `wasmtime`; the digest holds there.
+- **Allocate-first fault (probe 6):** with `vec![[0.0; 3]; level^6]` placed before the count check, `FUZZ_TARGETS=lut_from_hald FUZZ_SECONDS=60 sh ci/gates.sh fuzz` crashes within the minute: `ERROR: libFuzzer: out-of-memory (malloc(35831808))` (level 12, a 1-byte input), rc=1. Restored; the crash artifact was deleted.
+- **60-second fuzz run:** `FUZZ_TARGETS=lut_from_hald FUZZ_SECONDS=60 sh ci/gates.sh fuzz`: `Done 198684 runs in 61 second(s)`, 3,257 exec/s, peak RSS 385 MB, 335 units added to the corpus, no crash, memory bound and lock check clean, rc=0.
+
+### Oracle (native, macOS arm64, ffmpeg 9.0.2)
+
+- **`./oracle/hald.sh`, last line (rc=0, 1 minute 26 seconds):**
+  `HALD looks=11 levels=6 comparisons=132 pass=132 identity=6 identity_worst=1.0000 worst_low=-0.015084 worst_high=1.020335 worst_look=tier1/out_of_range.cube worst_level=16 worst_interp=tetrahedral`
+  Every comparison has max 1 code; worst low is `out_of_range` at level 2 and worst high `out_of_range` at level 16, both tetrahedral: the probe's figures to the digit. Identity worst per level: 0, 0.875, 0, 0.857, 1.0, 0 at levels 2, 3, 4, 6, 8, 16.
+- **`--selftest`, all 19 cases pass, 18 seconds:**
+  - `hald_control` (rows 1 and 8): exit 0, `reason=ok`, `looks=2 levels=6 comparisons=24 pass=24 identity=6`, the summary's worst low and high equal the floor lines' text.
+  - `hald_swap`, `hald_transpose`, `hald_interp` (row 8): each exit 1, `reason=max_codes`; control `hald_swap_control` exit 0.
+  - `hald_scale`: exit 1, `reason=floor_low`, the u16 line still `reason=ok`, no `max_codes`.
+  - `hald_ffmpeg_interp`: exit 1, `reason=max_codes`.
+  - `hald_bump_over` (0.06): exit 1, `reason=floor_high`; `hald_bump_under` (0.03): exit 0.
+  - `hald_identity_swap`: exit 1, `reason=identity`; control exit 0.
+  - `hald_look_count`: exit 1, `reason=look_count`, `got 10 wanted 11`; `hald_look_repeat`: exit 1, `reason=look_repeat`, names `tier1/gamma2_17.cube`; control exit 0.
+  - `hald_level_count`: exit 1, `reason=comparison_count`, `got 10 wanted 12`; `hald_level_repeat`: exit 1, `reason=level_count`, `got 5 wanted 6`; control exit 0.
+  - `hald_unknown_fault`: exit 2, `reason=harness`; control exit 0.
+
+### Checks
+
+- `just gates`: all 12 gates pass (fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny, zero-deps, package, docs, agents). `tests/hald.rs`: 7 tests native, 6 on wasm32 (debug and release); the rustdoc example passes.
+- `just validate` (35 artifacts valid) and `just decisions-index --check` (15 decisions) pass.
+- `REQUIRE_ALL=1 just gates-selftest`, once at the end, logged: `gates-selftest: 86 passed, 0 failed, 0 skipped` (about 1 hour 5 minutes).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 17,604,367 (basis `transcript`, re-summed by the orchestrator), about $3.14, 67 minutes.
+- **Estimated USD:** null
+- **Duration (minutes):** about 150, mostly the 65-minute gates self-test and the full gates run.
+- **Source of the number:** none available inside the session.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none (the DEC-006 Hald bullet is the one the spec names).
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The fuzz target's count mode for an exact or off-by-one count at a level outside 2 to 7 falls to the next mode repeatedly (so to a zero count), and the flag is its own byte after the count bytes. The spec says "the next mode" and "one flag bit" without fixing these.
+  - `oracle_hald identity` allows 1e-9 above one code (the target `k * 65535 / (N - 1)` is an `f64`; level 8's worst is exactly 1.0).
+  - `hald-apply` prints the graph it ran but `hald.sh` does not assert the interpolation in it (the `HALD_FFMPEG_FAULT` fault changes it on purpose); the interpolation is a required, validated argument of `hald-apply` instead.
+  - `docs/fuzzing.md` said "six targets" above a seven-row table; it now says eight, with the new row.
+  - FINDINGS quotes this host's figures; the CI platform maxima are to be added when the oracle jobs have run.
+- **Follow-up work identified:** add the `gate fuzz (derived tables ...)` ruleset note already in `docs/fuzzing.md`; fill the CI per-platform Hald worst and the T6 cross-platform confirmation after the first CI run.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The fuzz target's "next mode" and "one flag bit" (which byte), and what `reason` the hald-apply graph check should carry given `HALD_FFMPEG_FAULT`. Nothing blocked.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The shell-sandbox note about `eval` (toolchain brief) did not come up; the self-test log is the only large artifact of the cycle.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the 65-minute self-test earlier, in a separate worktree, so docs and the handback could be written while it runs.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — none

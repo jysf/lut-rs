@@ -17,8 +17,8 @@
 #   FUZZ_TOOLCHAIN   toolchain the `fuzz` gate runs on (default nightly-2026-07-11, DEC-014).
 #   FUZZ_SECONDS     seconds each fuzz target runs (default 600, DEC-010).
 #   FUZZ_TARGETS     the fuzz targets to run (default: parse parse_structured parse_write_parse eval
-#                    apply; `resample` and `compose` run in the second CI job, `fuzz-derived`, with
-#                    FUZZ_TARGETS='resample compose'); the gate self-test narrows it to show one target red.
+#                    apply; `resample`, `compose` and `lut_from_hald` run in the second CI job, `fuzz-derived`, with
+#                    FUZZ_TARGETS='resample compose lut_from_hald'); the gate self-test narrows it to show one target red.
 #   FUZZ_STATS       (fuzz) a file that gets one record of key=value lines per target, written
 #                    even when the target crashes; FUZZ_CHUNK (default 1) numbers the chunk of a
 #                    long run it belongs to. Unset, the gate runs and prints as it always has.
@@ -95,12 +95,12 @@ gate_wasm_test() {
     printf 'runner: wasmtime %s\n' "$(wasmtime --version)"
     run cargo test --locked --target wasm32-wasip1
     # The apply digests and the resample tests also cover optimised wasm code (SPEC-019, SPEC-020, SPEC-031).
-    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int --test resample --test compose
+    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int --test resample --test compose --test hald
 }
 
 # The fuzz targets (DEC-010, DEC-014): `parse`, `parse_structured`, `parse_write_parse` (SPEC-011),
-# `eval` (SPEC-016) and `apply` (SPEC-020); `resample` (SPEC-031) and `compose` (SPEC-032) run in the second CI job with
-# FUZZ_TARGETS='resample compose'. Each runs for FUZZ_SECONDS under the limits
+# `eval` (SPEC-016) and `apply` (SPEC-020); `resample` (SPEC-031), `compose` (SPEC-032) and `lut_from_hald` (SPEC-033) run in the second CI job with
+# FUZZ_TARGETS='resample compose lut_from_hald'. Each runs for FUZZ_SECONDS under the limits
 # DEC-014 records, seeded from the tier-1 corpus, then the memory bound is measured, and last
 # fuzz/Cargo.lock must be byte-identical to what it was before the gate ran.
 # The names and bytes of the read-only seed corpus, as one checksum line.

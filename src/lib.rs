@@ -107,6 +107,7 @@ mod encoding;
 mod error;
 mod eval;
 mod gpu;
+mod hald;
 mod model;
 mod parse;
 mod write;
@@ -114,8 +115,9 @@ mod write;
 pub use apply::{Apply, Layout, Strength};
 pub use compose::compose;
 pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
-pub use error::{ApplyError, DomainError, F16Overflow, SizeError, TableError};
+pub use error::{ApplyError, DomainError, F16Overflow, HaldError, SizeError, TableError};
 pub use eval::Interp;
+pub use hald::lut_from_hald;
 pub use model::{Body, Cube, Dialect, Domain, Lut1d, Lut3d, VideoRange};
 pub use parse::{
     NumberError, ParseError, ParseErrorKind, ParseOptions, Parsed, Warning, WarningKind, parse,

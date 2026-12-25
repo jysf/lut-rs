@@ -206,3 +206,58 @@ impl fmt::Display for F16Overflow {
 }
 
 impl core::error::Error for F16Overflow {}
+
+/// A Hald image's pixels were rejected by [`lut_from_hald`](crate::lut_from_hald).
+///
+/// Checks run in this order: the level, then the pixel count (both before anything is
+/// allocated), then the first non-finite value in pixel order, then channel order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HaldError {
+    /// The level is below `min` or above `max` (both inclusive limits).
+    Level {
+        /// The requested level.
+        level: u16,
+        /// The smallest accepted level.
+        min: u16,
+        /// The largest accepted level.
+        max: u16,
+    },
+    /// The image does not hold `level^6` pixels.
+    Length {
+        /// The number of pixels the level implies.
+        expected: usize,
+        /// The number of pixels supplied.
+        found: usize,
+    },
+    /// A pixel holds NaN or infinity.
+    NonFinite {
+        /// Index of the pixel (a pixel is one `[f32; 3]`, not one float).
+        index: usize,
+        /// The offending channel: 0, 1 or 2.
+        channel: u8,
+    },
+}
+
+impl fmt::Display for HaldError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Level { level, min, max } => write!(
+                f,
+                "Hald level {level} is outside the supported range {min} to {max}"
+            ),
+            Self::Length { expected, found } => {
+                write!(
+                    f,
+                    "Hald image has {found} pixels but {expected} are required"
+                )
+            }
+            Self::NonFinite { index, channel } => write!(
+                f,
+                "Hald pixel {index} has a non-finite value in channel {channel}"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for HaldError {}

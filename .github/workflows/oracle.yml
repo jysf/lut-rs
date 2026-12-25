@@ -13,7 +13,7 @@ name: oracle
 # Both jobs also run the per-sample OpenColorIO check (oracle/per_sample.sh, SPEC-017): 512 points per
 # accepted corpus file, lut-rs from examples/oracle_samples.rs on the runner's Rust toolchain,
 # OpenColorIO from the job's mode. So `src/**`, the example and Cargo.toml are triggers too.
-# They run the resample check (oracle/resample.sh, SPEC-031) and the compose check (oracle/compose.sh, SPEC-032) after it. They also run the whole-image ffmpeg check (oracle/per_image.sh, SPEC-020): one 256 by 256 image
+# They run the resample check (oracle/resample.sh, SPEC-031) and the compose check (oracle/compose.sh, SPEC-032) and the Hald check (oracle/hald.sh, SPEC-033) after it. They also run the whole-image ffmpeg check (oracle/per_image.sh, SPEC-020): one 256 by 256 image
 # through lut-rs (examples/oracle_image.rs) and ffmpeg, for both interpolations, with the bound of
 # DEC-009's ffmpeg row.
 #
@@ -33,6 +33,7 @@ on:
       - "examples/oracle_image.rs"
       - "examples/oracle_resample.rs"
       - "examples/oracle_compose.rs"
+      - "examples/oracle_hald.rs"
       - "Cargo.toml"
       - ".github/workflows/oracle.yml"
 
@@ -104,8 +105,13 @@ jobs:
         if: always()
         run: ./tests/corpus/fetch_selftest.sh
 
+      # The runner image's own stable can be left half-updated after a new stable release; rustup
+      # then stops on a file conflict ("detected conflict: 'bin/cargo-clippy'"), and every later
+      # cargo step retries and fails the same way. Removing it first makes the install clean.
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       # lut-rs against OpenColorIO, sample by sample (SPEC-017). Prints one ORACLE line per file and
       # the PERSAMPLE summary; exits 1 if any file is over the bound.
@@ -138,6 +144,16 @@ jobs:
       - name: Show the compose check red against its faults
         if: always()
         run: ./oracle/compose.sh --selftest
+
+      # lut-rs `lut_from_hald` against ffmpeg's `haldclut` (SPEC-033): 10 looks at levels 2, 3, 4, 6, 8
+      # and 16, both interpolations, within DEC-009's ffmpeg row, and the identity image at each
+      # level. Prints a HALD summary line.
+      - name: Check lut_from_hald against ffmpeg haldclut, every listed look
+        run: ./oracle/hald.sh
+
+      - name: Show the Hald check red against its faults
+        if: always()
+        run: ./oracle/hald.sh --selftest
 
       # lut-rs against ffmpeg, whole image (SPEC-020). Prints one line per file and the PERIMAGE
       # summary; exits 1 if a file is outside the bound or an excluded file now behaves differently.
@@ -196,8 +212,13 @@ jobs:
         if: always()
         run: ./tests/corpus/fetch_selftest.sh
 
+      # The runner image's own stable can be left half-updated after a new stable release; rustup
+      # then stops on a file conflict ("detected conflict: 'bin/cargo-clippy'"), and every later
+      # cargo step retries and fails the same way. Removing it first makes the install clean.
       - name: Install Rust (stable, as pinned by rust-toolchain.toml)
-        run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
+        run: |
+          rustup toolchain uninstall stable || true
+          rustup toolchain install stable --profile minimal -c rustfmt -c clippy -t wasm32-unknown-unknown
 
       # lut-rs against OpenColorIO, sample by sample (SPEC-017). Prints one ORACLE line per file and
       # the PERSAMPLE summary; exits 1 if any file is over the bound.
@@ -230,6 +251,16 @@ jobs:
       - name: Show the compose check red against its faults
         if: always()
         run: ./oracle/compose.sh --selftest
+
+      # lut-rs `lut_from_hald` against ffmpeg's `haldclut` (SPEC-033): 10 looks at levels 2, 3, 4, 6, 8
+      # and 16, both interpolations, within DEC-009's ffmpeg row, and the identity image at each
+      # level. Prints a HALD summary line.
+      - name: Check lut_from_hald against ffmpeg haldclut, every listed look
+        run: ./oracle/hald.sh
+
+      - name: Show the Hald check red against its faults
+        if: always()
+        run: ./oracle/hald.sh --selftest
 
       # lut-rs against ffmpeg, whole image (SPEC-020). Prints one line per file and the PERIMAGE
       # summary; exits 1 if a file is outside the bound or an excluded file now behaves differently.

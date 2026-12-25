@@ -699,9 +699,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-20
-    last_touched: 2026-12-20
+    last_touched: 2026-12-24
     raised_by: claude
-    notes: "N=1. Candidate rule: quote an oracle's worst as the maximum over every platform and run, never as a per-platform property."
+    notes: "N=1. Candidate rule: quote an oracle's worst as the maximum over every platform and run, never as a per-platform property. N=2 (SPEC-033): ffmpeg 9.0.2 on x86_64 made a different Hald image of number_1e37 than on aarch64 (floor fail at level 8, found in CI after an aarch64-only design probe), and macOS and Linux builds of the same ffmpeg differ on 74 of 120 per-comparison lines by up to about 0.003. Extended rule: run a design probe on every oracle platform before pinning its figures."
   - id: prose-figure-not-from-pin
     type: lesson
     summary: "Loss and agreement figures written in rustdoc, api-contract and FINDINGS drifted from the pinned test values and the CI runs (0.07 where the T4 pin is 0.060; 0.97 where the [lo, 1] pins reach 0.957; one host's oracle worst where the spec asked for every platform)."
@@ -710,9 +710,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-22
-    last_touched: 2026-12-22
+    last_touched: 2026-12-24
     raised_by: claude
-    notes: "N=1 as its own signal (related to bound-stated-beyond-sweep and oracle-worst-varies-by-runner, which are N=1 each). Candidate rule: at build, every figure in prose is copied from a pin or a named CI run, and the verify greps each against its source."
+    notes: "N=1 as its own signal (related to bound-stated-beyond-sweep and oracle-worst-varies-by-runner, which are N=1 each). Candidate rule: at build, every figure in prose is copied from a pin or a named CI run, and the verify greps each against its source. N=2 (SPEC-033, verify round 2): the orchestrator wrote in FINDINGS that the Hald comparison did not vary by platform, from the summary line alone (the per-comparison lines differ on 74 of 120), and quoted 125 of 132 as x86_64 against aarch64 when it was x86_64 against macOS."
   - id: compose-oracle-coverage
     type: process-debt
     summary: "SPEC-032 left four gaps that nothing catches: oracle/compose_pairs.tsv is pinned by row count not content (a repeated row passes), no test or fuzz input uses size 256, no OCIO pair has a shaped then or is 1D then 1D, and the affine 'under 4e-7' figure is not pinned."
@@ -724,3 +724,25 @@ signals:
     last_touched: 2026-12-22
     raised_by: claude
     notes: "Fix: a duplicate-row check or a checksum of the pair rows with a self-test case; size 256 in T2's Ok cases and in the fuzz target's size range; add shaper_3d as then and a 1D then 1D pair if OCIO agrees within 1e-6. Also: the oracle jobs on the container and macos-15 take about 18.5 of 30 minutes after compose."
+  - id: hald-oracle-coverage
+    type: process-debt
+    summary: "SPEC-033 left gaps that nothing catches on a native run: oracle/hald_looks.tsv is pinned by row count, not content, the levels by count, and a HALD_FFMPEG_FAULT read in oracle.py again is caught only by the CI container job; src/hald.rs has an unreachable `_ =>` arm."
+    evidence: "SPEC-033 verify rounds 1 and 2 (HANDOFF-097, HANDOFF-099): number_1e37 in place of row 10 gives exit 0 and pass=120 on aarch64 (only x86_64 CI fails it); the fault read in oracle.py passes 21 of 21 natively; a look dropped after the count check is not caught."
+    bar: "fix in the next spec or patch that touches oracle/hald.sh, with compose-oracle-coverage and resample-oracle-size-pin"
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-24
+    last_touched: 2026-12-24
+    raised_by: claude
+    notes: "Fix: a checksum or content check of the look rows and the level list with a self-test case each; a native self-test case for the driver-side fault hook; remove the unreachable arm. Same class as compose-oracle-coverage (rows pinned by count)."
+  - id: runner-stable-half-updated
+    type: process-debt
+    summary: "After the 1.101.0 stable release, the ubuntu-24.04-arm and macos-15 runner images' own stable was half-updated: rustup toolchain install stopped on a file conflict and every later cargo step failed. oracle.yml now uninstalls stable first; ci.yml's 20 install lines do not."
+    evidence: "SPEC-033: oracle runs 51642972917 (and rerun), 51648618561 and 51655454129 failed at Install Rust ('detected conflict: bin/cargo-clippy' on arm, 'lib/rustlib/manifest-rustc-aarch64-apple-darwin' on macOS); x86_64 once. Fixed in oracle.yml at 0e617dd; run 51674815517 green on all four jobs."
+    bar: "apply to ci.yml the next time any ci.yml job fails the same way, or in the stage-close patch"
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-24
+    last_touched: 2026-12-24
+    raised_by: claude
+    notes: "The step is `rustup toolchain uninstall stable || true` before `rustup toolchain install stable ...`. ci.yml's arm jobs passed with the same command, so the conflict depends on the runner's state."
