@@ -674,12 +674,12 @@ signals:
     summary: "A numeric bound was written for a wider range than the design probe and the test swept, and its measured margin was quoted from the test's sizes, not the stated range."
     evidence: "SPEC-031: the refinement bound was first stated for every size - 1 multiple of N - 1 (verify round 1 measured C 182 at size 256 against 128); narrowed to k 2 to 4, size <= 129, its margin was quoted as 61.67 from T3's sizes 2 to 33, while verify round 2 swept N 2 to 64 and found C 120."
     bar: "N=3 same-outcome"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-20
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "N=1. Candidate rule for the design checklist: a bound's stated range is exactly the range the probe swept, and its measured figure comes from that whole range. SPEC-032 (compose) states error bounds too; watch it there. Stage-close STAGE-006 2026-12-24: proposed for merging, with oracle-worst-varies-by-runner and prose-figure-not-from-pin, into one lesson at N=5 over three specs (SPEC-031 twice, SPEC-032, SPEC-033 twice) and codified as AGENTS.md section 15 design checklist line 12; waits for the user's approval. SPEC-032 applied this one (its loss sweep covers the stated sizes)."
+    notes: "N=1. Candidate rule for the design checklist: a bound's stated range is exactly the range the probe swept, and its measured figure comes from that whole range. SPEC-032 (compose) states error bounds too; watch it there. Stage-close STAGE-006 2026-12-24: proposed for merging, with oracle-worst-varies-by-runner and prose-figure-not-from-pin, into one lesson at N=5 over three specs (SPEC-031 twice, SPEC-032, SPEC-033 twice) and codified as AGENTS.md section 15 design checklist line 12; waits for the user's approval. SPEC-032 applied this one (its loss sweep covers the stated sizes). Codified 2026-12-24 on the user's approval: merged with oracle-worst-varies-by-runner and prose-figure-not-from-pin (N=5 over SPEC-031, SPEC-032 and SPEC-033) and codified as AGENTS.md section 15 design checklist line 12."
   - id: resample-oracle-size-pin
     type: process-debt
     summary: "oracle/resample.sh counts comparisons (files x 4 sizes) but not which sizes ran: a size list of 2 9 33 33 (65 replaced by a repeat) passes, and the self-test does not catch it."
@@ -690,29 +690,29 @@ signals:
     first_flagged: 2026-12-20
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "Fix: count distinct sizes and require 65 in the default run, with a self-test case for the repeat. Also open from SPEC-031: the fuzz target list lives in two places (ci.yml and fuzz-long.yml); a random table near N 37 to 43 in T3 would test the bound where its margin is smallest (C about 120 of 128). Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (oracle list pins by content, with compose-oracle-coverage and hald-oracle-coverage)."
+    notes: "Fix: count distinct sizes and require 65 in the default run, with a self-test case for the repeat. Also open from SPEC-031: the fuzz target list lives in two places (ci.yml and fuzz-long.yml); a random table near N 37 to 43 in T3 would test the bound where its margin is smallest (C about 120 of 128). Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (oracle list pins by content, with compose-oracle-coverage and hald-oracle-coverage). 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004."
   - id: oracle-worst-varies-by-runner
     type: lesson
     summary: "An OCIO oracle's worst error on x86_64 changed between CI runs (5.07e-7, then 6.56e-7) with the same OCIO version, so a per-platform figure written from one run was wrong."
     evidence: "SPEC-031: round-1 and round-2 x86_64 native oracle jobs differ; lut-rs output is bit-identical across platforms (T6), so the difference is OCIO on different runner CPUs. Docs now quote the maximum over every run."
     bar: "N=3 same-outcome"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-20
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "N=1. Candidate rule: quote an oracle's worst as the maximum over every platform and run, never as a per-platform property. N=2 (SPEC-033): ffmpeg 9.0.2 on x86_64 made a different Hald image of number_1e37 than on aarch64 (floor fail at level 8, found in CI after an aarch64-only design probe), and macOS and Linux builds of the same ffmpeg differ on 74 of 120 per-comparison lines by up to about 0.003. Extended rule: run a design probe on every oracle platform before pinning its figures. Stage-close STAGE-006 2026-12-24: proposed for merging with bound-stated-beyond-sweep and prose-figure-not-from-pin and codifying as section 15 line 12 (see bound-stated-beyond-sweep); waits for the user's approval."
+    notes: "N=1. Candidate rule: quote an oracle's worst as the maximum over every platform and run, never as a per-platform property. N=2 (SPEC-033): ffmpeg 9.0.2 on x86_64 made a different Hald image of number_1e37 than on aarch64 (floor fail at level 8, found in CI after an aarch64-only design probe), and macOS and Linux builds of the same ffmpeg differ on 74 of 120 per-comparison lines by up to about 0.003. Extended rule: run a design probe on every oracle platform before pinning its figures. Stage-close STAGE-006 2026-12-24: proposed for merging with bound-stated-beyond-sweep and prose-figure-not-from-pin and codifying as section 15 line 12 (see bound-stated-beyond-sweep); waits for the user's approval. Codified 2026-12-24 on the user's approval: merged into bound-stated-beyond-sweep; AGENTS.md section 15 design checklist line 12."
   - id: prose-figure-not-from-pin
     type: lesson
     summary: "Loss and agreement figures written in rustdoc, api-contract and FINDINGS drifted from the pinned test values and the CI runs (0.07 where the T4 pin is 0.060; 0.97 where the [lo, 1] pins reach 0.957; one host's oracle worst where the spec asked for every platform)."
     evidence: "SPEC-032 verify (HANDOFF-095): all three punch-list items were prose figures; code and tests were right. SPEC-031 had the same class twice (a bound stated beyond its sweep, a per-runner oracle worst)."
     bar: "N=3 same-outcome"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-22
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "N=1 as its own signal (related to bound-stated-beyond-sweep and oracle-worst-varies-by-runner, which are N=1 each). Candidate rule: at build, every figure in prose is copied from a pin or a named CI run, and the verify greps each against its source. N=2 (SPEC-033, verify round 2): the orchestrator wrote in FINDINGS that the Hald comparison did not vary by platform, from the summary line alone (the per-comparison lines differ on 74 of 120), and quoted 125 of 132 as x86_64 against aarch64 when it was x86_64 against macOS. Stage-close STAGE-006 2026-12-24: proposed for merging with bound-stated-beyond-sweep and oracle-worst-varies-by-runner and codifying as section 15 line 12 (see bound-stated-beyond-sweep); waits for the user's approval."
+    notes: "N=1 as its own signal (related to bound-stated-beyond-sweep and oracle-worst-varies-by-runner, which are N=1 each). Candidate rule: at build, every figure in prose is copied from a pin or a named CI run, and the verify greps each against its source. N=2 (SPEC-033, verify round 2): the orchestrator wrote in FINDINGS that the Hald comparison did not vary by platform, from the summary line alone (the per-comparison lines differ on 74 of 120), and quoted 125 of 132 as x86_64 against aarch64 when it was x86_64 against macOS. Stage-close STAGE-006 2026-12-24: proposed for merging with bound-stated-beyond-sweep and oracle-worst-varies-by-runner and codifying as section 15 line 12 (see bound-stated-beyond-sweep); waits for the user's approval. Codified 2026-12-24 on the user's approval: merged into bound-stated-beyond-sweep; AGENTS.md section 15 design checklist line 12."
   - id: compose-oracle-coverage
     type: process-debt
     summary: "SPEC-032 left four gaps that nothing catches: oracle/compose_pairs.tsv is pinned by row count not content (a repeated row passes), no test or fuzz input uses size 256, no OCIO pair has a shaped then or is 1D then 1D, and the affine 'under 4e-7' figure is not pinned."
@@ -723,7 +723,7 @@ signals:
     first_flagged: 2026-12-22
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "Fix: a duplicate-row check or a checksum of the pair rows with a self-test case; size 256 in T2's Ok cases and in the fuzz target's size range; add shaper_3d as then and a 1D then 1D pair if OCIO agrees within 1e-6. Also: the oracle jobs on the container and macos-15 take about 18.5 of 30 minutes after compose. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (the pair rows pinned by content; size 256 in T2 and the fuzz size range). The shaped-then and 1D-then-1D OCIO pairs and the affine figure's pin go with it if OCIO agrees within 1e-6, else they are recorded as not checked."
+    notes: "Fix: a duplicate-row check or a checksum of the pair rows with a self-test case; size 256 in T2's Ok cases and in the fuzz target's size range; add shaper_3d as then and a 1D then 1D pair if OCIO agrees within 1e-6. Also: the oracle jobs on the container and macos-15 take about 18.5 of 30 minutes after compose. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (the pair rows pinned by content; size 256 in T2 and the fuzz size range). The shaped-then and 1D-then-1D OCIO pairs and the affine figure's pin go with it if OCIO agrees within 1e-6, else they are recorded as not checked. 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004."
   - id: hald-oracle-coverage
     type: process-debt
     summary: "SPEC-033 left gaps that nothing catches on a native run: oracle/hald_looks.tsv is pinned by row count, not content, the levels by count, and a HALD_FFMPEG_FAULT read in oracle.py again is caught only by the CI container job; src/hald.rs has an unreachable `_ =>` arm."
@@ -734,7 +734,7 @@ signals:
     first_flagged: 2026-12-24
     last_touched: 2026-12-24
     raised_by: claude
-    notes: "Fix: a checksum or content check of the look rows and the level list with a self-test case each; a native self-test case for the driver-side fault hook; remove the unreachable arm. Same class as compose-oracle-coverage (rows pinned by count). Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (look rows and levels pinned by content; a native self-test case for the driver-side fault hook; the unreachable arm removed)."
+    notes: "Fix: a checksum or content check of the look rows and the level list with a self-test case each; a native self-test case for the driver-side fault hook; remove the unreachable arm. Same class as compose-oracle-coverage (rows pinned by count). Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004 (look rows and levels pinned by content; a native self-test case for the driver-side fault hook; the unreachable arm removed). 2026-12-24: the rule (a count is not a pin) is codified in AGENTS.md section 15 design checklist line 5; this list's fix stays open for PATCH-004."
   - id: runner-stable-half-updated
     type: process-debt
     summary: "After the 1.101.0 stable release, the ubuntu-24.04-arm and macos-15 runner images' own stable was half-updated: rustup toolchain install stopped on a file conflict and every later cargo step failed. oracle.yml now uninstalls stable first; ci.yml's 20 install lines do not."
