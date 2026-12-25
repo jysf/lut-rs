@@ -54,7 +54,7 @@ pub struct Apply<'m> {
 
 impl Layout {
     /// Samples per pixel: 3 or 4.
-    fn channels(self) -> u8 {
+    pub(crate) fn channels(self) -> u8 {
         match self {
             Layout::Rgb => 3,
             Layout::Rgba | Layout::Bgra => 4,
@@ -62,7 +62,7 @@ impl Layout {
     }
 
     /// Whether the first three samples are B, G, R rather than R, G, B.
-    fn is_bgr(self) -> bool {
+    pub(crate) fn is_bgr(self) -> bool {
         match self {
             Layout::Rgb | Layout::Rgba => false,
             Layout::Bgra => true,
@@ -74,7 +74,7 @@ impl Layout {
 /// become 0, anything at or above 1 (so `+inf` too) becomes 1, everything else is kept.
 ///
 /// The comparisons are written out because `f32::clamp` passes a NaN through.
-fn clamp_strength(s: f32) -> f32 {
+pub(crate) fn clamp_strength(s: f32) -> f32 {
     if s.is_nan() || s <= 0.0 {
         0.0
     } else if s >= 1.0 {
@@ -88,13 +88,13 @@ fn clamp_strength(s: f32) -> f32 {
 ///
 /// `x + (s * (y - x))`, in that order and never fused, except at the two ends, which are
 /// exact: the formula alone misses `y` at `s = 1` on wide-range input.
-fn blend(x: f32, y: f32, s: f32) -> f32 {
+pub(crate) fn blend(x: f32, y: f32, s: f32) -> f32 {
     if s == 1.0 { y } else { x + (s * (y - x)) }
 }
 
 /// The two checks of every `apply_*` (DEC-006), in this order and before any write: the
 /// buffer length (`Length`), then the per-pixel slice length (`StrengthLength`).
-fn check<T>(px: &[T], layout: Layout, opts: &Apply<'_>) -> Result<(), ApplyError> {
+pub(crate) fn check<T>(px: &[T], layout: Layout, opts: &Apply<'_>) -> Result<(), ApplyError> {
     let channels = layout.channels();
     let whole = px.chunks_exact(usize::from(channels));
     if !whole.remainder().is_empty() {
@@ -155,7 +155,7 @@ impl Cube {
     }
 
     /// The loop of every `apply_*`: the checks, then each pixel through [`Cube::apply_pixel`].
-    fn apply_samples<T: Sample>(
+    pub(crate) fn apply_samples<T: Sample>(
         &self,
         px: &mut [T],
         layout: Layout,
@@ -268,7 +268,7 @@ impl Cube {
 
 /// A sample type of an interleaved buffer: `f32`, `u16` or `u8`. Private: the public surface
 /// is the three `apply_*` methods.
-trait Sample: Copy {
+pub(crate) trait Sample: Copy {
     /// The sample as the `f32` the cube is evaluated on.
     fn load(self) -> f32;
     /// The result of the blend, as a sample.

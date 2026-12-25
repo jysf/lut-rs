@@ -205,7 +205,7 @@ impl Lut3d {
 
     /// Maps each channel through its own domain bounds and places it in a cell: the cell's low
     /// corner and the fractions inside it (the steps both interpolations share).
-    fn locate(&self, rgb: [f32; 3]) -> ([u32; 3], [f32; 3]) {
+    pub(crate) fn locate(&self, rgb: [f32; 3]) -> ([u32; 3], [f32; 3]) {
         let [r, g, b] = rgb;
         let (ir, fr) = self.locate_channel(0, r);
         let (ig, fg) = self.locate_channel(1, g);
