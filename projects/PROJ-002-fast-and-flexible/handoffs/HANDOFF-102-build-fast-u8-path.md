@@ -51,7 +51,7 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: 15850035               # REAL combined count — what cost-audit reads
+  tokens_total: 16622592               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
   branch: feat/spec-034-fast-u8-path
@@ -205,15 +205,15 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 16,622,592, re-summed by the orchestrator from the builder transcript (three runs: the build, the resumed build, and the reflection at ship)
+- **Estimated USD:** 4.15
+- **Duration (minutes):** 34 (harness)
+- **Source of the number:** harness transcript, re-summed by the orchestrator
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none. The inline hints could merit a DEC (a performance constraint on source layout, found by measurement), but they change no behaviour and are recorded in `docs/benchmarks.md`; the architect may decide.
 - **Deviations from spec:**
   - T3 could not precede the refactor (it needs `locate_channel` and `eval_channel`): order was T1 and T2, refactor, T3 with a stub `apply`, fast path.
   - Items widened to `pub(crate)`: in `src/apply.rs` `Layout::channels`, `Layout::is_bgr`, `clamp_strength`, `blend`, `check`, `Cube::apply_samples` and the `Sample` trait; in `src/model/lut3d.rs` `Lut3d::locate`.
@@ -222,18 +222,18 @@ transcribes it via `just handback-sync`, it does not estimate it.
   - M5 is caught by T1, T3b and T2 as an edit in `d1`, not by T3a.
   - The spec's `task.cycle` and `task.blocked` were not touched (only the timeline and this handoff are in scope); `tokens_total` is null for the orchestrator to re-sum.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - A guard against inlining drift: the same-job bench gate catches it only at CI; a note in the toolchain brief that any change to `Lut3d::eval` or the `eval` steps needs a host bench of the u16 and f32 paths. SPEC-035 and SPEC-036 should measure `apply_u16` and `apply_f32` before and after their own refactors.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The M3 row: T1 was named as a catcher, but no corpus D3 or Shaped table has per-channel-different domains, so it cannot catch it; this stopped the build for an architect decision. Also the M8 test: a plain all-`f32::MAX` table did not overflow on random pixels, and the spec did not give the PATCH-004 pixel in `u8` terms.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — A performance constraint: the refactor alone made `apply_u16` and `apply_f32` about 25% slower through inlining, and the spec said the bench gate only after the fast path. A line on measuring the other paths after the refactor commit would have found it at once.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the host bench right after the refactor commit, before writing the fast path, and probe the corpus for per-channel domains and the overflow pixel when running the first mutants, not at M3 and M8.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -241,7 +241,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

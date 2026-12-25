@@ -218,6 +218,14 @@ impl Lut3d {
 
     /// The one definition of the step: map `x` through the bounds `lo` and `hi`, then place it in
     /// a cell of an axis of `n` nodes.
+    //
+    // Inlining (SPEC-034): `place`, `locate`, `interpolate` and `tetrahedral_at` are
+    // `#[inline(always)]`, and `eval`, `locate_channel`, `corners` and `Lut1d::eval_channel` are
+    // `#[inline]`, because giving the general and `u8` paths one definition of each step otherwise
+    // left them out of the `apply_*` loops: `tetrahedral_u16_rgb` and `tetrahedral_f32_rgb` fell
+    // about 25% on the host. `eval::trilinear` stays unhinted: hinting it brought the loss back.
+    // The bench gate is what checks this; see docs/benchmarks.md "After SPEC-034" before changing
+    // any of these hints.
     #[inline(always)]
     fn place(x: f32, lo: f32, hi: f32, n: u32) -> (u32, f32) {
         eval::cell(eval::map(x, lo, hi), n)

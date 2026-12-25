@@ -226,17 +226,32 @@ inlining of the shared `apply_*` loops: `tetrahedral_u16_rgb` and `tetrahedral_f
 25% on the host (a 10% loss fails the gate). Inline hints on the evaluation steps and one arm per
 interpolation in `Lut3d::eval` restored them; the figures below are after that.
 
-Host figures only (Apple M4 Pro, release, `cd bench && cargo run --release --locked -- run`), four
-runs alternating the merge base (`de797d3`, identical to `main` in code) and the branch, MP/s:
+Host figures (Apple M4 Pro, release, `cd bench && cargo run --release --locked -- run`), from the
+independent verify (HANDOFF-103): two runs each on clean worktrees of the merge base (`de797d3`,
+identical to `main` in code) and the branch (`ac37aa9`), alternated, MP/s. Every digest was the same on
+all four runs.
 
 | Path | `main` run 1 | `main` run 2 | SPEC-034 run 1 | SPEC-034 run 2 | Ratio (run 1, run 2) |
 |---|---|---|---|---|---|
-| `tetrahedral_u8_rgb` | 92.7 | 91.8 | 137.8 | 136.2 | 1.49, 1.48 |
-| `trilinear_u8_rgb` | 38.3 | 38.0 | 45.7 | 44.5 | 1.19, 1.17 |
-| `tetrahedral_u16_rgb` | 96.8 | 96.0 | 96.1 | 95.8 | 0.99, 1.00 |
-| `tetrahedral_f32_rgb` | 113.7 | 120.8 | 115.3 | 116.2 | 1.01, 0.96 |
-| `trilinear_u16_rgb` | 38.8 | 38.6 | 38.8 | 38.6 | 1.00, 1.00 |
-| `trilinear_f32_rgb` | 42.8 | 42.9 | 43.6 | 43.2 | 1.02, 1.01 |
+| `tetrahedral_u8_rgb` | 92.2 | 91.3 | 133.8 | 134.9 | 1.45, 1.48 |
+| `trilinear_u8_rgb` | 37.5 | 37.9 | 44.9 | 44.6 | 1.20, 1.18 |
+| `tetrahedral_u16_rgb` | 94.8 | 94.5 | 96.2 | 95.8 | 1.01, 1.01 |
+| `tetrahedral_f32_rgb` | 117.1 | 116.2 | 117.4 | 116.8 | 1.00, 1.01 |
+| `trilinear_u16_rgb` | 38.1 | 37.9 | 37.9 | 38.1 | 0.99, 1.01 |
+| `trilinear_f32_rgb` | 42.2 | 42.5 | 42.7 | 42.4 | 1.01, 1.00 |
 
-The CI per-CPU figures (job ids, head over base per path) are added at ship from the pull request's
-`bench` jobs.
+CI, the pull request's same-job A/B `bench` jobs (head over base, run 51859830430 on #172, base
+`9266bff`, the merge of the design PR, identical in code to `de797d3`); both passed the gate:
+
+| Path | x86_64, AMD EPYC 9V45 (job 160332136187) | aarch64, Neoverse-N2 (job 160332136183) |
+|---|---|---|
+| `tetrahedral_u8_rgb` | 1.743 | 1.397 |
+| `trilinear_u8_rgb` | 1.094 | 1.051 |
+| `tetrahedral_u16_rgb` | 1.024 | 0.969 |
+| `trilinear_u16_rgb` | 1.000 | 0.965 |
+| `tetrahedral_f32_rgb` | 1.005 | 0.966 |
+| `trilinear_f32_rgb` | 0.997 | 0.964 |
+
+On aarch64 every `u16` and `f32` path ran about 3.5% slower with no change to its own code: inside the
+gate's 10%, but consistent across the four paths. It is the cost of the shared definitions under that
+CPU's inlining, and the margin a later change to `src/model/lut3d.rs` has left there.
