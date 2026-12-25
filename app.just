@@ -92,3 +92,8 @@ write-oracle *args:
 # 4.19 billion values, release build, all cores. Not part of `cargo test` or CI.
 write-exhaustive:
     cargo test --release --locked --test write roundtrip_digits_every_f32 -- --ignored --nocapture
+
+# Every u8 RGB input for every accepted corpus table, apply_u8 against apply_f32 and the
+# quantiser (SPEC-034): 348 cases, release build, all cores. Also run by `ci/gates.sh test`.
+u8-exhaustive:
+    cargo test --release --locked --test apply_u8_exhaustive -- --nocapture

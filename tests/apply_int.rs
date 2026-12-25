@@ -326,6 +326,22 @@ fn apply_u8_equals_f32_then_quantise_all_values() {
     assert!(total > 100_000, "only {total}");
 }
 
+/// A sample of 2^24 for every layout (SPEC-034): `apply_u8` is exhaustive on `Rgb` for the corpus
+/// (`tests/apply_u8_exhaustive.rs`); here the test cubes go through every layout and strength
+/// case, on 4,096 pixels spread over the whole input space.
+#[test]
+fn apply_u8_sample_every_layout() {
+    // 40,503 is odd, so the 4,096 products are distinct modulo 2^24.
+    let pixels: Vec<[u32; 3]> = (0..4_096u32)
+        .map(|k| {
+            let p = k.wrapping_mul(40_503) & 0x00FF_FFFF;
+            [p & 255, (p >> 8) & 255, p >> 16]
+        })
+        .collect();
+    let total = run_matrix::<u8>(&pixels, &|i| ((i * 37 + 11) & 255) as u32, "u8 sample");
+    assert!(total > 100_000, "only {total}");
+}
+
 #[test]
 fn apply_u16_equals_f32_then_quantise_random() {
     let mut rng = XorShift(0x1357_9BDF_2468_ACE1);
