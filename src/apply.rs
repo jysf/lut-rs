@@ -262,7 +262,7 @@ impl Cube {
         layout: Layout,
         opts: &Apply<'_>,
     ) -> Result<(), ApplyError> {
-        self.apply_samples(px, layout, opts)
+        crate::fast_u8::apply(self, px, layout, opts)
     }
 }
 

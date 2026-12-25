@@ -7,11 +7,10 @@
 //! blend and the quantiser), in the same order, so the result is the general path's bit for bit
 //! (DEC-006); `tests/apply_u8_exhaustive.rs` checks it on all 2^24 RGB inputs for every accepted
 //! corpus table.
-#![allow(dead_code, reason = "stub until the fast loop lands")]
 
-use crate::apply::{Apply, Layout, Sample};
+use crate::apply::{Apply, Layout, Sample, Strength, blend, check, clamp_strength};
 use crate::error::ApplyError;
-use crate::model::{Cube, Lut1d, Lut3d};
+use crate::model::{Body, Cube, Lut1d, Lut3d};
 
 /// The 3D steps' tables: for each channel and each sample value, the cell's low index and the
 /// fraction inside it.
@@ -52,15 +51,15 @@ impl Cells {
 }
 
 /// A `D1` body's tables: `y`, each channel's output for each sample value, and `out`, the
-/// quantised blend of `y` into the input at one strength.
+/// quantised blend of `y` into the input at one strength (all 0 when no strength is given).
 struct Curves {
     y: [[f32; 256]; 3],
     out: [[u8; 256]; 3],
 }
 
 impl Curves {
-    /// The tables of `lut` with the clamped strength `s` for `out`.
-    fn build(lut: &Lut1d, x: &[f32; 256], s: f32) -> Curves {
+    /// The tables of `lut`, with `out` for the clamped strength `s` if there is one.
+    fn build(lut: &Lut1d, x: &[f32; 256], s: Option<f32>) -> Curves {
         let mut curves = Curves {
             y: [[0.0; 256]; 3],
             out: [[0; 256]; 3],
@@ -69,21 +68,158 @@ impl Curves {
         for (c, (y, out)) in channels {
             for ((&x, y), out) in x.iter().zip(y.iter_mut()).zip(out.iter_mut()) {
                 *y = lut.eval_channel(c, x);
-                *out = <u8 as Sample>::store(crate::apply::blend(x, *y, s));
+                if let Some(s) = s {
+                    *out = <u8 as Sample>::store(blend(x, *y, s));
+                }
             }
         }
         curves
     }
 }
 
-/// `Cube::apply_u8`.
+/// The entry of a 256-entry table for a sample value. A `u8` is always in range, so the default
+/// is never returned; `get` keeps the lookup free of a panic path.
+fn look<T: Copy + Default>(table: &[T; 256], v: u8) -> T {
+    table.get(usize::from(v)).copied().unwrap_or_default()
+}
+
+/// One pixel, as `Cube::apply_pixel`: the colour samples are `chunk`'s first three (read as
+/// B, G, R for `Bgra`), a pixel with clamped strength 0 is left alone, and samples past the third
+/// are never read or written. `pixel` maps the colour in R, G, B order and the strength to the
+/// result in the same order.
+fn one(chunk: &mut [u8], bgr: bool, s: f32, pixel: &impl Fn([u8; 3], f32) -> [u8; 3]) {
+    if s == 0.0 {
+        return;
+    }
+    let Some([c0, c1, c2]) = chunk.first_chunk_mut::<3>() else {
+        return;
+    };
+    let (r, b) = if bgr { (c2, c0) } else { (c0, c2) };
+    let [out_r, out_g, out_b] = pixel([*r, *c1, *b], s);
+    *r = out_r;
+    *c1 = out_g;
+    *b = out_b;
+}
+
+/// The loop of `Cube::apply_samples`, over `u8` pixels, with the per-pixel work in `pixel`.
+fn run(
+    px: &mut [u8],
+    layout: Layout,
+    strength: Strength<'_>,
+    pixel: impl Fn([u8; 3], f32) -> [u8; 3],
+) {
+    let step = usize::from(layout.channels());
+    let bgr = layout.is_bgr();
+    let chunks = px.chunks_exact_mut(step);
+    match strength {
+        Strength::Uniform(s) => {
+            let s = clamp_strength(s);
+            for chunk in chunks {
+                one(chunk, bgr, s, &pixel);
+            }
+        }
+        Strength::PerPixel(m) => {
+            for (chunk, &s) in chunks.zip(m) {
+                one(chunk, bgr, clamp_strength(s), &pixel);
+            }
+        }
+    }
+}
+
+/// `Cube::apply_u8`: the checks, the tables, then the pixels.
 pub(crate) fn apply(
     cube: &Cube,
     px: &mut [u8],
     layout: Layout,
     opts: &Apply<'_>,
 ) -> Result<(), ApplyError> {
-    cube.apply_samples(px, layout, opts)
+    check(px, layout, opts)?;
+    let x = levels();
+    match &cube.body {
+        Body::D1(lut) => d1(lut, &x, px, layout, opts.strength),
+        Body::D3(lut) => d3(lut, None, &x, px, layout, opts),
+        Body::Shaped { shaper, lut } => d3(lut, Some(shaper), &x, px, layout, opts),
+    }
+    Ok(())
+}
+
+/// A 3D table, with the shaper in front of it if there is one: the cells are tabled, the
+/// interpolation and the blend are per pixel.
+fn d3(
+    lut: &Lut3d,
+    shaper: Option<&Lut1d>,
+    x: &[f32; 256],
+    px: &mut [u8],
+    layout: Layout,
+    opts: &Apply<'_>,
+) {
+    let cells = Cells::build(lut, shaper, x);
+    let interp = opts.interp;
+    run(px, layout, opts.strength, |rgb, s| {
+        let [r, g, b] = rgb;
+        let xs = [look(x, r), look(x, g), look(x, b)];
+        let at = [
+            look(&cells.at[0], r),
+            look(&cells.at[1], g),
+            look(&cells.at[2], b),
+        ];
+        let f = [
+            look(&cells.f[0], r),
+            look(&cells.f[1], g),
+            look(&cells.f[2], b),
+        ];
+        // The fallback is unreachable (see `Lut3d::interpolate`); it is the 3D table's input,
+        // as in `Cube::eval`.
+        let y = lut
+            .interpolate(at, f, interp)
+            .unwrap_or_else(|| match shaper {
+                Some(shaper) => shaper.eval(xs),
+                None => xs,
+            });
+        let [x0, x1, x2] = xs;
+        let [y0, y1, y2] = y;
+        [
+            <u8 as Sample>::store(blend(x0, y0, s)),
+            <u8 as Sample>::store(blend(x1, y1, s)),
+            <u8 as Sample>::store(blend(x2, y2, s)),
+        ]
+    });
+}
+
+/// A 1D table: every channel is its own curve. Under a uniform strength above 0 the whole
+/// result is a byte table; under a per-pixel strength the blend and the quantiser run per pixel
+/// on the tabled `y`.
+fn d1(lut: &Lut1d, x: &[f32; 256], px: &mut [u8], layout: Layout, strength: Strength<'_>) {
+    match strength {
+        Strength::Uniform(s) => {
+            let s = clamp_strength(s);
+            // Strength 0 writes nothing: no table is needed.
+            if s == 0.0 {
+                return;
+            }
+            let curves = Curves::build(lut, x, Some(s));
+            run(px, layout, strength, |rgb, _| {
+                let [r, g, b] = rgb;
+                [
+                    look(&curves.out[0], r),
+                    look(&curves.out[1], g),
+                    look(&curves.out[2], b),
+                ]
+            });
+        }
+        Strength::PerPixel(_) => {
+            // The byte table is for one strength, so there is none here.
+            let curves = Curves::build(lut, x, None);
+            run(px, layout, strength, |rgb, s| {
+                let [r, g, b] = rgb;
+                [
+                    <u8 as Sample>::store(blend(look(x, r), look(&curves.y[0], r), s)),
+                    <u8 as Sample>::store(blend(look(x, g), look(&curves.y[1], g), s)),
+                    <u8 as Sample>::store(blend(look(x, b), look(&curves.y[2], b), s)),
+                ]
+            });
+        }
+    }
 }
 
 #[cfg(test)]
@@ -190,7 +326,7 @@ mod tests {
                 }
                 Body::D1(lut) => {
                     let s = 0.37_f32;
-                    let curves = Curves::build(lut, &x, s);
+                    let curves = Curves::build(lut, &x, Some(s));
                     for (v, &x) in (0..=u8::MAX).zip(x.iter()) {
                         let y = lut.eval([x; 3]);
                         let mut one = [v; 3];
