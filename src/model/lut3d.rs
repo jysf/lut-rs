@@ -187,29 +187,54 @@ impl Lut3d {
     /// three levels of linear steps (trilinear), at most `8e37` in all, far under `f32::MAX`. A
     /// built table with larger entries can give `inf` under tetrahedral interpolation (found with
     /// every entry `f32::MAX`), and no bound is claimed there.
+    #[inline]
     pub fn eval(&self, rgb: [f32; 3], interp: Interp) -> [f32; 3] {
-        let (at, f) = self.locate(rgb);
-        // `interpolate` cannot give `None` (see there); the input would come back if it did.
-        self.interpolate(at, f, interp).unwrap_or(rgb)
+        // One arm per interpolation, each with its own constant, so the whole path is specialised
+        // for it when `eval` is inlined into a loop (a single shared path ran the loops of
+        // `apply_*` slower). No wildcard arm: a new variant must be handled here before the crate
+        // builds. `interpolate` cannot give `None` (see there); the input would come back if it did.
+        match interp {
+            Interp::Trilinear => {
+                let (at, f) = self.locate(rgb);
+                self.interpolate(at, f, Interp::Trilinear).unwrap_or(rgb)
+            }
+            Interp::Tetrahedral => {
+                let (at, f) = self.locate(rgb);
+                self.interpolate(at, f, Interp::Tetrahedral).unwrap_or(rgb)
+            }
+        }
     }
 
     /// Maps one channel through its own domain bounds and places it in a cell: the cell's low
     /// index and the fraction inside it (the step both interpolations share, and the one a
     /// per-channel table of 8-bit inputs is built from, SPEC-034). `channel` is 0, 1 or 2; any
     /// other value uses the unit bounds, which no caller reaches.
+    #[inline]
     pub(crate) fn locate_channel(&self, channel: usize, x: f32) -> (u32, f32) {
         let lo = self.domain.lo().get(channel).copied().unwrap_or(0.0);
         let hi = self.domain.hi().get(channel).copied().unwrap_or(1.0);
-        eval::cell(eval::map(x, lo, hi), u32::from(self.size))
+        Self::place(x, lo, hi, u32::from(self.size))
+    }
+
+    /// The one definition of the step: map `x` through the bounds `lo` and `hi`, then place it in
+    /// a cell of an axis of `n` nodes.
+    #[inline(always)]
+    fn place(x: f32, lo: f32, hi: f32, n: u32) -> (u32, f32) {
+        eval::cell(eval::map(x, lo, hi), n)
     }
 
     /// Maps each channel through its own domain bounds and places it in a cell: the cell's low
-    /// corner and the fractions inside it (the steps both interpolations share).
+    /// corner and the fractions inside it (the steps both interpolations share), each as
+    /// `locate_channel` does it. The bounds are read once, not per channel.
+    #[inline(always)]
     pub(crate) fn locate(&self, rgb: [f32; 3]) -> ([u32; 3], [f32; 3]) {
+        let n = u32::from(self.size);
+        let [lo_r, lo_g, lo_b] = self.domain.lo();
+        let [hi_r, hi_g, hi_b] = self.domain.hi();
         let [r, g, b] = rgb;
-        let (ir, fr) = self.locate_channel(0, r);
-        let (ig, fg) = self.locate_channel(1, g);
-        let (ib, fb) = self.locate_channel(2, b);
+        let (ir, fr) = Self::place(r, lo_r, hi_r, n);
+        let (ig, fg) = Self::place(g, lo_g, hi_g, n);
+        let (ib, fb) = Self::place(b, lo_b, hi_b, n);
         ([ir, ig, ib], [fr, fg, fb])
     }
 
@@ -219,6 +244,7 @@ impl Lut3d {
     /// `None` if a corner does not exist, which cannot happen for the output of `locate`
     /// (`i <= size - 2` on every axis). No wildcard arm: a new variant must be handled here
     /// before the crate builds.
+    #[inline(always)]
     pub(crate) fn interpolate(
         &self,
         at: [u32; 3],
@@ -236,6 +262,7 @@ impl Lut3d {
     /// `N * N`. The tetrahedron comes from [`TETRA_CASES`] by the three comparisons, with no
     /// branch on them. Weights and sum are those of `eval::tetrahedral`, in the same order.
     /// `None` if an index does not exist.
+    #[inline(always)]
     fn tetrahedral_at(&self, at: [u32; 3], f: [f32; 3]) -> Option<[f32; 3]> {
         let [fr, fg, fb] = f;
         let k = usize::from(fr >= fg) | (usize::from(fg >= fb) << 1) | (usize::from(fr >= fb) << 2);
@@ -279,6 +306,7 @@ impl Lut3d {
 
     /// The eight corner entries of the cell whose low corner is `at`, in the order
     /// `corners[dr + 2*dg + 4*db]`; `None` if an index does not exist.
+    #[inline]
     fn corners(&self, at: [u32; 3]) -> Option<[[f32; 3]; 8]> {
         let n = usize::from(self.size);
         let n2 = n.checked_mul(n)?;

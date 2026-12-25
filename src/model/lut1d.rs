@@ -141,6 +141,7 @@ impl Lut1d {
     ///
     /// If an entry were missing (`i <= size - 2`, so none is) or `channel` were not 0, 1 or 2,
     /// `x` comes back unchanged instead of a panic.
+    #[inline]
     pub(crate) fn eval_channel(&self, channel: usize, x: f32) -> f32 {
         let lo = self.domain.lo().get(channel).copied().unwrap_or(0.0);
         let hi = self.domain.hi().get(channel).copied().unwrap_or(1.0);
