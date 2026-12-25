@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-25
-  status: pending                  # pending | accepted | completed | rejected
+  status: rejected                 # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-034
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: blocked                  # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: feat/spec-034-fast-u8-path
   pr: null
   completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "Stopped at step 4 (nearest wrong behaviours): M3 is not caught by T1; see Handback. Steps 1 to 3 done, steps 5 to 8 not started. tokens_total left for the orchestrator to re-sum."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -177,7 +177,24 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
+- **Branch / PR:** `feat/spec-034-fast-u8-path`, pushed, no PR.
+- **STOPPED at step 4.** The spec's STOP rule: a nearest wrong behaviour is not caught by the test the spec names.
+  M3 (green's fraction read from blue's table) passes T1 with `mismatches=0` in both readings
+  (lookup `look(&cells.f[2], g)` in the pixel loop; table build `f[1] = locate_channel(2, ..)`):
+  no D3 or Shaped corpus table has per-channel-different domains (only `D1`/`D3` rows with DOMAIN
+  keywords are `domain_*`, `keyword_after_data` and `green_to_white`, all with the same bounds on every
+  channel), so the green and blue tables hold the same values. T3a (build reading) and T3b and T2
+  (both readings) do catch it, on non-unit per-channel domains. Architect decision needed: accept
+  T3a/T3b/T2 as M3's catchers, or add a per-channel-domain table to T1.
+- **Commits:** 431c72d test: T1, T2 and the gate wiring; 090642d refactor; 6501a76 test: fast_u8 tables and T3 (stub `apply`); 4b09972 feat: fast path.
+- **T1/T2/T3 on the general path first:** 431c72d ran `U8_EXHAUSTIVE tables=58 cases=348 pixels=5838471168 mismatches=0` (T1 19.8 s total incl. build, test body 18.38 s threaded), T2 green, with `apply_u8` still the general path; 6501a76 ran T3a/T3b green with the module's `apply` a stub calling `apply_samples`.
+- **After the fast path:** same T1 line, 16.60 s threaded (12 threads, host M4 Pro). Refactor commit: `just gates` green, 8:17 total, digests unchanged.
+- **Mutants run so far (T1 = release `apply_u8_exhaustive`, lib = `fast_u8` unit tests, T2 = `apply_u8_sample_every_layout`):**
+  M1: T1 mismatches (e.g. `invert_17 Tetrahedral PerPixel: first pixel 1588 gave [127,128,128], wanted [128,128,128]`), T3a `x[3]`, T2 `pixel 906 sample 2 gave 66 wanted 65`.
+  M2: T1 (`gamma2_17 ... first pixel 0 gave [1,1,1], wanted [0,0,0]`), T3a `at[0][0]`, T2 `gave 24 wanted 0`.
+  M3: NOT caught by T1; T3b `Rgb Trilinear Uniform(1.0)`, T2 `pixel 0 sample 0 gave 94 wanted 79`; table-build variant also T3a `f[1][1]`.
+  M4 to M9: not run.
+- **Not done:** M4 to M9, bench (merge base worktree at the scratchpad `base` is built and the pre-change gate line took 13.4 s), docs, DEC-006 sentence, gates after the fast path, validate, decisions-index.
 - **Completed at:** YYYY-MM-DD
 - **All acceptance criteria met?** yes/no (if no, explain)
 - **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
