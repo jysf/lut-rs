@@ -14,7 +14,7 @@ handoff:
   id: HANDOFF-101
   cycle: verify                 # build | verify — which cycle is delegated
   from_agent: claude-opus-4-7       # the orchestrator (tier_map.design; DEC-005)
-  to_agent: claude-opus-4-7           # from tier_map.<cycle> — the executing agent
+  to_agent: claude-opus-5-5           # from tier_map.<cycle> — the executing agent
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-24
