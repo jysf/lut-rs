@@ -236,7 +236,7 @@ mod tests {
     use crate::apply::Strength;
     use crate::eval::Interp;
     use crate::model::{Body, Domain};
-    use alloc::vec::Vec;
+    use alloc::{vec, vec::Vec};
 
     /// The test's own generator: xorshift64 from a literal seed.
     struct XorShift(u64);
@@ -281,7 +281,8 @@ mod tests {
     }
 
     /// `D3` and `Shaped` cubes at sizes 2, 17 and 33, a `D1` cube, and (last) a 3D table whose
-    /// entries are all `f32::MAX`, whose tetrahedral output overflows to `inf` (PATCH-004).
+    /// entries are all `f32::MAX`, whose tetrahedral output overflows to `inf` (PATCH-004) at the
+    /// pixel [51, 51, 0], which `fast_equals_apply_samples` plants in every buffer.
     fn cubes() -> Vec<Cube> {
         let mut rng = XorShift(0x9E37_79B9_7F4A_7C15);
         let mut cubes = Vec::new();
@@ -293,7 +294,12 @@ mod tests {
             }));
         }
         cubes.push(Cube::new(Body::D1(lut1d(9, &mut rng))));
-        cubes.push(Cube::new(Body::D3(lut3d(3, &mut rng, Some(f32::MAX)))));
+        // Size 2 over [0, 1] x [0, 2] x [0, 1]: the pixel [51, 51, 0] maps to (0.2, 0.1, 0.0), where
+        // the all-`f32::MAX` table overflows under tetrahedral interpolation (PATCH-004).
+        let overflow = Domain::new([0.0; 3], [1.0, 2.0, 1.0]).unwrap();
+        let table = vec![[f32::MAX; 3]; 8].into_boxed_slice();
+        let lut = Lut3d::from_table(2, overflow, table).unwrap();
+        cubes.push(Cube::new(Body::D3(lut)));
         cubes
     }
 
@@ -357,7 +363,14 @@ mod tests {
             for layout in [Layout::Rgb, Layout::Rgba, Layout::Bgra] {
                 let step = usize::from(layout.channels());
                 let pixels = 4_096;
-                let input: Vec<u8> = (0..pixels * step).map(|_| rng.next() as u8).collect();
+                let mut input: Vec<u8> = (0..pixels * step).map(|_| rng.next() as u8).collect();
+                // The first pixel is the overflow pixel (B, G, R order for Bgra).
+                let planted = if layout == Layout::Bgra {
+                    [0, 51, 51]
+                } else {
+                    [51, 51, 0]
+                };
+                input[..3].copy_from_slice(&planted);
                 let cycle = [f32::NAN, -1.0, 0.0, 0.25, 0.5, 1.0, 2.0, 0.9];
                 let per_pixel: Vec<f32> = (0..pixels).map(|i| cycle[i % cycle.len()]).collect();
                 let strengths = [
