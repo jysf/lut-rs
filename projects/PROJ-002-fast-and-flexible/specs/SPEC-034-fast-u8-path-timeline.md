@@ -7,4 +7,7 @@ Cycle prompts live in `prompts/SPEC-034-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] **design** — completed 2026-12-25
+- [ ] **build** — prompt: `prompts/SPEC-034-build.md`
+- [ ] **verify** — prompt: pending (waiting on build)
+- [ ] **ship** — prompt: pending (waiting on verify)
