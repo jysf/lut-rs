@@ -79,7 +79,7 @@ STAGE-008's release needs this stage's speed figures in `docs/benchmarks.md`.
 
 ## Success Criteria
 
-- **Bit identity, `u8`:** for every accepted corpus table (`D1`, `D3` and `Shaped`), both interpolations, the fast `apply_u8` equals the general path on all 2^24 RGB inputs, under strength 1, a strength inside (0, 1) and a per-pixel slice, for `Layout::Rgb` and `Layout::Bgra`.
+- **Bit identity, `u8`:** for every accepted corpus table (`D1`, `D3` and `Shaped`), both interpolations, the fast `apply_u8` equals the general path on all 2^24 RGB inputs, under strength 1, a strength inside (0, 1) and a per-pixel slice, for `Layout::Rgb`; `Rgba` and `Bgra` over a stated sample (SPEC-034 design, 2026-12-25: the layouts differ only in where the samples are read and written).
 - **Bit identity, `u16`:** each per-channel table equals the general path's per-channel step on all 65,536 values for every accepted corpus table, which with the shared interpolation code is the written coverage argument; a stated sample of whole pixels (the edges, the node values of each size, and a seeded random set) is checked against the general path on top.
 - **Shown red:** each equality test is shown red against a deliberate fault in a table (an off-by-one index, a fraction computed by another formula, a swapped channel), with a passing control.
 - **Speed recorded:** the bench suite's pinned output digests do not move, the same-job slowdown gate passes, and `docs/benchmarks.md` records the fast paths' speed-up per CPU seen, as v0.1's table does. A path that is not faster on a CPU is recorded, not hidden; bit identity wins over speed.
@@ -107,7 +107,7 @@ STAGE-008's release needs this stage's speed figures in `docs/benchmarks.md`.
 
 Ordered. IDs assigned by `just frame-stage STAGE-007` on 2026-12-25, after the user confirmed the list.
 
-- [ ] SPEC-034 (frame) [M] Fast `u8` path: per-channel tables on the stack for `D1`, `D3` and `Shaped`, exhaustive 2^24 equality per corpus table and interpolation, red cases, bench speed-up recorded
+- [ ] SPEC-034 (build) [M] Fast `u8` path: per-channel tables on the stack for `D1`, `D3` and `Shaped`, exhaustive 2^24 equality per corpus table and interpolation, red cases, bench speed-up recorded
 - [ ] SPEC-035 (frame) [M] Fast `u16` path: 65,536-entry per-channel tables (placement decided at design), per-channel exhaustive equality as the coverage argument plus a stated whole-pixel sample, bench speed-up recorded; depends on SPEC-034
 - [ ] SPEC-036 (frame) [S] Strided `apply_*`: a row stride for padded buffers, typed errors before any write, equality with row-by-row apply, `raw_video` and `docs/video.md` updated
 
