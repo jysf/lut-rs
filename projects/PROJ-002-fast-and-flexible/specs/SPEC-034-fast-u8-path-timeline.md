@@ -9,5 +9,5 @@ Cycle prompts live in `prompts/SPEC-034-<cycle>.md`.
 
 - [x] **design** — completed 2026-12-25
 - [x] **build** — prompt: `prompts/SPEC-034-build.md` — completed 2026-12-25; branch `feat/spec-034-fast-u8-path`, M3 per the architect's amendment; gates green; u8 bench 1.49x and 1.19x on the host
-- [ ] **verify** — prompt: pending (waiting on build)
+- [~] **verify** — handoff: `HANDOFF-103` (round 1)
 - [ ] **ship** — prompt: pending (waiting on verify)
