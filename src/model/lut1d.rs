@@ -127,31 +127,40 @@ impl Lut1d {
     /// which holds for every parsed table: a channel is one linear step, at most twice its larger
     /// input. No bound is claimed for larger entries.
     pub fn eval(&self, rgb: [f32; 3]) -> [f32; 3] {
-        let mut out = rgb;
-        for (c, ((slot, &lo), &hi)) in out
-            .iter_mut()
-            .zip(self.domain.lo().iter())
-            .zip(self.domain.hi().iter())
-            .enumerate()
-        {
-            let t = eval::map(*slot, lo, hi);
-            let (i, f) = eval::cell(t, self.size);
-            let next = i.saturating_add(1);
-            // `i <= size - 2`, so both rows exist and the conversions cannot fail; if that
-            // were ever not so, the channel comes back unchanged instead of panicking.
-            let ends = usize::try_from(i)
-                .ok()
-                .zip(usize::try_from(next).ok())
-                .and_then(|(i, next)| {
-                    let a = self.table.get(i)?.get(c)?;
-                    let b = self.table.get(next)?.get(c)?;
-                    Some((*a, *b))
-                });
-            if let Some((a, b)) = ends {
-                *slot = eval::lerp(a, b, f);
-            }
+        let [r, g, b] = rgb;
+        [
+            self.eval_channel(0, r),
+            self.eval_channel(1, g),
+            self.eval_channel(2, b),
+        ]
+    }
+
+    /// One channel of [`Lut1d::eval`]: `x` mapped through channel `channel`'s domain bounds,
+    /// placed in a cell and interpolated between that channel's two entries. Per channel, so a
+    /// table of 8-bit inputs can be built from it (SPEC-034).
+    ///
+    /// If an entry were missing (`i <= size - 2`, so none is) or `channel` were not 0, 1 or 2,
+    /// `x` comes back unchanged instead of a panic.
+    pub(crate) fn eval_channel(&self, channel: usize, x: f32) -> f32 {
+        let lo = self.domain.lo().get(channel).copied().unwrap_or(0.0);
+        let hi = self.domain.hi().get(channel).copied().unwrap_or(1.0);
+        let t = eval::map(x, lo, hi);
+        let (i, f) = eval::cell(t, self.size);
+        let next = i.saturating_add(1);
+        // `i <= size - 2`, so both rows exist and the conversions cannot fail; if that
+        // were ever not so, the channel comes back unchanged instead of panicking.
+        let ends = usize::try_from(i)
+            .ok()
+            .zip(usize::try_from(next).ok())
+            .and_then(|(i, next)| {
+                let a = self.table.get(i)?.get(channel)?;
+                let b = self.table.get(next)?.get(channel)?;
+                Some((*a, *b))
+            });
+        match ends {
+            Some((a, b)) => eval::lerp(a, b, f),
+            None => x,
         }
-        out
     }
 
     /// Gives the table back without copying.
