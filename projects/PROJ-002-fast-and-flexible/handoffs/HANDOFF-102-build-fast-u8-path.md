@@ -58,7 +58,7 @@ handback:
   pr: null
   completed_at: 2026-12-25               # YYYY-MM-DD
   notes: "Build complete after the architect amended M3 (spec commit 5f11d4e): M3 is caught by T3a (table-build reading), T3b and T2, not T1. tokens_total is left for the orchestrator to re-sum from the transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-25
 ---
 
 # HANDOFF-102: Fast `u8` path (build)

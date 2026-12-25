@@ -79,10 +79,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-25
       notes: "orchestrator design session, main-loop, not separately metered (the corpus count, the fast-path prototype checked on all 2^24 inputs for 58 tables, the bench baseline, the reciprocal mutant probe, the design and HANDOFF-102)."
+    - cycle: build
+      handoff: HANDOFF-102
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 15850035
+      estimated_usd: 3.43
+      duration_minutes: 34
+      recorded_at: 2026-12-25
+      notes: "Re-summed by the orchestrator from the builder transcript (claude-sonnet-5-5, 85 messages over two runs: 174 input, 437,935 cache-write, 15,331,685 cache-read, 80,241 output); 34 min from the harness. The first run stopped at M3 (not caught by T1); the architect amended the spec (5f11d4e) and the builder resumed."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 15850035
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-034: Fast `u8` path
