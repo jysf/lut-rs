@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-25
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                  # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-034
@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: approved                # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  tokens_total: 11342882               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: 75
   branch: feat/spec-034-fast-u8-path
   pr: 172
   completed_at: 2026-12-25         # YYYY-MM-DD
   notes: "Verify round 1, approved at ac37aa9 (code). tokens_total is left null for the orchestrator to re-sum from this subagent's transcript. T1 rerun (0 mismatches), 22 mutants incl. pairs, two alternating host bench runs per side, just gates green; CI self-test, fuzz and oracle jobs were still running at hand-back."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-25
 ---
 
 # HANDOFF-103: Fast `u8` path (verify)

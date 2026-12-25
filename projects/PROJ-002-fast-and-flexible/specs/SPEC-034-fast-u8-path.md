@@ -89,10 +89,20 @@ cost:
       duration_minutes: 34
       recorded_at: 2026-12-25
       notes: "Re-summed by the orchestrator from the builder transcript (claude-sonnet-5-5, 85 messages over two runs: 174 input, 437,935 cache-write, 15,331,685 cache-read, 80,241 output); 34 min from the harness. The first run stopped at M3 (not caught by T1); the architect amended the spec (5f11d4e) and the builder resumed."
+    - cycle: verify
+      handoff: HANDOFF-103
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 11342882
+      estimated_usd: 4.17
+      duration_minutes: 27
+      recorded_at: 2026-12-25
+      notes: "Verify round 1, approved at ac37aa9 (code). Re-summed by the orchestrator from the verifier transcript (claude-opus-5-5, 71 messages: 144 input, 205,552 cache-write, 11,090,917 cache-read, 46,269 output); 27 min from the harness (the handback said 75). T1 rerun (0 mismatches), 22 mutants incl. pairs, two alternating host bench runs per side, just gates green; CI self-test, fuzz and oracle jobs were still running at hand-back."
   totals:
-    tokens_total: 15850035
-    estimated_usd: null
-    session_count: 2
+    tokens_total: 27192917
+    estimated_usd: 3.43
+    session_count: 3
 ---
 
 # SPEC-034: Fast `u8` path
