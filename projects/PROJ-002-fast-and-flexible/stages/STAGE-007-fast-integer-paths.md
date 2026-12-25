@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-007                     # stable, zero-padded, continuous across the repo
-  status: proposed                  # proposed | active | shipped | cancelled | on_hold
+  status: active                    # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -105,15 +105,15 @@ STAGE-008's release needs this stage's speed figures in `docs/benchmarks.md`.
 
 ## Spec Backlog
 
-Ordered. IDs are assigned by `just frame-stage STAGE-007` once the list is confirmed.
+Ordered. IDs assigned by `just frame-stage STAGE-007` on 2026-12-25, after the user confirmed the list.
 
-- [ ] (not yet written) [M] Fast `u8` path: per-channel tables on the stack for `D1`, `D3` and `Shaped`, exhaustive 2^24 equality per corpus table and interpolation, red cases, bench speed-up recorded
-- [ ] (not yet written) [M] Fast `u16` path: 65,536-entry per-channel tables (placement decided at design), per-channel exhaustive equality as the coverage argument plus a stated whole-pixel sample, bench speed-up recorded; depends on the `u8` spec
-- [ ] (not yet written) [S] Strided `apply_*`: a row stride for padded buffers, typed errors before any write, equality with row-by-row apply, `raw_video` and `docs/video.md` updated
+- [ ] SPEC-034 (frame) [M] Fast `u8` path: per-channel tables on the stack for `D1`, `D3` and `Shaped`, exhaustive 2^24 equality per corpus table and interpolation, red cases, bench speed-up recorded
+- [ ] SPEC-035 (frame) [M] Fast `u16` path: 65,536-entry per-channel tables (placement decided at design), per-channel exhaustive equality as the coverage argument plus a stated whole-pixel sample, bench speed-up recorded; depends on SPEC-034
+- [ ] SPEC-036 (frame) [S] Strided `apply_*`: a row stride for padded buffers, typed errors before any write, equality with row-by-row apply, `raw_video` and `docs/video.md` updated
 
-**Count:** 0 shipped / 0 active / 3 pending
+**Count:** 0 shipped / 3 active / 0 pending
 
-The `u16` spec follows the `u8` spec, because it reuses the table code. The strided spec
+SPEC-035 follows SPEC-034 (`depends_on`), because it reuses the table code. SPEC-036
 does not depend on either and can run in parallel; if it lands first, the fast paths are
 built behind it.
 
