@@ -584,7 +584,7 @@ transposed, moves up to 65,535 codes at every level. Trilinear against ffmpeg te
 blue output channels maps the identity to itself, so the identity check is extra and the layout cases run on a
 non-identity look.
 
-**Shown red** (`oracle/hald.sh --selftest`, 23 lines: 17 cases and 6 controls): `hald_swap` (pixels read blue
+**Shown red** (`oracle/hald.sh --selftest`, 23 lines: 16 cases and 7 controls): `hald_swap` (pixels read blue
 fastest), `hald_transpose` and `hald_interp` (lut-rs trilinear against ffmpeg tetrahedral), each on row 7,
 exit 1, `reason=max_codes`; `hald_scale` (`v / 65536`: `reason=floor_low` while the code check passes);
 `hald_ffmpeg_interp` (`HALD_FFMPEG_FAULT=trilinear`, read by the driver, which asks `hald-apply` for trilinear when tetrahedral is wanted, so it works in container mode;

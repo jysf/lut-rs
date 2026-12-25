@@ -35,8 +35,9 @@
 # (reason=level_set, checked after the distinct-level count).
 #
 # Exit 0 only if every check passed; 1 for a failed comparison (the compare tool's reason:
-# max_codes, floor_low or floor_high), a failed identity check (reason=identity) or a count
-# mismatch; 2 for a usage or tool error. The tools come from oracle/run.sh, so ORACLE_MODE (native,
+# max_codes, floor_low or floor_high), a failed identity check (reason=identity), a count
+# mismatch, a hash of the look rows other than HALD_LOOKS_SHA256 (reason=list_pin) or a set of
+# levels that ran other than HALD_LEVELS (reason=level_set); 2 for a usage or tool error. The tools come from oracle/run.sh, so ORACLE_MODE (native,
 # the default, or container) picks where ffmpeg runs; the example always runs on the host with
 # cargo. In container mode the working files are under a directory mounted with ORACLE_MOUNT.
 #
@@ -47,8 +48,8 @@
 #                        the look count and repeat checks on the whole list
 #   HALD_FFMPEG_FAULT    `trilinear`: the driver asks hald-apply for trilinear when tetrahedral is
 #                        wanted (read here, not in oracle.py, so it works in container mode too;
-#                        oracle/run.sh removes it from the environment of oracle.py in every mode, so a
-#                        read there never sees it)
+#                        oracle/run.sh removes it before running oracle.py or a tool in host and
+#                        native mode, and the container never receives it, so a read there never sees it)
 # LUT_RS_ORACLE_FAULT selects a fault inside the example (see examples/oracle_hald.rs).
 
 set -eu

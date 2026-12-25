@@ -11,11 +11,11 @@
 task:
   id: PATCH-004
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: ship  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false                   # the fuzz half of item 4 dropped (user decision 2026-12-24)
   priority: medium
-  verify_verdict: punch-list  # two text items, fixed at ship if the user agrees
-  verify_rounds: [punch-list]
+  verify_verdict: approved  # two text items, fixed at ship (user decision 2026-12-24), no second round
+  verify_rounds: [punch-list, approved]
   complexity: M                    # S | M  (an L fix is probably a spec, not a patch)
 
 project:
@@ -56,10 +56,19 @@ cost:
       duration_minutes: 30
       recorded_at: 2026-12-24
       notes: "re-summed by the orchestrator from the verifier transcript (81 message ids: input 162, cache creation 222,921 (all 5m), cache read 13,213,819, output 54,564) at claude-opus-5-5 list rates; duration from the harness (1,827,787 ms). Verdict PUNCH LIST at f68274d (code at 31eccb2), two text items; 14 mutants, none survived."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-24
+      notes: "orchestrator ship session, main-loop, not separately metered. Includes the HANDOFF-101 punch-list fixes (user decision 2026-12-24, fixed at ship, no second round): FINDINGS Hald self-test split 16 cases and 7 controls; hald.sh exit-code list names list_pin and level_set; the advisory hook wording in hald.sh."
   totals:
     tokens_total: 38321814
     estimated_usd: 8.98
-    session_count: 2
+    session_count: 3
 ---
 
 # PATCH-004: Oracle lists pinned by content, tetrahedral overflow documented, CI stable uninstall
@@ -229,6 +238,15 @@ Run in a separate session from the patch pass.
 - **Reflection (1 line):** A fuzz target's size choice has to be checked against the gate's single-allocation
   ceiling at design time; the patch's own "at most 1 in 256" rate could never have run.
 - **Defect-catch-stage:** verify (each gap was found by a STAGE-006 verify)
+
+## Verify punch list, fixed at ship
+
+HANDOFF-101 (verify at `f68274d`, code at `31eccb2`) returned two text items; code and tests were right, and none of 14 mutants survived. User decision, 2026-12-24: fix at ship, with no second verify round.
+- `oracle/FINDINGS.md`: the Hald self-test is 23 lines, 16 cases and 7 controls (it said 17 and 6; the pre-patch "15 and 6" was already wrong, 14 and 7).
+- `oracle/hald.sh`: the exit-code list now names `reason=list_pin` and `reason=level_set`.
+- Advisory, also fixed: `hald.sh` said `run.sh` removes `HALD_FFMPEG_FAULT` "in every mode"; it now says host and native mode, and that the container never receives it.
+
+**Residue, accepted:** a deleted `LIST_PINS` key plus an exported variable of the same name is read from the environment (two coordinated edits); a corpus file with new content under the same name passes the resample pin (names are pinned, not content); `docs/fuzzing.md` does not mention size 256 (nothing in it is false).
 
 ## Ship
 
