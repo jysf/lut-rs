@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-006                     # stable, zero-padded, continuous across the repo
-  status: active                    # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: lut-rs
 
 created_at: 2026-12-20
-shipped_at: null
+shipped_at: 2026-12-24
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -49,7 +49,12 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 102821967
+      estimated_usd: 45.63
+      recorded_at: 2026-12-24
+      notes: "Opus 5.5 orchestrator session, 2026-12-20 to 2026-12-24: the main transcript after the STAGE-005 close commit (544 message ids, each once at its largest output), priced at claude-opus-5-5 list rates (input 1,162, 1h cache write 2,147,583, cache read 100,253,635, output 419,587). Covers PATCH-003's orchestration, the STAGE-006 frame, the design, handoffs, reconciliation and ship of SPEC-031 to SPEC-033, the oracle.yml rustup fix, and this close. A floor: taken during the close."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -142,16 +147,44 @@ new-numerics specs overran, and STAGE-005's S specs each took M.
 
 ## Stage-Level Reflection
 
-*Filled in when status moves to shipped.*
-
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m>
-- **What changed between starting and shipping?** <one sentence>
+- **Did we deliver the outcome in "What This Stage Is"?** Yes. Each success criterion:
+  - **Numeric rules:** met. DEC-006 gained the Resample, Compose and Hald bullets, and no existing rule changed.
+  - **`resample`:** met (SPEC-031). It is exact at the same size and where `s` is an integer. The difference from the source is measured per table, size and interpolation, and the refinement bound is narrowed to the range swept. It agrees with `ociobakelut --cubesize` within a stated bound, quoted as the maximum over every platform run.
+  - **`compose`:** met (SPEC-032). The loss against sequential application is measured and pinned by 36 T4 values, with shaped inputs covered. Chained `ociobakelut` is an independent oracle: 11 pairs within 1e-6. Two kinds of pair are recorded as not checked.
+  - **`lut_from_hald`:** met (SPEC-033). It agrees with ffmpeg 9.0.2's `haldclut` within 1 code in 16 bits: 120 of 120 comparisons, 10 looks at 6 levels and both interpolations, on all four oracle jobs. The round trip is exact (T5). `number_1e37` was dropped from the look list (user decision 2026-12-24), because ffmpeg's Hald image of it differs on x86_64.
+  - **Shown red:** met. Each oracle has its own self-test: resample 14 cases, compose with its pair-count case, Hald 15 cases and 6 controls.
+  - **Safety:** met.
+    - Three fuzz targets run 10 minutes each in `fuzz-derived`, about 31 of its 60 minutes.
+    - `compose` reuses `TableError` and the other two add typed `#[non_exhaustive]` errors.
+    - No new `unsafe`, panic path or dependency.
+    - T5 and T6 digests match on x86_64, aarch64 and wasm32.
+  - **Docs:** met. `docs/api-contract.md`, the rustdoc and the CHANGELOG cover each operation, after a text punch list in every spec.
+- **How many specs did it actually take?** Three, as planned, and no patch.
+  - **Cost:** 128.78M tokens and $34.94 across the specs: SPEC-031 48.1M, SPEC-032 22.5M, SPEC-033 58.2M. Orchestration added about 102.8M ($45.63), which includes PATCH-003's.
+  - **Size:** SPEC-031 was sized M and took M (48M against 25M). SPEC-032 was sized L and took M (22M against 45M). SPEC-033 was sized M and took L (58M against 25M). Together that is 129M against 95M estimated.
+  - **Verify:** every spec got a punch list in its first round. SPEC-032's was fixed at ship. SPEC-031 and SPEC-033 each needed a second build and verify round, and the final text items were fixed at ship.
+- **How many outlines survived unchanged?** 3 of 3 in scope. SPEC-033 dropped one look from its oracle list, which did not change the outline.
+- **What changed between starting and shipping?** The code was right after each first build. Every rework was a figure stated beyond what had been measured: a bound wider than its sweep, one run's or one platform's oracle worst, and prose figures that drifted from the pins.
 - **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** Every `type: lesson` signal owned by this
-  close was walked, including the 15 STAGE-005 carried here as `watch`.
-  - <note what codified / what's still watch + its N>
+  - **Proposed, not landed (waits for the user's approval):** merge `bound-stated-beyond-sweep`, `oracle-worst-varies-by-runner` and `prose-figure-not-from-pin` into one lesson. It has 5 cases over three specs, which meets the N=3 bar. Codify it as AGENTS.md section 15, design checklist line 12: *A bound's stated range is exactly the range the probe swept. A figure in rustdoc, the contract or FINDINGS is copied from a pin or a named run. An oracle's figure is the maximum over every platform its jobs run on, from a probe on each before the figure is pinned.*
+  - **Proposed amendment to line 5 (pinned lists):** all three STAGE-006 oracles pinned their row lists by count, not content, so a repeated or swapped row passes. Line 5 would add *a count is not a pin: check each row's content against its source, or loop a red case over every row.* The fix to the three lists is scheduled in PATCH-004.
+  - **Line 6 (where a case can run) held as written.** SPEC-033's ffmpeg-side red case could not run in container mode because its hook was read inside the container. The verify caught it, and the rule needs no change.
+- **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-24 (23).
+  - **Proposed for codifying (merged, N=5):** `bound-stated-beyond-sweep`, `oracle-worst-varies-by-runner` and `prose-figure-not-from-pin`.
+  - **Accepted and scheduled in PATCH-004, before STAGE-007's first spec:**
+    - `resample-oracle-size-pin`, `compose-oracle-coverage` and `hald-oracle-coverage`: oracle lists pinned by content, plus each one's smaller gaps.
+    - `runner-stable-half-updated`: the uninstall step in ci.yml.
+    - `tetra-eval-overflow-near-max`: document the overflow and narrow the eval fuzz assertion. The evaluation does not change.
+  - **Watch, carried to the STAGE-007 close:**
+    - N=2: `identity-table-misses-layout-mutant` (SPEC-033's design probe, no defect), `output-filter-truncates-reads` (a grep in this stage's orchestration), `red-case-both-sides`, `order-mutants-first-round`, `runner-cpu-not-pinned`, `signed-zero-in-exactness-claims` and `nan-bits-differ-by-platform`.
+    - N=1: `spec-test-names-mode`, `fuzz-limits-by-arithmetic`, `char-class-complement`, `grep-tab-bsd-vs-gnu`, `sampled-max-is-lower-bound`, `hosted-job-cap-includes-setup`, `single-target-selftest-misses-cross-target` and `release-bumps-sibling-lockfiles`.
+    - Several were applied at design without a defect: signed zero in SPEC-033, sampled maxima in SPEC-032 and fuzz limits in SPEC-033.
+  - **Open question:** `compose-chosen-domain` stays open, low priority, for a future project.
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items>
+  - New numerics stayed hard to estimate. Two of three specs took about twice their token estimate, though the code itself never needed a second fix. The extra cost was in oracle figures across platforms and prose, which the proposed line 12 targets.
+  - The oracle jobs on the container and macos-15 take about 18.5 of their 30 minutes. Another oracle of SPEC-032's or SPEC-033's size needs the time limit or a split looked at first.
+
+### Carried to STAGE-007
+
+- PATCH-004 (above), before STAGE-007's first spec.
+- The user adds `gate fuzz (derived tables, 10 minutes each, then the memory bound)` to the `main` ruleset's required checks (open since SPEC-031).
