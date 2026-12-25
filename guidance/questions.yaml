@@ -423,7 +423,7 @@ questions:
   - id: fuzz-compose-256-malloc-limit
     question: "PATCH-004 item 4 asks the compose fuzz target to reach size 256, but the gate runs every target with -malloc_limit_mb=2 and a size-256 table is one 201 MB allocation; how should the fuzz target cover size 256?"
     priority: medium
-    status: open
+    status: answered
     raised_by: claude-sonnet-5-5
     raised_at: 2026-12-24
     assigned_to: null
@@ -441,3 +441,5 @@ questions:
       the test and say so in docs/fuzzing.md; (b) a per-target malloc ceiling in ci/gates.sh and
       fuzz-long.yml for `compose` only, with its own memory_bound case; (c) a lower-memory check
       path in the target for size 256 (not possible while `compose` itself allocates the table).
+      Answered 2026-12-24 by the user: drop the fuzz half (option a). Size 256 is covered by
+      compose_size_256_is_accepted alone; DEC-014's 2 MiB limit stays, and no DEC is needed.

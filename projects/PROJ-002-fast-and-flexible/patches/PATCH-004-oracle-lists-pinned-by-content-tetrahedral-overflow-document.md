@@ -11,8 +11,8 @@
 task:
   id: PATCH-004
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: patch                     # patch | verify | ship  (collapsed from a spec's 5)
-  blocked: true                    # fuzz-compose-256-malloc-limit (guidance/questions.yaml)
+  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
+  blocked: false                   # the fuzz half of item 4 dropped (user decision 2026-12-24)
   priority: medium
   complexity: M                    # S | M  (an L fix is probably a spec, not a patch)
 
@@ -33,11 +33,21 @@ references:
 # Cost: patch + verify are the metered cycles — `just cost-audit` requires a
 # real tokens_total on both for a shipped patch. ship is main-loop (null-with-note).
 cost:
-  sessions: []
+  sessions:
+    - cycle: patch
+      handoff: HANDOFF-100
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 24830348
+      estimated_usd: 4.13
+      duration_minutes: 37
+      recorded_at: 2026-12-24
+      notes: "re-summed by the orchestrator from the builder transcript (113 message ids, largest output_tokens each: input 226, cache creation 289,955 (all 5m), cache read 24,444,008, output 96,159) at claude-sonnet-5-5 list rates; duration from the harness (2,228,089 ms). Handed back blocked on the fuzz half of item 4; the user dropped it 2026-12-24. Pushed at 31eccb2."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 24830348
+    estimated_usd: 4.13
+    session_count: 1
 ---
 
 # PATCH-004: Oracle lists pinned by content, tetrahedral overflow documented, CI stable uninstall
@@ -124,7 +134,7 @@ Replace `_ =>` with the remaining `TableError` variant or variants by name, mapp
 ### 4. `compose` at size 256
 
 - **`tests/compose.rs` T2 (`compose_size_out_of_range`, or a new `Ok` test beside it):** compose the cheapest pair to size 256 under each interpolation. Assert `Ok`, `size() == 256`, `table().len() == 256³` and every entry finite. Use the identity `Lut1d` of size 2 then a size-2 3D table, or similar. Record the debug test time. If it is over 10 s, keep one interpolation and say so.
-- **`fuzz/fuzz_targets/compose.rs`:** add 256 to the target sizes the size byte can pick, at a rate of at most about 1 in 256 inputs (for example, a second byte must also be `0xFF`), so the target's speed barely changes. Update the module comment's size list. Record a 60 s local run's exec/s before and after, if `cargo fuzz` runs locally; else say so.
+- **`fuzz/fuzz_targets/compose.rs`: dropped (user decision 2026-12-24).** A size-256 table is one 201,326,592-byte allocation, and the gate runs every fuzz target under DEC-014's 2 MiB single-allocation limit (`FUZZ_MALLOC_LIMIT_MB=2` in `ci/gates.sh`), so the target can never reach sizes above 55. The patch pass measured it: libFuzzer stops with out-of-memory, exit 71, under the gate's flags. Size 256 is covered by the T2 test alone, and the fuzz target is unchanged.
 
 ### 5. `ci.yml` stable installs
 
@@ -202,7 +212,7 @@ Run in a separate session from the patch pass.
   `1e37` finiteness bound in the contract, the rustdoc and the eval fuzz target, with two eval tests. The
   fuzz half of item 4 is **not done**: a size-256 compose is one 201 MB allocation and the gate's
   `-malloc_limit_mb=2` stops it (question `fuzz-compose-256-malloc-limit`); the compose fuzz target is
-  unchanged, so `task.blocked` is true.
+  unchanged. The user dropped that half on 2026-12-24, so the patch is no longer blocked.
 - **New decision emitted:** none
 - **Reflection (1 line):** A fuzz target's size choice has to be checked against the gate's single-allocation
   ceiling at design time; the patch's own "at most 1 in 256" rate could never have run.
@@ -210,7 +220,7 @@ Run in a separate session from the patch pass.
 
 ## Ship
 
-- **CHANGELOG** `[Unreleased] → Fixed`: the resample, compose and Hald oracles check their lists by content; the ffmpeg fault hook is checked on native runs; compose is tested at size 256; CI uninstalls a half-updated stable first; the tetrahedral overflow above `1e37` is documented and the eval fuzz target no longer asserts against it.
+- **CHANGELOG** `[Unreleased] → Fixed`: the resample, compose and Hald oracles check their lists by content; the ffmpeg fault hook is checked on native runs; compose is tested at size 256 (by a test; the fuzz target cannot allocate it under DEC-014's limit); CI uninstalls a half-updated stable first; the tetrahedral overflow above `1e37` is documented and the eval fuzz target no longer asserts against it.
 - **Signals:**
   - These move to `done` with this patch's ID: `resample-oracle-size-pin`, `hald-oracle-coverage`, `runner-stable-half-updated`, `tetra-eval-overflow-near-max`.
   - `compose-oracle-coverage` moves to `done` for its list and size items. Its OCIO pairs and affine pin are split into a new open signal.

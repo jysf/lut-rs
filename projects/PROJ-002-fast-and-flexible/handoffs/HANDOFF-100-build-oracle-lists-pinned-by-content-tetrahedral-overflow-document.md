@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-24
-  status: rejected                 # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: PATCH-004
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: blocked                  # completed | blocked | rejected
+  status: completed                # completed | blocked | rejected
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
+  tokens_total: 24830348           # REAL combined count — what cost-audit reads
+  estimated_usd: 4.13              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 37            
   branch: patch/patch-004
   pr: null
   completed_at: 2026-12-24         # YYYY-MM-DD
-  notes: "tokens_total is null: the implementer session has no token counter to read; the orchestrator re-sums it from the transcript. Blocked on one piece only (question fuzz-compose-256-malloc-limit): everything else in the patch is done and pushed."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  notes: "tokens_total re-summed by the orchestrator from the subagent transcript (113 message ids, largest output_tokens each: input 226, cache creation 289,955 (all 5m), cache read 24,444,008, output 96,159) at claude-sonnet-5-5 list rates; duration from the harness (2,228,089 ms). Handed back blocked on the fuzz half of item 4 (question fuzz-compose-256-malloc-limit); the user dropped that half on 2026-12-24, so the handoff is completed. Pushed at 31eccb2."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
