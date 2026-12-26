@@ -86,8 +86,20 @@ fn look<T: Copy + Default>(table: &[T; 256], v: u8) -> T {
 /// One pixel, as `Cube::apply_pixel`: the colour samples are `chunk`'s first three (read as
 /// B, G, R for `Bgra`), a pixel with clamped strength 0 is left alone, and samples past the third
 /// are never read or written. `pixel` maps the colour in R, G, B order and the strength to the
-/// result in the same order.
-fn one(chunk: &mut [u8], bgr: bool, s: f32, pixel: &impl Fn([u8; 3], f32) -> [u8; 3]) {
+/// result in the same order. Generic over the sample type: `src/fast_u16.rs` shares it.
+//
+// `one` and `run` are `#[inline(always)]` (SPEC-035): without it the `u8` and `u16` instances sit
+// in this module's codegen unit and share one copy of `Lut3d::corners`, which then has two call
+// sites and is no longer inlined (cost 500, threshold 325); `trilinear_u8_rgb` lost 15%. Inlined into `d3` here
+// and `d3` in `fast_u16`, each has its own copy with one call site. The bench gate is what checks
+// this; see docs/benchmarks.md "After SPEC-035".
+#[inline(always)]
+pub(crate) fn one<T: Copy>(
+    chunk: &mut [T],
+    bgr: bool,
+    s: f32,
+    pixel: &impl Fn([T; 3], f32) -> [T; 3],
+) {
     if s == 0.0 {
         return;
     }
@@ -101,12 +113,14 @@ fn one(chunk: &mut [u8], bgr: bool, s: f32, pixel: &impl Fn([u8; 3], f32) -> [u8
     *b = out_b;
 }
 
-/// The loop of `Cube::apply_samples`, over `u8` pixels, with the per-pixel work in `pixel`.
-fn run(
-    px: &mut [u8],
+/// The loop of `Cube::apply_samples`, over `u8` or `u16` pixels, with the per-pixel work in
+/// `pixel`.
+#[inline(always)]
+pub(crate) fn run<T: Copy>(
+    px: &mut [T],
     layout: Layout,
     strength: Strength<'_>,
-    pixel: impl Fn([u8; 3], f32) -> [u8; 3],
+    pixel: impl Fn([T; 3], f32) -> [T; 3],
 ) {
     let step = usize::from(layout.channels());
     let bgr = layout.is_bgr();
