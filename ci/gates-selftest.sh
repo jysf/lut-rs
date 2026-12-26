@@ -1069,7 +1069,8 @@ check_bench_check_fails() {
 }
 
 # Each pixel goes through apply_pixel twice, the first time on a copy whose result is passed
-# through black_box and discarded: the work doubles and no output bit moves.
+# through black_box and discarded: the work doubles and no output bit moves. `apply_u8` has its
+# own pixel loop (`src/fast_u8.rs`, SPEC-034), so its per-pixel lookup is doubled the same way.
 v_bench_slowdown() {
     awk '
         /self\.apply_pixel\(chunk, bgr, / {
@@ -1081,7 +1082,14 @@ v_bench_slowdown() {
         }
         { print }' src/apply.rs >src/apply.rs.new
     mv src/apply.rs.new src/apply.rs
-    test "$(grep -c 'first.as_mut_slice()' src/apply.rs)" -eq 2
+    test "$(grep -c 'first.as_mut_slice()' src/apply.rs)" -eq 2 || return 1
+    awk '
+        /^    let \[out_r, out_g, out_b\] = pixel\(\[\*r, \*c1, \*b\], s\);$/ {
+            print "    core::hint::black_box(pixel(core::hint::black_box([*r, *c1, *b]), s));"
+        }
+        { print }' src/fast_u8.rs >src/fast_u8.rs.new
+    mv src/fast_u8.rs.new src/fast_u8.rs
+    test "$(grep -c 'core::hint::black_box(pixel(' src/fast_u8.rs)" -eq 1
 }
 
 # Every u16 result code below 65535 is one higher: the speed is the same and the u16 output moves.
