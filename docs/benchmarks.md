@@ -255,3 +255,80 @@ CI, the pull request's same-job A/B `bench` jobs (head over base, run 5185983043
 On aarch64 every `u16` and `f32` path ran about 3.5% slower with no change to its own code: inside the
 gate's 10%, but consistent across the four paths. It is the cost of the shared definitions under that
 CPU's inlining, and the margin a later change to `src/model/lut3d.rs` has left there.
+
+## After SPEC-035
+
+SPEC-035 gives `apply_u16` a table path (`src/fast_u16.rs`). For a buffer of at least 262,144
+pixels it computes the steps that read one channel (the shaper, the domain mapping and the cell, or
+a 1D table's whole output) once per call for the 65,536 sample values into tables on the heap (at
+most 960 KiB, freed before the call returns), and looks them up per pixel. The pixel loop is the
+`u8` path's (`fast_u8::run`). A plain 3D table under trilinear interpolation stays on the general
+path, because tables were measured slower for it on every buffer size. No output bit moved: every
+bench digest below is the one on `main`.
+
+The bench's table is a plain `D3` (33 nodes, no shaper), so `trilinear_u16_rgb` measures the general
+path and `tetrahedral_u16_rgb` is the table path with the smallest gain of any body. The other
+bodies gain more (the design probe below), but the bench has no path for them, and the gate
+self-test counts six apply paths, so this spec adds none.
+
+Two things to know when changing this code:
+
+- `one` and `run` in `src/fast_u8.rs` are `#[inline(always)]`. Without it, once the `u16` path
+  instantiated them too, the `u8` and `u16` instances sat in one codegen unit and shared one copy of
+  `Lut3d::corners`, which then had two call sites and stopped being inlined (LLVM's inline remark:
+  cost 500, threshold 325). `trilinear_u8_rgb` lost 15% in the same-job A/B bench (0.845, a gate
+  failure). With the hint each instance is inlined into its own `d3` and the path is back within
+  2% of the merge base. The bench gate is what checks this.
+- The shared-loop refactor alone (commit `181209a`, before the `u16` path) was within 3% of the
+  merge base on every path in both host runs.
+
+Host figures (Apple M4 Pro, release, `cd bench && cargo run --release --locked -- run`), four runs
+alternated on one machine: clean worktrees of the merge base (`314bbaf`, identical to `main` in
+code) and the branch, MP/s (MB/s for `parse_65`). Every digest was the same on all four runs
+(`tetrahedral_u16_rgb` `0x353f4099f57318e3`, `trilinear_u16_rgb` `0x045b8bdd977e2637`, the others
+unchanged).
+
+| Path | `main` run 1 | `main` run 2 | SPEC-035 run 1 | SPEC-035 run 2 | Ratio (run 1, run 2) |
+|---|---|---|---|---|---|
+| `tetrahedral_u16_rgb` | 97.3 | 99.9 | 101.2 | 100.9 | 1.04, 1.01 |
+| `tetrahedral_u8_rgb` | 134.4 | 134.8 | 142.1 | 146.1 | 1.06, 1.08 |
+| `tetrahedral_f32_rgb` | 114.4 | 119.1 | 117.8 | 113.7 | 1.03, 0.95 |
+| `trilinear_u16_rgb` | 39.4 | 39.3 | 39.6 | 39.3 | 1.00, 1.00 |
+| `trilinear_u8_rgb` | 46.0 | 45.3 | 45.0 | 45.7 | 0.98, 1.01 |
+| `trilinear_f32_rgb` | 43.7 | 43.4 | 43.9 | 44.7 | 1.00, 1.03 |
+| `parse_65` | 286.9 | 282.2 | 287.7 | 286.5 | 1.00, 1.02 |
+
+`tetrahedral_u16_rgb` is faster in both runs, by 1% to 4%; the gate's own interleaved five-round
+comparison on the same host gave 1.03 to 1.05 over three runs. The design probe (below) measured
+1.07 on this body with a prototype; the figure here is the module as built. The `f32` and trilinear
+rows did not change code; their ratios are the run-to-run noise on this host (the 0.95 is one run of
+an `f32` path whose code is untouched). `tetrahedral_u8_rgb` is 6% to 8% faster only because of the
+inline hints above.
+
+### The design probe, per body
+
+Measured at design time with a prototype in a scratch copy of the crate (never committed; a plain
+port of `src/fast_u8.rs` with the tables in `Vec`s, then the layout this spec kept: `u8` cell
+indices and `f32` fractions in separate tables, the conversion `v / 65535.0` per pixel, no `x`
+table), on 1 MP buffers (8 MP gave the same ratios within 0.03), same host, MP/s, general to
+table path:
+
+| Body, interpolation | Random pixels | Smooth gradient |
+|---|---|---|
+| `D3`, tetrahedral | 100.4 to 107.4 (1.07x) | 104.7 to 144.1 (1.38x) |
+| `D3`, trilinear | 40.5 to 38.8 (0.96x) | 48.1 to 45.1 (0.94x) |
+| `Shaped`, tetrahedral | 60.2 to 103.5 (1.72x) | 62.2 to 138.3 (2.22x) |
+| `Shaped`, trilinear | 27.4 to 38.8 (1.42x) | 32.9 to 45.4 (1.38x) |
+| `D1`, uniform strength (the `out` table) | 141.4 to 646.5 (4.57x) | 151.7 to 1041.8 (6.87x) |
+
+The threshold, fast over general on random pixels, tetrahedral at strength 1:
+
+| Pixels | 8,000 | 16,000 | 32,000 | 64,000 | 128,000 | 256,000 |
+|---|---|---|---|---|---|---|
+| `D3` | 0.26 | 0.46 | 0.65 | 0.77 | 0.91 | 0.98 |
+| `D1` | 0.14 | 0.28 | 0.53 | 1.00 | 1.80 | 2.83 |
+| `Shaped` | 0.18 | 0.46 | 0.73 | 1.04 | 1.38 | 1.50 |
+
+One threshold of 2^18 = 262,144 pixels keeps every body at or above about break-even on random
+pixels. These are prototype figures; CI's per-CPU figures for the built module are added when the
+spec ships.
