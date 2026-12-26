@@ -13,12 +13,6 @@
 //! interpolation was measured slower with them on every buffer; `apply` routes those to the
 //! general path (SPEC-035, `docs/benchmarks.md`).
 
-// The table builders are read by the tests only until the table path is wired in.
-#![cfg_attr(
-    not(test),
-    allow(dead_code, reason = "the table path is a stub in this commit")
-)]
-
 use crate::apply::{Apply, Layout, Sample, Strength, blend, check, clamp_strength};
 use crate::error::ApplyError;
 use crate::eval::Interp;
@@ -303,7 +297,9 @@ mod tests {
     fn cubes() -> Vec<Cube> {
         let mut rng = XorShift(0x9E37_79B9_7F4A_7C15);
         let mut cubes = Vec::new();
-        for size in [2_u16, 17, 33] {
+        // 65 nodes puts cell indices above 32 and up to 63, so an index truncated to fewer bits
+        // than `u8` holds is caught (verify round 1, mutant O3b).
+        for size in [2_u16, 17, 33, 65] {
             cubes.push(Cube::new(Body::D3(lut3d(size, &mut rng))));
             cubes.push(Cube::new(Body::Shaped {
                 shaper: lut1d(5, &mut rng),

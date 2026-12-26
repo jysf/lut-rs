@@ -277,8 +277,10 @@ Two things to know when changing this code:
   instantiated them too, the `u8` and `u16` instances sat in one codegen unit and shared one copy of
   `Lut3d::corners`, which then had two call sites and stopped being inlined (LLVM's inline remark:
   cost 500, threshold 325). `trilinear_u8_rgb` lost 15% in the same-job A/B bench (0.845, a gate
-  failure). With the hint each instance is inlined into its own `d3` and the path is back within
-  2% of the merge base. The bench gate is what checks this.
+  failure), and `tetrahedral_u16_rgb` lost its whole gain (0.989). With the hint each instance is
+  inlined into its own `d3`: `trilinear_u8_rgb` is back within 2% of the merge base and the
+  `tetrahedral_u16_rgb` gain returns. The hint settles an LLVM inlining decision, so the bench gate
+  on each CI CPU is what checks it.
 - The shared-loop refactor alone (commit `181209a`, before the `u16` path) was within 3% of the
   merge base on every path in both host runs.
 
@@ -302,8 +304,8 @@ unchanged).
 comparison on the same host gave 1.03 to 1.05 over three runs. The design probe (below) measured
 1.07 on this body with a prototype; the figure here is the module as built. The `f32` and trilinear
 rows did not change code; their ratios are the run-to-run noise on this host (the 0.95 is one run of
-an `f32` path whose code is untouched). `tetrahedral_u8_rgb` is 6% to 8% faster only because of the
-inline hints above.
+an `f32` path whose code is untouched). The verifier's own runs (base 141.8 and 138.0, branch 140.2
+and 139.8) put `tetrahedral_u8_rgb` within noise, so its 6% to 8% here is not a gain to count on.
 
 ### The design probe, per body
 
