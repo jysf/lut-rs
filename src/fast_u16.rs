@@ -9,13 +9,14 @@
 //! order, so the result is the general path's bit for bit (DEC-006). The per-pixel loop is the
 //! `u8` path's (`fast_u8::run`).
 //!
-//! The tables pay for themselves only on large buffers, and a plain 3D table (no shaper) was
-//! measured slower with them on the CI CPUs under either interpolation; `apply` routes those to
-//! the general path, so the tables serve `D1` and `Shaped` bodies (SPEC-035,
-//! `docs/benchmarks.md`).
+//! The tables pay for themselves only on large buffers, and not for every body on every CPU:
+//! `tables_pay` says which (1D tables everywhere; shaped tables and plain 3D tables under
+//! tetrahedral interpolation on Apple targets only), from same-job measurements (SPEC-035,
+//! `docs/benchmarks.md`). The rest take the general path.
 
 use crate::apply::{Apply, Layout, Sample, Strength, blend, check, clamp_strength};
 use crate::error::ApplyError;
+use crate::eval::Interp;
 use crate::fast_u8::run;
 use crate::model::{Body, Cube, Lut1d, Lut3d};
 use alloc::vec::Vec;
@@ -119,15 +120,32 @@ pub(crate) fn apply(
         return Ok(());
     }
     let pixels = px.chunks_exact(usize::from(layout.channels())).len();
-    // A plain 3D table (no shaper) was measured slower with tables: under trilinear on every
-    // CPU, and under tetrahedral on both CI CPUs (0.92 on an AMD EPYC 7763, 0.52 on a
-    // Neoverse-N2; likely the 960 KiB of cell tables competing with the cube's own table for the
-    // cache). Only the Apple M4 Pro host gained (SPEC-035, `docs/benchmarks.md`).
-    let plain = matches!(cube.body, Body::D3(_));
-    if pixels < MIN_PIXELS || plain || !with_tables(cube, px, layout, opts) {
+    if pixels < MIN_PIXELS || !tables_pay(cube, opts.interp) || !with_tables(cube, px, layout, opts)
+    {
         return cube.apply_samples(px, layout, opts);
     }
     Ok(())
+}
+
+/// Whether the tables were measured faster than the general path for this body and
+/// interpolation on the target (SPEC-035, `docs/benchmarks.md`, same-job A/B on 2^20 random
+/// pixels). Either way the result is the same bits; this decides speed only.
+///
+/// - `D1`: faster on every CPU measured (1.8x to 7.0x: Apple M4 Pro, AMD EPYC 9V74,
+///   Neoverse-N2).
+/// - `Shaped`, and a plain `D3` under tetrahedral interpolation: faster on the Apple M4 Pro (1.41x
+///   to 1.64x shaped, 1.04x to 1.07x plain), slower on a Neoverse-N2 (0.80x to 0.87x shaped, 0.52x
+///   plain) and mixed on x86_64 (1.31x to 1.58x shaped on an EPYC 9V74, 0.92x plain on an EPYC
+///   7763). The 960 KiB of cell tables are read next to the cube's own table, which likely
+///   overflows a 1 MiB per-core L2 but not Apple's large shared L2. So on Apple targets only.
+/// - A plain `D3` under trilinear interpolation: slower on every buffer in the design probe.
+fn tables_pay(cube: &Cube, interp: Interp) -> bool {
+    let apple = cfg!(target_vendor = "apple");
+    match &cube.body {
+        Body::D1(_) => true,
+        Body::Shaped { .. } => apple,
+        Body::D3(_) => apple && interp == Interp::Tetrahedral,
+    }
 }
 
 /// The entry of a 65,536-entry table for a sample value. A `u16` is always in range, so the
@@ -251,7 +269,6 @@ mod tests {
     extern crate std;
 
     use super::*;
-    use crate::eval::Interp;
     use crate::model::Domain;
     use alloc::{format, string::String, vec};
 
@@ -545,5 +562,25 @@ mod tests {
     #[test]
     fn min_pixels_reached_by_the_fuzz_tile() {
         assert!(MIN_PIXELS <= 1 << 18);
+    }
+
+    /// The routing is a speed decision no bit test sees and the bench has no `D1` or `Shaped`
+    /// path, so it is pinned here: a change to it must change this test and `docs/benchmarks.md`.
+    #[test]
+    fn tables_pay_as_measured() {
+        let mut rng = XorShift(7);
+        let d1 = Cube::new(Body::D1(lut1d(9, &mut rng)));
+        let d3 = Cube::new(Body::D3(lut3d(5, &mut rng)));
+        let shaped = Cube::new(Body::Shaped {
+            shaper: lut1d(5, &mut rng),
+            lut: lut3d(5, &mut rng),
+        });
+        let apple = cfg!(target_vendor = "apple");
+        for interp in [Interp::Trilinear, Interp::Tetrahedral] {
+            assert!(tables_pay(&d1, interp), "D1 {interp:?}");
+            assert_eq!(tables_pay(&shaped, interp), apple, "Shaped {interp:?}");
+        }
+        assert_eq!(tables_pay(&d3, Interp::Tetrahedral), apple);
+        assert!(!tables_pay(&d3, Interp::Trilinear));
     }
 }

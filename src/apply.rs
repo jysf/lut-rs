@@ -218,14 +218,15 @@ impl Cube {
     /// - **Strength.** At strength 0 the pixel is not written and the table is not evaluated;
     ///   converting and quantising a `u16` gives it back, so this equals the definition. At
     ///   strength 1 the quantised table output is written.
-    /// - **Fast path** (SPEC-035). For a buffer of at least 262,144 pixels with a 1D table or a
-    ///   3D table behind a shaper (a 3D table without a shaper was measured slower with tables),
-    ///   the per-channel steps (the shaper, the domain mapping and the cell, or a 1D table's whole
+    /// - **Fast path** (SPEC-035). For a buffer of at least 262,144 pixels with a 1D table (and,
+    ///   on Apple targets, a 3D table behind a shaper or a plain 3D table under tetrahedral
+    ///   interpolation; those were measured slower with tables on other CPUs), the per-channel
+    ///   steps (the shaper, the domain mapping and the cell, or a 1D table's whole
     ///   output) are computed once per call for the 65,536 sample values into tables on the heap
     ///   (at most 960 KiB, freed before it returns) and looked up per pixel, with the same
     ///   operations, so the result is the definition's bit for bit. If an allocation fails, the
-    ///   general path runs, with the same result. Smaller buffers, and a 3D table without a
-    ///   shaper, allocate nothing.
+    ///   general path runs, with the same result. Smaller buffers, and the other bodies, allocate
+    ///   nothing.
     ///
     /// # Errors
     ///

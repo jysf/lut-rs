@@ -331,10 +331,15 @@ exhaustive on `Rgb` (SPEC-034), and are checked again on whole `u16` pixels (T1,
   other path within noise; recorded in `docs/benchmarks.md`. The `bench` gate passes in CI.
   *Amended at ship (2026-12-26):* CI's bench on PR #174 measured the plain-`D3` tetrahedral table
   path at 0.919 (AMD EPYC 7763) and 0.516 (Neoverse-N2, gate FAIL) against the host's 1.04 to
-  1.07, so a plain `D3` now takes the general path under either interpolation and the tables serve
-  `D1` and `Shaped` only. The criterion becomes: every bench path within noise of the merge base on
-  the host and in CI (the bench has no `D1` or `Shaped` path; their gains are the design probe's
-  host figures), and the `bench` gate passes in CI.
+  1.07. A same-job experiment on both CI CPUs (branch `exp/spec-035-table-bench`, run 52014256508,
+  four extra `u16` paths) measured `D1` tables 1.8x to 7.0x on every CPU and `Shaped` tables 1.31x
+  to 1.58x on an EPYC 9V74 but 0.80x to 0.87x on the Neoverse-N2. User decision (2026-12-26): Apple
+  speed first; 1D tables on every target, and `Shaped` and tetrahedral plain `D3` tables on Apple
+  targets only (`cfg!(target_vendor = "apple")`, `fast_u16::tables_pay`, pinned by
+  `tables_pay_as_measured`). The criterion becomes: on the host, `tetrahedral_u16_rgb` faster than
+  the merge base in two named runs; in CI, every bench path within noise; the experiment's figures
+  recorded in `docs/benchmarks.md`; the `bench` gate passes in CI. Apple figures from two more Macs
+  are a follow-up.
 - [ ] **Safety held:** no new `unsafe`, panic path or dependency; the only new allocation is the
   tables, behind `try_reserve_exact`; `no_std` and wasm32 build; `just gates` passes, and the gate
   self-test's `bench-slowdown` and new `test-u16-corpus` cases go red as stated.

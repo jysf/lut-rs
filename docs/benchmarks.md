@@ -259,32 +259,51 @@ CPU's inlining, and the margin a later change to `src/model/lut3d.rs` has left t
 ## After SPEC-035
 
 SPEC-035 gives `apply_u16` a table path (`src/fast_u16.rs`). For a buffer of at least 262,144
-pixels with a 1D table or a 3D table behind a shaper, it computes the steps that read one channel
-(the shaper, the domain mapping and the cell, or the 1D table's whole output) once per call for the
-65,536 sample values into tables on the heap (at most 960 KiB, freed before the call returns), and
-looks them up per pixel. The pixel loop is the `u8` path's (`fast_u8::run`). A plain 3D table (no
-shaper) stays on the general path under either interpolation. No output bit moved: every bench
-digest below is the one on `main`.
+pixels it computes the steps that read one channel (the shaper, the domain mapping and the cell, or
+a 1D table's whole output) once per call for the 65,536 sample values into tables on the heap (at
+most 960 KiB, freed before the call returns), and looks them up per pixel. The pixel loop is the
+`u8` path's (`fast_u8::run`). No output bit moved: every bench digest below is the one on `main`.
 
-The bench's table is a plain `D3` (33 nodes, no shaper), so every `u16` bench path measures the
-general path. The bodies that take the tables (the design probe below) have no bench path, and the
-gate self-test counts six apply paths, so this spec adds none; their gains are host figures only.
+Which bodies take the tables depends on the target, because the same tables were faster on some
+CPUs and slower on others (`fast_u16::tables_pay`, pinned by the unit test
+`tables_pay_as_measured`):
 
-**Why a plain 3D table stays on the general path.** As built, the table path for a plain `D3`
-under tetrahedral interpolation was faster on the host but slower on both CI CPUs, in the PR's
-same-job A/B bench (PR #174, run 52006922779):
+| Body | Apple targets | Other targets |
+|---|---|---|
+| `D1` | tables | tables |
+| `Shaped` | tables | general path |
+| Plain `D3`, tetrahedral | tables | general path |
+| Plain `D3`, trilinear | general path | general path |
 
-| CPU | `tetrahedral_u16_rgb` base | head (tables) | ratio |
+The output bits are the same either way. The split is `cfg!(target_vendor = "apple")`, decided at
+compile time; Apple speed came first (user decision 2026-12-26). CI's bench runs on Linux, so it
+measures the general path for every 3D body, and only a host bench measures the Apple arm.
+
+**The measurements.** Same-job A/B, five interleaved rounds, 2^20 random pixels, ratio of the
+table path to the general path. The first column is the host; the others are CI's bench jobs on a
+throwaway branch (`exp/spec-035-table-bench`, run 52014256508) that added four `u16` paths to the
+bench and compared the SPEC-035 code against the same bench on `main`. The plain `D3` row on the CI
+CPUs is PR #174's first CI run (run 52006922779), where the table path was used for it.
+
+| Path | Apple M4 Pro (host) | AMD EPYC (x86_64) | Neoverse-N2 (aarch64) |
 |---|---|---|---|
-| Apple M4 Pro (host, gate A/B, three runs) | | | 1.035 to 1.066 |
-| AMD EPYC 7763 (x86_64) | 27.5 | 25.3 | 0.919 |
-| Neoverse-N2 (aarch64) | 37.4 | 19.3 | 0.516 (gate FAIL) |
+| plain `D3`, tetrahedral (`tetrahedral_u16_rgb`) | 1.035 to 1.066 | 0.919 (EPYC 7763) | 0.516 |
+| `Shaped`, tetrahedral | 1.64 | 1.579 (EPYC 9V74) | 0.800 |
+| `Shaped`, trilinear | 1.41 | 1.305 | 0.865 |
+| `D1`, uniform strength 0.75 | 4.6 | 7.013 | 5.910 |
+| `D1`, per-pixel strength | 2.46 | 2.128 | 1.819 |
 
-The likely cause is the cache: the cell tables (960 KiB) and the cube's own table (421 KiB at 33
-nodes) are looked up together, and the N2's 1 MiB L2 per core holds neither with the other, while
-the M4 Pro's shared L2 holds both. This was not probed further. Under trilinear interpolation the
-design probe had already measured tables slower on every buffer. `D1` and `Shaped` tables were not
-measured on the CI CPUs; a bench path for them is a follow-up.
+The experiment's bodies: the bench's 33-node table, and a 1024-entry curve `[t^2, sqrt(t), 1 - t]`
+alone (`D1`) and as that table's shaper (`Shaped`); the per-pixel slice cycles 0, 1/6, ..., 1. The
+host figures for the four extra paths are single runs of the experiment branch's two commits.
+
+The likely cause of the 3D losses is the cache: the cell tables (960 KiB) are read next to the
+cube's own table (421 KiB at 33 nodes), which the N2's 1 MiB per-core L2 does not hold together,
+while the M4 Pro's large shared L2 does. x86_64 is mixed (the EPYC 9V74 gained on `Shaped`, the
+EPYC 7763 lost on plain `D3`; GitHub's runners vary between them), so it takes the general path
+too. This was not probed further.
+A `D1` body has no 3D table beside its tables, and gains on every CPU. The Apple figures are from
+one Mac; two more are a follow-up.
 
 Two things to know when changing this code:
 
@@ -293,14 +312,13 @@ Two things to know when changing this code:
   `Lut3d::corners`, which then had two call sites and stopped being inlined (LLVM's inline remark:
   cost 500, threshold 325). `trilinear_u8_rgb` lost 15% in the same-job A/B bench (0.845, a gate
   failure). With the hint each instance is inlined into its own `d3` and `trilinear_u8_rgb` is back
-  within 2% of the merge base. The `Shaped` arm still instantiates the `u16` `d3`, so the hint stays.
+  within 2% of the merge base. On Apple the `tetrahedral_u16_rgb` gain depends on it too (0.989
+  without the hint, in verify).
   It settles an LLVM inlining decision, so the bench gate on each CI CPU is what checks it.
 - The shared-loop refactor alone (commit `181209a`, before the `u16` path) was within 3% of the
   merge base on every path in both host runs.
 
-With a plain `D3` routed to the general path, the host gate A/B (`BENCH_BASE=314bbaf`) gave every
-path within 5% of the merge base (`tetrahedral_u16_rgb` 0.978, `trilinear_u8_rgb` 0.959 on a loaded
-machine; every digest unchanged). The CI per-CPU figures are recorded at ship.
+The CI per-CPU figures of the final code are recorded at ship.
 
 ### The design probe, per body
 

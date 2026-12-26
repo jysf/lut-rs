@@ -11,7 +11,7 @@
 //!
 //! The cube is built as in the `eval` target: the first byte picks the mode (A, even: the bytes
 //! go to `parse` in lenient mode; B, odd: a `Lut3d` of size 2 to 5, with an optional `Lut1d`
-//! shaper, is built from them). The apply options come from the last bytes:
+//! shaper, or that shaper alone as a 1D table, is built from them). The apply options come from the last bytes:
 //!
 //! - the last byte: bit 3 the interpolation, bits 4 and 5 (mod 3) the layout;
 //! - the four bytes before it: a strength, from any `f32` bit pattern;
@@ -108,7 +108,9 @@ impl Reader<'_> {
     }
 }
 
-/// Mode B: a 3D table of size 2 to 5, optionally with a shaper, from the bytes.
+/// Mode B: a 3D table of size 2 to 5, optionally with a shaper, from the bytes; or, with flag
+/// bits 0 and 1 both set, the shaper alone as a 1D table (SPEC-035: the only body whose `u16`
+/// tables are used on every target, so the tiled mode reaches the tables off Apple too).
 fn build(data: &[u8]) -> Option<Cube> {
     let mut r = Reader { data, at: 1 };
     let flags = r.byte();
@@ -131,6 +133,9 @@ fn build(data: &[u8]) -> Option<Cube> {
     }
     let shaper =
         Lut1d::from_table(shaper_size, shaper_domain, shaper_table.into_boxed_slice()).ok()?;
+    if flags & 2 != 0 {
+        return Some(Cube::new(Body::D1(shaper)));
+    }
     Some(Cube::new(Body::Shaped { shaper, lut }))
 }
 
