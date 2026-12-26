@@ -89,10 +89,20 @@ cost:
       duration_minutes: 66
       recorded_at: 2026-12-26
       notes: "Tokens and cost re-summed by the orchestrator from the builder transcript (131 messages); duration from the harness. One deviation: fast_u8 one and run gained inline(always) in the fast-path commit, because the u16 instances made trilinear_u8_rgb 15 percent slower in the A/B bench (see Deviations). tetrahedral_u16_rgb is faster in both host runs but by 1 to 4 percent, less than the design probe's 1.07x. M1 was not found by a 120-second fuzz run. The spec's task.cycle is not advanced; the orchestrator does that."
+    - cycle: verify
+      handoff: HANDOFF-105
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 14963679
+      estimated_usd: 5.36
+      duration_minutes: 29
+      recorded_at: 2026-12-26
+      notes: "Verdict applies to 8525ce3. Tokens and cost re-summed by the orchestrator from the verifier transcript (82 messages); duration from the harness. Punch list of 4: a stale dead_code allow in src/fast_u16.rs, the inline-hint explanation incomplete (the hints also carry the whole tetrahedral_u16_rgb gain), two CHANGELOG inaccuracies, and no fast-path test above 33 nodes (mutant O3b survives)."
   totals:
-    tokens_total: 29718378
-    estimated_usd: 4.89
-    session_count: 2
+    tokens_total: 44682057
+    estimated_usd: 10.25
+    session_count: 3
 ---
 
 # SPEC-035: Fast `u16` path
