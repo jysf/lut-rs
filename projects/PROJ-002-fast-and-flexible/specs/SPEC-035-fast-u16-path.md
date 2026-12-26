@@ -7,7 +7,7 @@
 task:
   id: SPEC-035
   type: story                      # epic | story | task | bug | chore
-  cycle: design  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: high                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -79,10 +79,30 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-26
       notes: "orchestrator design session, main-loop, not separately metered (a u16 prototype in a scratch copy: three table layouts, the corpus and small-cube probes, ten mutants run against both, the bench and per-body timings by buffer size, the design and HANDOFF-104)."
+    - cycle: build
+      handoff: HANDOFF-104
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 29718378
+      estimated_usd: 4.89
+      duration_minutes: 66
+      recorded_at: 2026-12-26
+      notes: "Tokens and cost re-summed by the orchestrator from the builder transcript (131 messages); duration from the harness. One deviation: fast_u8 one and run gained inline(always) in the fast-path commit, because the u16 instances made trilinear_u8_rgb 15 percent slower in the A/B bench (see Deviations). tetrahedral_u16_rgb is faster in both host runs but by 1 to 4 percent, less than the design probe's 1.07x. M1 was not found by a 120-second fuzz run. The spec's task.cycle is not advanced; the orchestrator does that."
+    - cycle: verify
+      handoff: HANDOFF-105
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 14963679
+      estimated_usd: 5.36
+      duration_minutes: 29
+      recorded_at: 2026-12-26
+      notes: "Verdict applies to 8525ce3. Tokens and cost re-summed by the orchestrator from the verifier transcript (82 messages); duration from the harness. Punch list of 4: a stale dead_code allow in src/fast_u16.rs, the inline-hint explanation incomplete (the hints also carry the whole tetrahedral_u16_rgb gain), two CHANGELOG inaccuracies, and no fast-path test above 33 nodes (mutant O3b survives)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 44682057
+    estimated_usd: 10.25
+    session_count: 3
 ---
 
 # SPEC-035: Fast `u16` path
@@ -309,6 +329,12 @@ exhaustive on `Rgb` (SPEC-034), and are checked again on whole `u16` pixels (T1,
 - [ ] **Faster on the host:** the bench's `tetrahedral_u16_rgb` is faster than on the merge base
   in two named host runs, and `trilinear_u16_rgb` is within noise (it is the general path); every
   other path within noise; recorded in `docs/benchmarks.md`. The `bench` gate passes in CI.
+  *Amended at ship (2026-12-26):* CI's bench on PR #174 measured the plain-`D3` tetrahedral table
+  path at 0.919 (AMD EPYC 7763) and 0.516 (Neoverse-N2, gate FAIL) against the host's 1.04 to
+  1.07, so a plain `D3` now takes the general path under either interpolation and the tables serve
+  `D1` and `Shaped` only. The criterion becomes: every bench path within noise of the merge base on
+  the host and in CI (the bench has no `D1` or `Shaped` path; their gains are the design probe's
+  host figures), and the `bench` gate passes in CI.
 - [ ] **Safety held:** no new `unsafe`, panic path or dependency; the only new allocation is the
   tables, behind `try_reserve_exact`; `no_std` and wasm32 build; `just gates` passes, and the gate
   self-test's `bench-slowdown` and new `test-u16-corpus` cases go red as stated.

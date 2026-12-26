@@ -8,4 +8,4 @@ Cycle prompts live in `prompts/SPEC-035-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-26
-- [ ] **build** — prompt: `prompts/SPEC-035-build.md`
+- [x] **build** — prompt: `prompts/SPEC-035-build.md`; completed 2026-12-26 on `feat/spec-035-fast-u16-path` (no PR yet); gates green, M1 to M10 caught, `tetrahedral_u16_rgb` 1.01 to 1.04 over the merge base; see HANDOFF-104

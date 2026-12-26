@@ -17,9 +17,22 @@
 //! - the four bytes before it: a strength, from any `f32` bit pattern;
 //! - the byte before those: bit 0 picks a per-pixel slice;
 //! - the one before: the slice length is off by one when it is 0 or 1 (mod 8);
-//! - the one before: the buffer is one sample too long when it is 0 (mod 8).
+//! - the one before: the buffer is one sample too long when it is 0 (mod 8);
+//! - the one before: the tiled mode (below) when it is 0 (mod 16), so about one input in 16.
 //!
 //! The samples come from the bytes, `u8` and `u16` alike, with the two ends over-represented.
+//!
+//! **The tiled mode (SPEC-035).** `apply_u16` builds per-channel tables only for a buffer of at
+//! least 2^18 pixels (`fast_u16::MIN_PIXELS`), and `-max_len=65536` gives at most about 10,900
+//! `u16` pixels, so the table path is never reached by a decoded buffer. In the tiled mode, when
+//! the decoded buffer and slice lengths are valid, the layout is forced to `Layout::Rgb` and the
+//! `k` decoded pixels are repeated to exactly 262,144 pixels (pixel `i` is pixel `i mod k`, a
+//! per-pixel slice repeated the same way). The property is that the result is `Ok` and each output
+//! pixel `i` equals the reference output of pixel `i mod k`: `apply_f32` on the `k` pixels, then
+//! the quantiser. It is `Rgb` because of DEC-014's `-malloc_limit_mb=2`: 262,144 four-sample
+//! pixels are exactly 2,097,152 bytes, at the limit, while three samples (1,572,864 bytes) and
+//! each table (at most 262,144 bytes) are well under it. The unit test
+//! `min_pixels_reached_by_the_fuzz_tile` fails if the threshold is raised past 2^18.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -142,6 +155,9 @@ fn quantise(y: f32, max: f32) -> u32 {
         (q + 0.5) as u32
     }
 }
+
+/// The tiled mode's buffer, in pixels: the fast `u16` path's threshold, `fast_u16::MIN_PIXELS`.
+const TILE_PIXELS: usize = 1 << 18;
 
 /// An integer sample type under test.
 trait Int: Copy + PartialEq + std::fmt::Debug {
@@ -295,6 +311,67 @@ fn check_type<T: Int>(cube: &Cube, layout: Layout, opts: &Apply<'_>, input: &[T]
     }
 }
 
+/// The per-pixel strengths decoded from the bytes: `count` of them.
+fn per_pixel_slice(data: &[u8], count: usize) -> Vec<f32> {
+    (0..count)
+        .map(|i| {
+            let b = byte_at(data, i * 4 + 11);
+            if i % 3 == 0 {
+                f32::from(b) / 255.0
+            } else {
+                f32::from_bits(u32::from_le_bytes([
+                    b,
+                    byte_at(data, i * 4 + 12),
+                    byte_at(data, i * 4 + 13),
+                    byte_at(data, i * 4 + 14),
+                ]))
+            }
+        })
+        .collect()
+}
+
+/// The tiled mode: the `k` decoded `Rgb` pixels repeated to `TILE_PIXELS`, through `apply_u16`.
+fn check_tiled(cube: &Cube, interp: Interp, per_pixel: bool, uniform: f32, data: &[u8]) {
+    let k = (data.len().min(3072) / 3).max(1);
+    let input: Vec<u16> = (0..k * 3).map(|i| u16::sample(data, i)).collect();
+    let slice = per_pixel_slice(data, k);
+    let strength = if per_pixel {
+        Strength::PerPixel(&slice)
+    } else {
+        Strength::Uniform(uniform)
+    };
+    // The reference: the k pixels through `apply_f32`, then the quantiser.
+    let mut want: Vec<f32> = input.iter().map(|&v| f32::from(v) / <u16 as Int>::MAX).collect();
+    cube.apply_f32(&mut want, Layout::Rgb, &Apply { interp, strength })
+        .expect("apply_f32 refuses a buffer of whole pixels with a slice of one value per pixel");
+
+    let mut tiled: Vec<u16> = input
+        .iter()
+        .copied()
+        .cycle()
+        .take(TILE_PIXELS * 3)
+        .collect();
+    let tiled_slice: Vec<f32> = slice.iter().copied().cycle().take(TILE_PIXELS).collect();
+    let strength = if per_pixel {
+        Strength::PerPixel(&tiled_slice)
+    } else {
+        Strength::Uniform(uniform)
+    };
+    let result = cube.apply_u16(&mut tiled, Layout::Rgb, &Apply { interp, strength });
+    assert!(
+        result.is_ok(),
+        "tiled property failed: apply_u16 refused a valid tiled buffer: {result:?}"
+    );
+    for (i, (&got, &y)) in tiled.iter().zip(want.iter().cycle()).enumerate() {
+        let wanted = quantise(y, <u16 as Int>::MAX);
+        assert!(
+            u32::from(got) == wanted,
+            "tiled property failed: sample {i} is {got} but the reference of sample {} gives {wanted}",
+            i % (k * 3)
+        );
+    }
+}
+
 /// The apply options and buffers from the last bytes and the middle ones, then the properties.
 fn check_cube(cube: &Cube, data: &[u8]) {
     let last = from_end(data, 1);
@@ -317,6 +394,7 @@ fn check_cube(cube: &Cube, data: &[u8]) {
     let per_pixel = from_end(data, 6) & 1 == 1;
     let slice_delta = from_end(data, 7) % 8;
     let long_by_one = from_end(data, 8) % 8 == 0;
+    let tiled = from_end(data, 9) % 16 == 0;
 
     let step = match layout {
         Layout::Rgb => 3,
@@ -331,21 +409,7 @@ fn check_cube(cube: &Cube, data: &[u8]) {
             1 => pixels.saturating_sub(1),
             _ => pixels,
         };
-        (0..count)
-            .map(|i| {
-                let b = byte_at(data, i * 4 + 11);
-                if i % 3 == 0 {
-                    f32::from(b) / 255.0
-                } else {
-                    f32::from_bits(u32::from_le_bytes([
-                        b,
-                        byte_at(data, i * 4 + 12),
-                        byte_at(data, i * 4 + 13),
-                        byte_at(data, i * 4 + 14),
-                    ]))
-                }
-            })
-            .collect()
+        per_pixel_slice(data, count)
     };
     let strength = if per_pixel {
         Strength::PerPixel(&slice)
@@ -356,6 +420,10 @@ fn check_cube(cube: &Cube, data: &[u8]) {
 
     let in16: Vec<u16> = (0..len).map(|i| u16::sample(data, i)).collect();
     check_type::<u16>(cube, layout, &opts, &in16);
+    // The tiled mode needs a valid buffer and, with a per-pixel slice, a slice of the right length.
+    if tiled && !long_by_one && !(per_pixel && slice_delta < 2) {
+        check_tiled(cube, interp, per_pixel, f32::from_bits(strength_bits), data);
+    }
     let in8: Vec<u8> = (0..len).map(|i| u8::sample(data, i)).collect();
     check_type::<u8>(cube, layout, &opts, &in8);
 }
