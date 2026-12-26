@@ -757,3 +757,25 @@ signals:
     last_touched: 2026-12-24
     raised_by: claude
     notes: "The step is `rustup toolchain uninstall stable || true` before `rustup toolchain install stable ...`. ci.yml's arm jobs passed with the same command, so the conflict depends on the runner's state. Stage-close STAGE-006 2026-12-24: accept-and-schedule in PATCH-004: the uninstall-first step in ci.yml's install lines. Done 2026-12-24 in PATCH-004: all 16 stable installs in ci.yml uninstall stable first."
+  - id: mutant-catcher-not-probed
+    type: lesson
+    summary: "A design named a test as a nearest-wrong mutant's catcher without running the mutant: SPEC-034 named T1 for M3 and T3a for M5, and neither catches it; M8's overflow table needed a planted pixel the spec did not give."
+    evidence: "SPEC-034: the build stopped at M3 (green's fraction from blue's table passes T1, because every accepted corpus D3 and Shaped table has the same domain on all three channels; spec amended 5f11d4e). Build and verify (HANDOFF-102, HANDOFF-103): M5 as an edit in d1 passes T3a; a plain all-f32::MAX table does not overflow on random pixels."
+    bar: "N=2, or a stage close that decides it"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-25
+    last_touched: 2026-12-25
+    raised_by: claude
+    notes: "N=1. The design probe ran only M1 (the reciprocal). Candidate rule (design checklist): run every listed mutant against the design prototype, or name the input property its catcher needs (here: per-channel domains, an overflowing pixel) and check the test has it."
+  - id: shared-definition-inlining
+    type: process-debt
+    summary: "Giving the general and u8 paths one definition of each per-channel step moved the inlining of the apply_* loops: tetrahedral u16 and f32 fell about 25% on the host until #[inline(always)] hints restored them; aarch64 CI still shows about 3.5% on every u16 and f32 path, inside the bench gate's 10%."
+    evidence: "SPEC-034 build (HANDOFF-102, commit 866f0dc) and verify (HANDOFF-103): host within 1.5% after the hints; CI run 51859830430 aarch64 job 160332136183: u16 and f32 0.964 to 0.969, x86_64 job 160332136187: 0.997 to 1.024. Hinting eval::trilinear brought the loss back."
+    bar: "SPEC-035 and SPEC-036 bench every path right after their own refactor commits; revisit if any aarch64 u16 or f32 ratio falls below 0.95"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-25
+    last_touched: 2026-12-25
+    raised_by: claude
+    notes: "The hints are commented at Lut3d::place and eval::trilinear (SPEC-034 ship). For SPEC-035's design also: a uniform strength outside [0, 1] through the fast path (verify V9 is caught only by the older apply_int tests)."

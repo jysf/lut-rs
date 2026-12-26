@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-25
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-034
@@ -46,19 +46,19 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
+  basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 16622592               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
   duration_minutes: null
-  branch: null
+  branch: feat/spec-034-fast-u8-path
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-25               # YYYY-MM-DD
+  notes: "Build complete after the architect amended M3 (spec commit 5f11d4e): M3 is caught by T3a (table-build reading), T3b and T2, not T1. tokens_total is left for the orchestrator to re-sum from the transcript."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-25
 ---
 
 # HANDOFF-102: Fast `u8` path (build)
@@ -177,10 +177,27 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-034-fast-u8-path`, pushed, no PR (the design PR comes first).
+- **Completed at:** 2026-12-25
+- **All acceptance criteria met?** yes on the host; CI per-CPU bench figures and the CI `bench` job come at ship.
+- **Commits** (after de797d3): 431c72d test (T1, T2, gate wiring, `just u8-exhaustive`); 090642d refactor (`locate_channel`, `interpolate`, `eval_channel`); 6501a76 test (fast_u8 tables, T3, stub `apply`); 4b09972 feat (fast path); 4bb73ac chore (stopped at M3); 5f11d4e design (architect's amendment); then T3b overflow pixel, the inline-hint perf fix, and the docs commit (see `git log`).
+- **T1 to T3 green on the general path first:** at 431c72d `apply_u8` was still the general path, and T1 gave `U8_EXHAUSTIVE tables=58 cases=348 pixels=5838471168 mismatches=0` (18.38 s test body, threaded) with T2 `apply_u8_sample_every_layout` green; at 6501a76 T3a and T3b were green with the module's `apply` a stub calling `apply_samples`.
+- **T1 with the fast path:** the same last line, 16.60 s threaded on the host (12 threads, Apple M4 Pro). Final tree: whole release `test` gate line (`--lib` and six test binaries, incl. T1) 36.9 s warm; before (merge base, no T1, cold compile) 13.4 s.
+- **Nearest wrong behaviours** (scratch edits, each restored; T1 = release `apply_u8_exhaustive`, T2 = `apply_u8_sample_every_layout`, lib = `fast_u8` unit tests):
+  - M1: T1 (`invert_17 Tetrahedral PerPixel: first pixel 1588 ... gave [127,128,128], wanted [128,128,128]`), T3a (`x[3]`), T2 (`pixel 906 sample 2 gave 66 wanted 65`).
+  - M2: T1 (`gamma2_17 Tetrahedral PerPixel: first pixel 0 ... gave [1,1,1], wanted [0,0,0]`), T3a (`at[0][0]`), T2 (`gave 24 wanted 0`).
+  - M3: caught by T3a (table-build reading: `f[1][1]`), T3b (`Rgb Trilinear Uniform(1.0)`) and T2 (`pixel 0 sample 0 gave 94 wanted 79`); T1 passes it, as the architect's amendment (spec commit 5f11d4e) records: no D3 or Shaped corpus table has per-channel-different domains, so green's and blue's tables coincide. The lookup reading (`look(&cells.f[2], g)`) is caught by T3b and T2 only.
+  - M4: T1 (`shaper_ranges Tetrahedral PerPixel: first pixel 0 gave [0,0,0], wanted [64,64,64]`), T3a (`f[0][0]`), T2 (`gave 0 wanted 71`).
+  - M5 (in `d1`, byte table built with `s = 1`): T1 (`input_range_1d Trilinear Uniform(0.37): first pixel 0 gave [64,64,64], wanted [24,24,24]`), T3b (`Rgb Trilinear Uniform(0.37)`), T2 (`gave 255 wanted 142`). T3a does not catch this edit: it calls `Curves::build` with its own `s`; the spec names T3a for M5.
+  - M6: T1 (`input_range_1d Trilinear PerPixel: first pixel 2 gave [65,64,64], wanted [25,24,24]`), T3b (`Rgb Trilinear PerPixel(...)`), T2 (`gave 240 wanted 184`).
+  - M7: T2 (`Bgra Trilinear pixel 1 sample 0 gave 29 wanted 58`), T3b (`Bgra Trilinear Uniform(1.0)`); T1 passes (Rgb only), as the spec says.
+  - M8: T3b only (`Rgb Tetrahedral Uniform(0.0)`), after T3b was given a size-2 all-`f32::MAX` table over [0,1] x [0,2] x [0,1] and the pixel [51, 51, 0] (maps to (0.2, 0.1, 0.0), where PATCH-004 overflows) planted first in every buffer: with a random-pixel-only T3b and a unit-style domain no pixel overflowed and M8 passed. T1 and T2 pass it.
+  - M9: T1 (`blank_lines Tetrahedral PerPixel: first pixel 3 gave [0,0,0], wanted [3,0,0]`), T3b (`Rgb Trilinear PerPixel(...)`), T2 (`pixel 1 sample 0 gave 0 wanted 55`).
+- **Bench** (host, Apple M4 Pro, `cd bench && cargo run --release --locked -- run`, alternating; both u8 lines with digests):
+  - `main` (de797d3) run 1: `tetrahedral_u8_rgb` 92.724 `0x0d0116f1d1ab0c3e`, `trilinear_u8_rgb` 38.343 `0x993e868c46c0a7c1`; run 2: 91.836 and 37.977, same digests.
+  - Branch run 1: `tetrahedral_u8_rgb` 137.794 `0x0d0116f1d1ab0c3e`, `trilinear_u8_rgb` 45.713 `0x993e868c46c0a7c1`; run 2: 136.152 and 44.498, same digests.
+  - Every other digest unchanged; u16 and f32 paths within 4% of `main` (tetrahedral `f32`: 113.7 and 120.8 against 115.3 and 116.2).
+- **Gates:** `just gates` green on the final tree (fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny, zero-deps, package, docs, agents; no SKIP), and green after the refactor commit (8:17). `just validate` ok (39 artifacts), `just decisions-index --check` ok (15 decisions). Not run here: the fuzz and CI `bench` jobs, the `gates-selftest`.
 
 ### Cost self-report
 
@@ -188,30 +205,35 @@ Mirror what you put in the `handback:` front-matter, and say where the number
 came from. **This is the number that lands in the spec** — the orchestrator
 transcribes it via `just handback-sync`, it does not estimate it.
 
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 16,622,592, re-summed by the orchestrator from the builder transcript (three runs: the build, the resumed build, and the reflection at ship)
+- **Estimated USD:** 4.15
+- **Duration (minutes):** 34 (harness)
+- **Source of the number:** harness transcript, re-summed by the orchestrator
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none. The inline hints could merit a DEC (a performance constraint on source layout, found by measurement), but they change no behaviour and are recorded in `docs/benchmarks.md`; the architect may decide.
 - **Deviations from spec:**
-  - [list]
+  - T3 could not precede the refactor (it needs `locate_channel` and `eval_channel`): order was T1 and T2, refactor, T3 with a stub `apply`, fast path.
+  - Items widened to `pub(crate)`: in `src/apply.rs` `Layout::channels`, `Layout::is_bgr`, `clamp_strength`, `blend`, `check`, `Cube::apply_samples` and the `Sample` trait; in `src/model/lut3d.rs` `Lut3d::locate`.
+  - Beyond the spec: `#[inline]` and `#[inline(always)]` hints on `Lut3d::eval`, `locate`, `interpolate`, `tetrahedral_at`, `corners`, `locate_channel`, a private `place` helper, and `Lut1d::eval_channel`, and one arm per interpolation in `Lut3d::eval`. The refactor alone had cut `apply_u16` and `apply_f32` tetrahedral by about 25% on the host (inlining of the shared loops moved; no bit moved); the hints restore them. Putting `#[inline]` on `eval::trilinear` brought the loss back, so those stay unhinted.
+  - T3b: an overflow table with the domain [0,1] x [0,2] x [0,1] and a planted pixel replaces the plain all-`f32::MAX` table (see M8).
+  - M5 is caught by T1, T3b and T2 as an edit in `d1`, not by T3a.
+  - The spec's `task.cycle` and `task.blocked` were not touched (only the timeline and this handoff are in scope); `tokens_total` is null for the orchestrator to re-sum.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - A guard against inlining drift: the same-job bench gate catches it only at CI; a note in the toolchain brief that any change to `Lut3d::eval` or the `eval` steps needs a host bench of the u16 and f32 paths. SPEC-035 and SPEC-036 should measure `apply_u16` and `apply_f32` before and after their own refactors.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The M3 row: T1 was named as a catcher, but no corpus D3 or Shaped table has per-channel-different domains, so it cannot catch it; this stopped the build for an architect decision. Also the M8 test: a plain all-`f32::MAX` table did not overflow on random pixels, and the spec did not give the PATCH-004 pixel in `u8` terms.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — A performance constraint: the refactor alone made `apply_u16` and `apply_f32` about 25% slower through inlining, and the spec said the bench gate only after the fast path. A line on measuring the other paths after the refactor commit would have found it at once.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run the host bench right after the refactor commit, before writing the fast path, and probe the corpus for per-channel domains and the overflow pixel when running the first mutants, not at M3 and M8.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -219,7 +241,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — fidelity
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*

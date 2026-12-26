@@ -118,6 +118,10 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
 - `just write-exhaustive` (release, all cores, about a minute on 10 cores) writes and reads back
   every finite `f32` up to `1e37` in magnitude: 4,192,304,006 values. It is `#[ignore]`d in
   `cargo test`; `roundtrip_digits_sample` runs every 65,521st pattern there.
+- `just u8-exhaustive` (SPEC-034; release, all cores, about 17 s on 12 cores) runs `tests/apply_u8_exhaustive.rs`:
+  `apply_u8` against `apply_f32` plus the quantiser on all 2^24 RGB inputs for the 58 accepted corpus
+  tables, both interpolations, three strength cases (348 cases), ending in `U8_EXHAUSTIVE tables=58
+  cases=348 pixels=5838471168 mismatches=0`. It is ignored in debug; `ci/gates.sh test` runs it in release.
 - `just write-oracle` (`tests/write_oracle.sh`, native oracle mode by default) writes the 13 files
   of `tests/write_oracle.tsv` with `examples/write_samples.rs` and checks that OpenColorIO and
   ffmpeg load or reject each as expected, quoting the tool's message for every reject.

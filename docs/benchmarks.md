@@ -210,3 +210,48 @@ Trilinear and parse did not change; their ratios are the gate's noise, and none 
 threshold. Tetrahedral `f32` reaches 50.4 to 51.8 MP/s on the EPYC 9V74 and the Xeon 8573C and 37.3
 on the EPYC 7763; the `u16` path is slower than `f32` by the cost of the integer conversion (three
 divisions on the way in and the quantiser on the way out), which this spec leaves as it is.
+
+## After SPEC-034
+
+SPEC-034 tables the steps of `apply_u8` that read one channel (the conversion, a shaper's 1D step,
+the domain mapping and the cell, or a 1D table's whole output) once per call for the 256 sample
+values, and looks them up per pixel (`src/fast_u8.rs`); the interpolation, blend and quantiser are
+the general path's own functions. No output bit moved: every bench digest below is the one on `main`
+(`tetrahedral_u8_rgb` `0x0d0116f1d1ab0c3e`, `trilinear_u8_rgb` `0x993e868c46c0a7c1`, the others
+unchanged). `apply_u8` equals the definition on all 2^24 RGB inputs for the 58 accepted corpus tables
+(`just u8-exhaustive`, 348 cases).
+
+The refactor that gives the general and fast paths one definition of each step first moved the
+inlining of the shared `apply_*` loops: `tetrahedral_u16_rgb` and `tetrahedral_f32_rgb` fell about
+25% on the host (a 10% loss fails the gate). Inline hints on the evaluation steps and one arm per
+interpolation in `Lut3d::eval` restored them; the figures below are after that.
+
+Host figures (Apple M4 Pro, release, `cd bench && cargo run --release --locked -- run`), from the
+independent verify (HANDOFF-103): two runs each on clean worktrees of the merge base (`de797d3`,
+identical to `main` in code) and the branch (`ac37aa9`), alternated, MP/s. Every digest was the same on
+all four runs.
+
+| Path | `main` run 1 | `main` run 2 | SPEC-034 run 1 | SPEC-034 run 2 | Ratio (run 1, run 2) |
+|---|---|---|---|---|---|
+| `tetrahedral_u8_rgb` | 92.2 | 91.3 | 133.8 | 134.9 | 1.45, 1.48 |
+| `trilinear_u8_rgb` | 37.5 | 37.9 | 44.9 | 44.6 | 1.20, 1.18 |
+| `tetrahedral_u16_rgb` | 94.8 | 94.5 | 96.2 | 95.8 | 1.01, 1.01 |
+| `tetrahedral_f32_rgb` | 117.1 | 116.2 | 117.4 | 116.8 | 1.00, 1.01 |
+| `trilinear_u16_rgb` | 38.1 | 37.9 | 37.9 | 38.1 | 0.99, 1.01 |
+| `trilinear_f32_rgb` | 42.2 | 42.5 | 42.7 | 42.4 | 1.01, 1.00 |
+
+CI, the pull request's same-job A/B `bench` jobs (head over base, run 51859830430 on #172, base
+`9266bff`, the merge of the design PR, identical in code to `de797d3`); both passed the gate:
+
+| Path | x86_64, AMD EPYC 9V45 (job 160332136187) | aarch64, Neoverse-N2 (job 160332136183) |
+|---|---|---|
+| `tetrahedral_u8_rgb` | 1.743 | 1.397 |
+| `trilinear_u8_rgb` | 1.094 | 1.051 |
+| `tetrahedral_u16_rgb` | 1.024 | 0.969 |
+| `trilinear_u16_rgb` | 1.000 | 0.965 |
+| `tetrahedral_f32_rgb` | 1.005 | 0.966 |
+| `trilinear_f32_rgb` | 0.997 | 0.964 |
+
+On aarch64 every `u16` and `f32` path ran about 3.5% slower with no change to its own code: inside the
+gate's 10%, but consistent across the four paths. It is the cost of the shared definitions under that
+CPU's inlining, and the margin a later change to `src/model/lut3d.rs` has left there.

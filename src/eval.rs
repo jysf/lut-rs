@@ -103,6 +103,8 @@ pub(crate) fn lerp(a: f32, b: f32, f: f32) -> f32 {
 /// - blue, one step with `fb`.
 ///
 /// No step is reordered, merged or fused, and the result is never clamped.
+// Deliberately no inline hint (SPEC-034): hinting it slowed the `apply_*` trilinear loops back
+// down; see the inlining note on `Lut3d::place`.
 pub(crate) fn trilinear(corners: &[[f32; 3]; 8], f: [f32; 3]) -> [f32; 3] {
     let [fr, fg, fb] = f;
     let channel = |v: [f32; 8]| {

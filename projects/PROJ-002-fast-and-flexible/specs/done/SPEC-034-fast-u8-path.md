@@ -7,19 +7,19 @@
 task:
   id: SPEC-034
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,40 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-25
       notes: "orchestrator design session, main-loop, not separately metered (the corpus count, the fast-path prototype checked on all 2^24 inputs for 58 tables, the bench baseline, the reciprocal mutant probe, the design and HANDOFF-102)."
+    - cycle: build
+      handoff: HANDOFF-102
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 16622592
+      estimated_usd: 4.15
+      duration_minutes: 34
+      recorded_at: 2026-12-25
+      notes: "Re-summed by the orchestrator from the builder transcript (claude-sonnet-5-5, 88 messages over three runs: 182 input, 696,111 cache-write, 15,844,151 cache-read, 82,148 output); 34 min from the harness, plus a short reflection turn at ship. The first run stopped at M3 (not caught by T1); the architect amended the spec (5f11d4e) and the builder resumed."
+    - cycle: verify
+      handoff: HANDOFF-103
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 11342882
+      estimated_usd: 4.17
+      duration_minutes: 27
+      recorded_at: 2026-12-25
+      notes: "Verify round 1, approved at ac37aa9 (code). Re-summed by the orchestrator from the verifier transcript (claude-opus-5-5, 71 messages: 144 input, 205,552 cache-write, 11,090,917 cache-read, 46,269 output); 27 min from the harness (the handback said 75). T1 rerun (0 mismatches), 22 mutants incl. pairs, two alternating host bench runs per side, just gates green; CI self-test, fuzz and oracle jobs were still running at hand-back."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-25
+      notes: "orchestrator ship session, main-loop, not separately metered: the M3 amendment at build (5f11d4e), HANDOFF-103, the verify follow-ups (benchmarks host and CI tables, inline-hint comments, the test-u8-exhaustive gate self-test case, the M5 row), reflection, signals, archive."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 27965474
+    estimated_usd: 8.32
+    session_count: 4
+shipped_at: 2026-12-25
 ---
 
 # SPEC-034: Fast `u8` path
@@ -294,9 +324,9 @@ in the handback; write and run them before the first verify round, signal
 |---|---|
 | M1: `x[v] = f32::from(v) * (1.0 / 255.0)` | T1 (probe 6: 34 of 232 cases on the host), T3a |
 | M2: `at[c][v]` one cell up, capped at `n - 2` | T1, T3a |
-| M3: green's fraction read from blue's table | T1, T3a |
+| M3: green's fraction read from blue's table | T3a (table-build reading), T3b, T2; not T1 (amended at build, 2026-12-25) |
 | M4: the shaper skipped in the `Shaped` tables | T1 (the 5 shaped tables), T3a |
-| M5: the `D1` byte table built with `s = 1` whatever the strength | T1 (`Uniform(0.37)`), T3a |
+| M5: the `D1` byte table built with `s = 1` whatever the strength | T1 (`Uniform(0.37)`), T3b, T2; T3a only when the edit is in `Curves::build` (amended at ship, 2026-12-25) |
 | M6: the `D1` byte table used under a per-pixel slice | T1 (per-pixel cycle), T3b |
 | M7: `Bgra` read as `Rgba` in the fast path | T2, T3b (T1 is `Rgb` only) |
 | M8: strength 0 not skipped (the pixel is blended at `s = 0`) | T3b (the `f32::MAX` table: `0 * inf` is NaN, quantised to 0) |
@@ -304,7 +334,11 @@ in the handback; write and run them before the first verify round, signal
 
 M8 is equivalent on every corpus table: their entries are finite and `y - x` stays finite, so
 `x + 0 * (y - x)` is `x` and quantises back to `v`. Only a table that overflows shows it, which is
-why T3b has one. The fallback of `interpolate` (`None`) cannot be reached, so no test can tell its
+why T3b has one. M3 is equivalent on the corpus too: every accepted `D3` and `Shaped` table has
+the same domain on all three channels, so green's and blue's cell tables hold the same values
+(the corpus files with uneven domains are rejected). T3a, T3b and T2 use a different domain per
+channel, which is why they catch it and T1 cannot; the build found this at step 4 and the
+architect accepted those three as its catchers. The fallback of `interpolate` (`None`) cannot be reached, so no test can tell its
 value; it stays the value `Cube::eval` uses. Reordering the products in a blend or a weighted sum
 is not listed: the order of IEEE multiplication of non-NaN operands does not change a result
 (design checklist line 10); a change of grouping does, and the fast path calls the same
@@ -342,35 +376,40 @@ expand this one.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Run every listed nearest-wrong mutant against the design prototype, not only the subtlest
+   one. I probed M1 alone; M3 needs a table whose channels have different domains, and the corpus
+   has none, so the T1 catcher I named for it was wrong and the build stopped. I would also bench
+   the `u16` and `f32` paths in the probe after the refactor step: the shared definitions cost
+   about 25% on those paths until the builder added inline hints.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Not changed now; recorded in `guidance/signals.yaml`:
+   - `mutant-catcher-not-probed` (lesson, N=1): a design names a test as a mutant's catcher
+     without running the mutant; M3 (T1) and M5 (T3a) were both wrong, and M8's overflow table
+     needed a planted pixel the spec did not give.
+   - `shared-definition-inlining` (process-debt, watch): the one-definition refactor moved the
+     inlining of the `apply_*` loops; `#[inline(always)]` hints restore it, commented in
+     `src/model/lut3d.rs`, with about 3.5% left on aarch64 `u16` and `f32` (inside the gate).
+     SPEC-035 and SPEC-036 bench every path after their own refactor commits.
+
+   No DEC: the hints change no output and are recorded in `docs/benchmarks.md`.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No new spec. For SPEC-035's design: a uniform strength outside [0, 1] through the fast
+   path (verify V9 is caught only by the older `apply_int` tests), and a host bench of every path
+   after the refactor commit.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — build
+   *(The design named T1 as M3's catcher; the build's mutation step found T1 cannot catch it on
+   this corpus. No code defect reached verify.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — Applying a look to an ordinary 8-bit image is faster, by about 1.05 to 1.7 times depending
+   on the CPU and the interpolation, with exactly the same output.
+     Technical: `apply_u8` tables the per-channel steps once per call (about 7 KiB on the
+     stack) for `D1`, `D3` and `Shaped`; equal to the general path on all 2^24 RGB inputs for the
+     58 accepted corpus tables, both interpolations and three strength cases (T1, 348 cases,
+     release `test` gate on x86_64 and aarch64). CI same-job A/B: tetrahedral `u8` 1.743 (x86_64,
+     EPYC 9V45) and 1.397 (aarch64, Neoverse-N2), trilinear `u8` 1.094 and 1.051; host M4 Pro 1.45
+     to 1.48 and 1.18 to 1.20. `u16` and `f32` 0.96 to 1.02; no digest moved.
