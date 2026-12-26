@@ -87,6 +87,13 @@ fn look<T: Copy + Default>(table: &[T; 256], v: u8) -> T {
 /// B, G, R for `Bgra`), a pixel with clamped strength 0 is left alone, and samples past the third
 /// are never read or written. `pixel` maps the colour in R, G, B order and the strength to the
 /// result in the same order. Generic over the sample type: `src/fast_u16.rs` shares it.
+//
+// `one` and `run` are `#[inline(always)]` (SPEC-035): without it the `u8` and `u16` instances sit
+// in this module's codegen unit and share one copy of `Lut3d::corners`, which then has two call
+// sites and is no longer inlined (cost 500, threshold 325); `trilinear_u8_rgb` lost 15%. Inlined
+// into `d3` here and `d3` in `fast_u16`, each has its own copy with one call site. The bench
+// gate is what checks this; see docs/benchmarks.md "After SPEC-035".
+#[inline(always)]
 pub(crate) fn one<T: Copy>(
     chunk: &mut [T],
     bgr: bool,
@@ -108,6 +115,7 @@ pub(crate) fn one<T: Copy>(
 
 /// The loop of `Cube::apply_samples`, over `u8` or `u16` pixels, with the per-pixel work in
 /// `pixel`.
+#[inline(always)]
 pub(crate) fn run<T: Copy>(
     px: &mut [T],
     layout: Layout,

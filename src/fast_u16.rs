@@ -19,9 +19,10 @@
     allow(dead_code, reason = "the table path is a stub in this commit")
 )]
 
-use crate::apply::{Apply, Layout, Sample, Strength, check, clamp_strength};
+use crate::apply::{Apply, Layout, Sample, Strength, blend, check, clamp_strength};
 use crate::error::ApplyError;
 use crate::eval::Interp;
+use crate::fast_u8::run;
 use crate::model::{Body, Cube, Lut1d, Lut3d};
 use alloc::vec::Vec;
 
@@ -105,11 +106,7 @@ fn curve_y(lut: &Lut1d) -> Option<[Vec<f32>; 3]> {
 fn curve_out(lut: &Lut1d, s: f32) -> Option<[Vec<u16>; 3]> {
     per_channel(|c, v| {
         let x = <u16 as Sample>::load(v);
-        Some(<u16 as Sample>::store(crate::apply::blend(
-            x,
-            lut.eval_channel(c, x),
-            s,
-        )))
+        Some(<u16 as Sample>::store(blend(x, lut.eval_channel(c, x), s)))
     })
 }
 
@@ -136,13 +133,109 @@ pub(crate) fn apply(
     Ok(())
 }
 
+/// The entry of a 65,536-entry table for a sample value. A `u16` is always in range, so the
+/// default is never returned; `get` keeps the lookup free of a panic path.
+fn look<T: Copy + Default>(table: &[T], v: u16) -> T {
+    table.get(usize::from(v)).copied().unwrap_or_default()
+}
+
 /// The table path for any body, interpolation, strength and buffer size. `false` if a table
 /// cannot be allocated or a cell index does not fit a byte, before anything is written.
 ///
 /// The buffer has passed `check`.
 fn with_tables(cube: &Cube, px: &mut [u16], layout: Layout, opts: &Apply<'_>) -> bool {
-    // Stub: the general step, until the tables are wired in.
-    cube.apply_samples(px, layout, opts).is_ok()
+    match &cube.body {
+        Body::D1(lut) => d1(lut, px, layout, opts.strength),
+        Body::D3(lut) => d3(lut, None, px, layout, opts),
+        Body::Shaped { shaper, lut } => d3(lut, Some(shaper), px, layout, opts),
+    }
+}
+
+/// A 3D table, with the shaper in front of it if there is one: the cells are tabled, the
+/// interpolation and the blend are per pixel, and the conversion `v / 65535.0` is too (a table
+/// of it was measured slower).
+fn d3(
+    lut: &Lut3d,
+    shaper: Option<&Lut1d>,
+    px: &mut [u16],
+    layout: Layout,
+    opts: &Apply<'_>,
+) -> bool {
+    let Some(cells) = Cells::build(lut, shaper) else {
+        return false;
+    };
+    let interp = opts.interp;
+    run(px, layout, opts.strength, |rgb, s| {
+        let [r, g, b] = rgb;
+        let xs = [
+            <u16 as Sample>::load(r),
+            <u16 as Sample>::load(g),
+            <u16 as Sample>::load(b),
+        ];
+        let at = [
+            u32::from(look(&cells.at[0], r)),
+            u32::from(look(&cells.at[1], g)),
+            u32::from(look(&cells.at[2], b)),
+        ];
+        let f = [
+            look(&cells.f[0], r),
+            look(&cells.f[1], g),
+            look(&cells.f[2], b),
+        ];
+        // The fallback is unreachable (see `Lut3d::interpolate`); it is the 3D table's input,
+        // as in `Cube::eval`.
+        let y = lut
+            .interpolate(at, f, interp)
+            .unwrap_or_else(|| match shaper {
+                Some(shaper) => shaper.eval(xs),
+                None => xs,
+            });
+        let [x0, x1, x2] = xs;
+        let [y0, y1, y2] = y;
+        [
+            <u16 as Sample>::store(blend(x0, y0, s)),
+            <u16 as Sample>::store(blend(x1, y1, s)),
+            <u16 as Sample>::store(blend(x2, y2, s)),
+        ]
+    });
+    true
+}
+
+/// A 1D table: every channel is its own curve. Under a uniform strength above 0 the whole
+/// result is a `u16` table; under a per-pixel strength the blend and the quantiser run per pixel
+/// on the tabled curve.
+fn d1(lut: &Lut1d, px: &mut [u16], layout: Layout, strength: Strength<'_>) -> bool {
+    match strength {
+        Strength::Uniform(s) => {
+            let s = clamp_strength(s);
+            // Strength 0 writes nothing: no table is needed.
+            if s == 0.0 {
+                return true;
+            }
+            let Some(out) = curve_out(lut, s) else {
+                return false;
+            };
+            run(px, layout, strength, |rgb, _| {
+                let [r, g, b] = rgb;
+                [look(&out[0], r), look(&out[1], g), look(&out[2], b)]
+            });
+        }
+        Strength::PerPixel(_) => {
+            // The `u16` table is for one strength, so there is none here.
+            let Some(y) = curve_y(lut) else {
+                return false;
+            };
+            run(px, layout, strength, |rgb, s| {
+                let [r, g, b] = rgb;
+                [
+                    <u16 as Sample>::store(blend(<u16 as Sample>::load(r), look(&y[0], r), s)),
+                    <u16 as Sample>::store(blend(<u16 as Sample>::load(g), look(&y[1], g), s)),
+                    <u16 as Sample>::store(blend(<u16 as Sample>::load(b), look(&y[2], b), s)),
+                ]
+            });
+        }
+    }
+    true
 }
 
 #[cfg(test)]
