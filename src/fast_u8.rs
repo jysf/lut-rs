@@ -90,8 +90,7 @@ fn look<T: Copy + Default>(table: &[T; 256], v: u8) -> T {
 //
 // `one` and `run` are `#[inline(always)]` (SPEC-035): without it the `u8` and `u16` instances sit
 // in this module's codegen unit and share one copy of `Lut3d::corners`, which then has two call
-// sites and is no longer inlined (cost 500, threshold 325); `trilinear_u8_rgb` lost 15%, and the
-// whole `tetrahedral_u16_rgb` gain went with it (0.99 of the merge base). Inlined into `d3` here
+// sites and is no longer inlined (cost 500, threshold 325); `trilinear_u8_rgb` lost 15%. Inlined into `d3` here
 // and `d3` in `fast_u16`, each has its own copy with one call site. The bench gate is what checks
 // this; see docs/benchmarks.md "After SPEC-035".
 #[inline(always)]

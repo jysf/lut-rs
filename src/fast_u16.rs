@@ -9,13 +9,13 @@
 //! order, so the result is the general path's bit for bit (DEC-006). The per-pixel loop is the
 //! `u8` path's (`fast_u8::run`).
 //!
-//! The tables pay for themselves only on large buffers, and a plain 3D table under trilinear
-//! interpolation was measured slower with them on every buffer; `apply` routes those to the
-//! general path (SPEC-035, `docs/benchmarks.md`).
+//! The tables pay for themselves only on large buffers, and a plain 3D table (no shaper) was
+//! measured slower with them on the CI CPUs under either interpolation; `apply` routes those to
+//! the general path, so the tables serve `D1` and `Shaped` bodies (SPEC-035,
+//! `docs/benchmarks.md`).
 
 use crate::apply::{Apply, Layout, Sample, Strength, blend, check, clamp_strength};
 use crate::error::ApplyError;
-use crate::eval::Interp;
 use crate::fast_u8::run;
 use crate::model::{Body, Cube, Lut1d, Lut3d};
 use alloc::vec::Vec;
@@ -119,9 +119,12 @@ pub(crate) fn apply(
         return Ok(());
     }
     let pixels = px.chunks_exact(usize::from(layout.channels())).len();
-    // A plain 3D table under trilinear interpolation was measured slower with tables.
-    let plain_trilinear = matches!(cube.body, Body::D3(_)) && opts.interp == Interp::Trilinear;
-    if pixels < MIN_PIXELS || plain_trilinear || !with_tables(cube, px, layout, opts) {
+    // A plain 3D table (no shaper) was measured slower with tables: under trilinear on every
+    // CPU, and under tetrahedral on both CI CPUs (0.92 on an AMD EPYC 7763, 0.52 on a
+    // Neoverse-N2; likely the 960 KiB of cell tables competing with the cube's own table for the
+    // cache). Only the Apple M4 Pro host gained (SPEC-035, `docs/benchmarks.md`).
+    let plain = matches!(cube.body, Body::D3(_));
+    if pixels < MIN_PIXELS || plain || !with_tables(cube, px, layout, opts) {
         return cube.apply_samples(px, layout, opts);
     }
     Ok(())
@@ -248,6 +251,7 @@ mod tests {
     extern crate std;
 
     use super::*;
+    use crate::eval::Interp;
     use crate::model::Domain;
     use alloc::{format, string::String, vec};
 

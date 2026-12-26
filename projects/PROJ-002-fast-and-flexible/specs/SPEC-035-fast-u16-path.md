@@ -329,6 +329,12 @@ exhaustive on `Rgb` (SPEC-034), and are checked again on whole `u16` pixels (T1,
 - [ ] **Faster on the host:** the bench's `tetrahedral_u16_rgb` is faster than on the merge base
   in two named host runs, and `trilinear_u16_rgb` is within noise (it is the general path); every
   other path within noise; recorded in `docs/benchmarks.md`. The `bench` gate passes in CI.
+  *Amended at ship (2026-12-26):* CI's bench on PR #174 measured the plain-`D3` tetrahedral table
+  path at 0.919 (AMD EPYC 7763) and 0.516 (Neoverse-N2, gate FAIL) against the host's 1.04 to
+  1.07, so a plain `D3` now takes the general path under either interpolation and the tables serve
+  `D1` and `Shaped` only. The criterion becomes: every bench path within noise of the merge base on
+  the host and in CI (the bench has no `D1` or `Shaped` path; their gains are the design probe's
+  host figures), and the `bench` gate passes in CI.
 - [ ] **Safety held:** no new `unsafe`, panic path or dependency; the only new allocation is the
   tables, behind `try_reserve_exact`; `no_std` and wasm32 build; `just gates` passes, and the gate
   self-test's `bench-slowdown` and new `test-u16-corpus` cases go red as stated.

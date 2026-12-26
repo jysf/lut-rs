@@ -384,7 +384,7 @@ fn apply_u16_full_red_range() {
 
 /// Both sides of the `u16` fast path's threshold of 2^18 pixels (SPEC-035), through the public
 /// `apply_u16`: every test cube, layout, interpolation and strength case on 262,143 pixels (the
-/// general path) and on 262,144 (the tables, except a plain 3D table under trilinear), each
+/// general path) and on 262,144 (the tables, except a plain 3D table), each
 /// equal to the definition. The pixels spread over the whole input space: the products are odd
 /// multiples, so each channel takes many values.
 #[test]
