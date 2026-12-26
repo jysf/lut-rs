@@ -473,9 +473,10 @@ impl Cube {
 
 `Layout`, `Apply`, `Strength` and `ApplyError` are the ones of "Apply (SPEC-019)", unchanged, and
 there is no new error variant. Both methods work in place on an interleaved buffer, convert and
-quantise one pixel at a time (no allocation, no copy of the buffer; `apply_u8` tables its
-per-channel steps once per call on the stack, SPEC-034, with the definition unchanged) and never
-panic. They share
+quantise one pixel at a time (no copy of the buffer; `apply_u8` tables its per-channel steps once
+per call on the stack, SPEC-034, and allocates nothing; `apply_u16` allocates its tables, at most
+960 KiB, once per call for buffers of at least 262,144 pixels, SPEC-035, and nothing for smaller
+ones; the definition is unchanged) and never panic. They share
 the per-pixel step with `apply_f32`: the layouts, the strength clamp, the exact ends and the
 literal blend are those of "Apply".
 
