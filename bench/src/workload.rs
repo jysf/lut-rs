@@ -2,8 +2,8 @@
 //! and the parse of a 65-cubed file, all deterministic.
 
 use lut_rs::{
-    Apply, ApplyError, Body, Cube, Dialect, Domain, Interp, Layout, Lut3d, ParseOptions, Precision,
-    Strength, WriteOptions, parse, write,
+    Apply, ApplyError, Body, Cube, Dialect, Domain, Interp, Layout, Lut1d, Lut3d, ParseOptions,
+    Precision, Strength, WriteOptions, parse, write,
 };
 use std::hint::black_box;
 use std::time::Instant;
@@ -27,7 +27,7 @@ const PARSE_TEXT_LEN: usize = 7_414_890;
 const SEED: u64 = 12345;
 
 /// The result lines, in order.
-pub const PATHS: [&str; 7] = [
+pub const PATHS: [&str; 11] = [
     "tetrahedral_u16_rgb",
     "tetrahedral_u8_rgb",
     "tetrahedral_f32_rgb",
@@ -35,11 +35,19 @@ pub const PATHS: [&str; 7] = [
     "trilinear_u8_rgb",
     "trilinear_f32_rgb",
     "parse_65",
+    // SPEC-035 experiment: bodies the u16 tables serve.
+    "shaped_tetrahedral_u16_rgb",
+    "shaped_trilinear_u16_rgb",
+    "d1_uniform_u16_rgb",
+    "d1_perpixel_u16_rgb",
 ];
 
 /// The inputs of every path.
 pub struct Inputs {
     pub cube: Cube,
+    pub shaped: Cube,
+    pub d1: Cube,
+    pub slice: Vec<f32>,
     pub u16s: Vec<u16>,
     pub u8s: Vec<u8>,
     pub f32s: Vec<f32>,
@@ -117,7 +125,25 @@ pub fn inputs() -> Result<Inputs, String> {
         ));
     }
 
+    // The experiment's bodies: a 1024-entry curve, alone and as the shaper of the 33-node table.
+    let curve: Vec<[f32; 3]> = (0..1024_u32)
+        .map(|i| {
+            let t = i as f32 / 1023.0;
+            [t * t, t.sqrt(), 1.0 - t]
+        })
+        .collect();
+    let lut1 = Lut1d::from_table(1024, Domain::default(), curve.into_boxed_slice())
+        .map_err(|e| format!("curve: {e:?}"))?;
+    let shaped = Cube::new(Body::Shaped {
+        shaper: lut1.clone(),
+        lut: table.clone(),
+    });
+    let d1 = Cube::new(Body::D1(lut1));
+    let slice: Vec<f32> = (0..PIXELS).map(|i| (i % 7) as f32 / 6.0).collect();
     Ok(Inputs {
+        shaped,
+        d1,
+        slice,
         cube: Cube::new(Body::D3(table)),
         u16s,
         u8s,
@@ -145,10 +171,18 @@ fn time_apply<T: Copy>(
     interp: Interp,
     call: impl Fn(&Cube, &mut [T], Layout, &Apply<'_>) -> Result<(), ApplyError>,
 ) -> Result<(f64, Vec<T>), String> {
-    let opts = Apply {
-        interp,
-        strength: Strength::Uniform(1.0),
-    };
+    time_apply_s(cube, pristine, reps, interp, Strength::Uniform(1.0), call)
+}
+
+fn time_apply_s<T: Copy>(
+    cube: &Cube,
+    pristine: &[T],
+    reps: usize,
+    interp: Interp,
+    strength: Strength<'_>,
+    call: impl Fn(&Cube, &mut [T], Layout, &Apply<'_>) -> Result<(), ApplyError>,
+) -> Result<(f64, Vec<T>), String> {
+    let opts = Apply { interp, strength };
     let mut work = pristine.to_vec();
     let mut best = 0.0_f64;
     for rep in 0..=reps {
@@ -211,7 +245,19 @@ fn time_parse(text: &str, reps: usize) -> Result<(f64, u64), String> {
 /// Any apply or parse that returns an error.
 pub fn measure(inputs: &Inputs, reps: usize) -> Result<Vec<Line>, String> {
     let cube = &inputs.cube;
-    let [t_u16, t_u8, t_f32, l_u16, l_u8, l_f32, parse_path] = PATHS;
+    let [
+        t_u16,
+        t_u8,
+        t_f32,
+        l_u16,
+        l_u8,
+        l_f32,
+        parse_path,
+        s_t,
+        s_l,
+        d_u,
+        d_p,
+    ] = PATHS;
     let groups = [
         (Interp::Tetrahedral, [t_u16, t_u8, t_f32]),
         (Interp::Trilinear, [l_u16, l_u8, l_f32]),
@@ -247,6 +293,42 @@ pub fn measure(inputs: &Inputs, reps: usize) -> Result<Vec<Line>, String> {
         unit: "MB/s",
         digest,
     });
+    let extra = [
+        (
+            s_t,
+            &inputs.shaped,
+            Interp::Tetrahedral,
+            Strength::Uniform(1.0),
+        ),
+        (
+            s_l,
+            &inputs.shaped,
+            Interp::Trilinear,
+            Strength::Uniform(1.0),
+        ),
+        (
+            d_u,
+            &inputs.d1,
+            Interp::Tetrahedral,
+            Strength::Uniform(0.75),
+        ),
+        (
+            d_p,
+            &inputs.d1,
+            Interp::Tetrahedral,
+            Strength::PerPixel(&inputs.slice),
+        ),
+    ];
+    for (path, cube, interp, strength) in extra {
+        let (rate, out) =
+            time_apply_s(cube, &inputs.u16s, reps, interp, strength, Cube::apply_u16)?;
+        lines.push(Line {
+            path,
+            rate,
+            unit: "MP/s",
+            digest: fnv1a(out.iter().flat_map(|v| v.to_le_bytes())),
+        });
+    }
     Ok(lines)
 }
 
@@ -259,7 +341,7 @@ mod tests {
     const U8_INPUT_DIGEST: u64 = 0xe307_e529_7c56_ec56;
     const F32_INPUT_DIGEST: u64 = 0x9e38_1200_ab2a_c812;
     const TEXT_DIGEST: u64 = 0x60d6_292d_34e5_07e0;
-    const OUTPUT_DIGESTS: [u64; 7] = [
+    const OUTPUT_DIGESTS: [u64; 11] = [
         0x353f_4099_f573_18e3, // tetrahedral_u16_rgb
         0x0d01_16f1_d1ab_0c3e, // tetrahedral_u8_rgb
         0xac9f_0e20_31ec_8e83, // tetrahedral_f32_rgb
@@ -267,6 +349,10 @@ mod tests {
         0x993e_868c_46c0_a7c1, // trilinear_u8_rgb
         0xc3ea_4cfa_baeb_e202, // trilinear_f32_rgb
         0xa1b7_c5a5_d0b8_fb0c, // parse_65
+        0x0abe_51b8_864e_4d21, // shaped_tetrahedral_u16_rgb
+        0xede6_1653_5f3a_30a8, // shaped_trilinear_u16_rgb
+        0xd145_8cac_d51b_5cde, // d1_uniform_u16_rgb
+        0x18e4_82ff_7a27_bb7f, // d1_perpixel_u16_rgb
     ];
 
     #[test]
@@ -311,7 +397,7 @@ mod tests {
     fn run_output_format() {
         let inputs = inputs().expect("the inputs build");
         let lines = measure(&inputs, 1).expect("the workload runs");
-        assert_eq!(lines.len(), 7);
+        assert_eq!(lines.len(), 11);
         for (line, path) in lines.iter().zip(PATHS) {
             let text = line.format();
             let fields: Vec<&str> = text.split('\t').collect();
