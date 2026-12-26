@@ -79,10 +79,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-26
       notes: "orchestrator design session, main-loop, not separately metered (a u16 prototype in a scratch copy: three table layouts, the corpus and small-cube probes, ten mutants run against both, the bench and per-body timings by buffer size, the design and HANDOFF-104)."
+    - cycle: build
+      handoff: HANDOFF-104
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 29718378
+      estimated_usd: 4.89
+      duration_minutes: 66
+      recorded_at: 2026-12-26
+      notes: "Tokens and cost re-summed by the orchestrator from the builder transcript (131 messages); duration from the harness. One deviation: fast_u8 one and run gained inline(always) in the fast-path commit, because the u16 instances made trilinear_u8_rgb 15 percent slower in the A/B bench (see Deviations). tetrahedral_u16_rgb is faster in both host runs but by 1 to 4 percent, less than the design probe's 1.07x. M1 was not found by a 120-second fuzz run. The spec's task.cycle is not advanced; the orchestrator does that."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 29718378
+    estimated_usd: 4.89
+    session_count: 2
 ---
 
 # SPEC-035: Fast `u16` path

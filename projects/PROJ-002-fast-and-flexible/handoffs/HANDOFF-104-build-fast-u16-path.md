@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 190
+  tokens_total: 29718378           # REAL combined count — what cost-audit reads
+  estimated_usd: 4.89               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 66
   branch: feat/spec-035-fast-u16-path
   pr: null
   completed_at: 2026-12-26
-  notes: "tokens_total and estimated_usd are left null for the orchestrator to re-sum from the transcript. One deviation: fast_u8 one and run gained inline(always) in the fast-path commit, because the u16 instances made trilinear_u8_rgb 15 percent slower in the A/B bench (see Deviations). tetrahedral_u16_rgb is faster in both host runs but by 1 to 4 percent, less than the design probe's 1.07x. M1 was not found by a 120-second fuzz run. The spec's task.cycle is not advanced; the orchestrator does that."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Tokens and cost re-summed by the orchestrator from the builder transcript (131 messages); duration from the harness. One deviation: fast_u8 one and run gained inline(always) in the fast-path commit, because the u16 instances made trilinear_u8_rgb 15 percent slower in the A/B bench (see Deviations). tetrahedral_u16_rgb is faster in both host runs but by 1 to 4 percent, less than the design probe's 1.07x. M1 was not found by a 120-second fuzz run. The spec's task.cycle is not advanced; the orchestrator does that."
+  synced_at: 2026-12-26
 ---
 
 # HANDOFF-104: Fast `u16` path (build)
