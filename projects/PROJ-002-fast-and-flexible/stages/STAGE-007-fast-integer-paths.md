@@ -108,7 +108,7 @@ STAGE-008's release needs this stage's speed figures in `docs/benchmarks.md`.
 Ordered. IDs assigned by `just frame-stage STAGE-007` on 2026-12-25, after the user confirmed the list.
 
 - [x] SPEC-034 (shipped on 2026-12-25) [M] Fast `u8` path: per-channel tables on the stack for `D1`, `D3` and `Shaped`, exhaustive 2^24 equality per corpus table and interpolation, red cases, bench speed-up recorded
-- [ ] SPEC-035 (frame) [M] Fast `u16` path: 65,536-entry per-channel tables (placement decided at design), per-channel exhaustive equality as the coverage argument plus a stated whole-pixel sample, bench speed-up recorded; depends on SPEC-034
+- [ ] SPEC-035 (design) [M] Fast `u16` path: 65,536-entry per-channel tables on the heap, built per call for buffers of at least 2^18 pixels (design 2026-12-26: a prepared type would save only the 0.19 ms build; a plain `D3` under trilinear stays on the general path, measured slower with tables), per-channel exhaustive equality as the coverage argument plus a stated whole-pixel sample, bench speed-up recorded; depends on SPEC-034
 - [ ] SPEC-036 (frame) [S] Strided `apply_*`: a row stride for padded buffers, typed errors before any write, equality with row-by-row apply, `raw_video` and `docs/video.md` updated
 
 **Count:** 0 shipped / 3 active / 0 pending
