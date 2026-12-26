@@ -382,6 +382,33 @@ fn apply_u16_full_red_range() {
     }
 }
 
+/// Both sides of the `u16` fast path's threshold of 2^18 pixels (SPEC-035), through the public
+/// `apply_u16`: every test cube, layout, interpolation and strength case on 262,143 pixels (the
+/// general path) and on 262,144 (the tables, except a plain 3D table under trilinear), each
+/// equal to the definition. The pixels spread over the whole input space: the products are odd
+/// multiples, so each channel takes many values.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only")]
+fn apply_u16_both_sides_of_the_threshold() {
+    for n in [262_143_usize, 262_144] {
+        let pixels: Vec<[u32; 3]> = (0..n as u32)
+            .map(|k| {
+                [
+                    k.wrapping_mul(40_503) & 0xFFFF,
+                    k.wrapping_mul(30_011).wrapping_add(17) & 0xFFFF,
+                    k.wrapping_mul(9_973).wrapping_add(5) & 0xFFFF,
+                ]
+            })
+            .collect();
+        let total = run_matrix::<u16>(
+            &pixels,
+            &|i| ((i * 4099 + 7) & 0xFFFF) as u32,
+            "u16 threshold",
+        );
+        assert_eq!(total, n * 144, "compared count for {n} pixels");
+    }
+}
+
 // ---- the rounding rule -------------------------------------------------------------------
 
 /// A one-entry-deep 1D table holding `y` in every channel: every input gives exactly `y`.

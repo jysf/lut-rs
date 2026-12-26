@@ -8,4 +8,4 @@ Cycle prompts live in `prompts/SPEC-035-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-26
-- [ ] **build** — prompt: `prompts/SPEC-035-build.md`
+- [~] **build** — prompt: `prompts/SPEC-035-build.md`

@@ -242,7 +242,7 @@ impl Cube {
         layout: Layout,
         opts: &Apply<'_>,
     ) -> Result<(), ApplyError> {
-        self.apply_samples(px, layout, opts)
+        crate::fast_u16::apply(self, px, layout, opts)
     }
 
     /// Applies the cube to an interleaved `u8` pixel buffer in place (SPEC-020).
