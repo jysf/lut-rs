@@ -353,7 +353,7 @@ Absolute figures are in `docs/benchmarks.md` "After SPEC-036".
 **Tests after the fix:** `cargo test --locked` green; `tests/apply_strided.rs` 4 passed in release;
 M1 to M8 and M11 re-run on the fixed code, each failing the same tests as before (M1: T1, T2; M2:
 T1, T2, T3; M3: T3; M4: T1, T2, T3; M5: T3; M6: T1, T2, T3, T4; M7: T1; M8: T3; M11: T1, T4), tree
-restored each time. `just gates` is recorded in the commit message of the rework's last commit.
+restored each time. `just gates` exit 0 on the fixed tree (all twelve gates; 155 test-result lines, 2,898 passed, 0 failed, 34 ignored in debug).
 
 Other corrections: the M10 sentence now reads the same in `docs/benchmarks.md` and above
 (`tetrahedral_f32_rgb` 0.987, the other three 1.003 to 1.005; the earlier "within 1.5%" and
