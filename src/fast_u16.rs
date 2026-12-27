@@ -263,9 +263,14 @@ fn d1(
             let Some(out) = curve_out(lut, s) else {
                 return false;
             };
-            drive(px, rows, layout, strength, |rgb, _| {
+            // The closure holds the slices, not references to the `Vec`s, so it is `Copy` and a
+            // by-value row loop keeps the table pointers in registers (docs/benchmarks.md
+            // "After SPEC-036").
+            let [out0, out1, out2] = &out;
+            let (out0, out1, out2) = (out0.as_slice(), out1.as_slice(), out2.as_slice());
+            drive(px, rows, layout, strength, move |rgb, _| {
                 let [r, g, b] = rgb;
-                [look(&out[0], r), look(&out[1], g), look(&out[2], b)]
+                [look(out0, r), look(out1, g), look(out2, b)]
             });
         }
         Strength::PerPixel(_) => {

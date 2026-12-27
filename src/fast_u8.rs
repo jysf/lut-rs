@@ -149,15 +149,18 @@ pub(crate) fn drive<T: Copy>(
     rows: Option<Rows>,
     layout: Layout,
     strength: Strength<'_>,
-    pixel: impl Fn([T; 3], f32) -> [T; 3],
+    pixel: impl Fn([T; 3], f32) -> [T; 3] + Copy,
 ) {
     match rows {
         None => run(px, layout, strength, pixel),
-        Some(rows) => run_rows(px, rows, layout, strength, &pixel),
+        Some(rows) => run_rows(px, rows, layout, strength, pixel),
     }
 }
 
-/// `run` on each row of a checked strided buffer.
+/// `run` on each row of a checked strided buffer. `pixel` is passed by value (the closures
+/// capture shared references and slices only, so they are `Copy`): through a `&` the table
+/// pointers were reloaded for every lookup, which cost the `u16` 1D path 5% to 10% against the
+/// contiguous call (SPEC-036 rework).
 //
 // Not inlined, on purpose: the row loop in its own function leaves `run`'s code generation
 // alone; one row loop for every call cost the tetrahedral integer paths 4% to 5%
@@ -168,7 +171,7 @@ fn run_rows<T: Copy>(
     rows: Rows,
     layout: Layout,
     strength: Strength<'_>,
-    pixel: &impl Fn([T; 3], f32) -> [T; 3],
+    pixel: impl Fn([T; 3], f32) -> [T; 3] + Copy,
 ) {
     for_rows(px, rows, layout, strength, |row, strength| {
         run(row, layout, strength, pixel);
