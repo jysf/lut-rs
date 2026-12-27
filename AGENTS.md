@@ -666,7 +666,7 @@ expected size *actually* landed in — at which point the size you assign double
 as a token estimate, measured from this repo rather than guessed. None of this
 gates anything; the feedback loop is the whole value.
 
-**Design checklist** (codified from STAGE-001 to STAGE-003 and STAGE-005; the signal id
+**Design checklist** (codified from STAGE-001 to STAGE-003 and STAGE-005 to STAGE-007; the signal id
 that raised each line is in brackets, see `/guidance/signals.yaml`). Before
 writing the handoff:
 
@@ -717,6 +717,18 @@ writing the handoff:
    is copied from a pin or a named run. An oracle's figure is the maximum over
    every platform its jobs run on, from a probe on each before the figure is
    pinned. [`bound-stated-beyond-sweep`]
+13. **Run the mutants.** Run every listed nearest-wrong mutant against the design
+   prototype, with each edit where verify will place it, and name as a mutant's
+   catcher only a test that failed. A catcher that needs an input property (a table
+   whose channels have different domains, an overflowing pixel) says so, and the
+   test has it. [`mutant-catcher-not-probed`]
+14. **Speed on the CPUs that gate it.** A design that routes on a speed result runs
+   its probe's bench paths in a throwaway same-job CI experiment on both CI CPUs
+   before the build. A spec that refactors a hot loop puts the refactor in its own
+   commit, with every bench path measured right after it. A timing acceptance
+   criterion states its method: at least 10 runs that alternate which call goes
+   first, reported as a range. [`host-only-speed-claim`, `shared-definition-inlining`,
+   `single-run-speed-figure`]
 
 ### During **build** (implementer reads this)
 

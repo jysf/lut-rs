@@ -308,9 +308,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Candidate edit to the spec template's 'Nearest wrong behaviour' guidance: list per-line orderings, not only whole-file ones. N=2 (problem in SPEC-008, trial worked in SPEC-009). Stage-close STAGE-002 2026-12-07: watch at N=2. Stage-close STAGE-003 2026-12-09: watch at N=2: no STAGE-003 spec had an order rule that survived; the check-before-write orders were killed in round 1. Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: no STAGE-004 spec had a per-line order rule. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (SPEC-033's level, count, non-finite order was pinned by T2 to T4 in the first round.)"
+    notes: "Candidate edit to the spec template's 'Nearest wrong behaviour' guidance: list per-line orderings, not only whole-file ones. N=2 (problem in SPEC-008, trial worked in SPEC-009). Stage-close STAGE-002 2026-12-07: watch at N=2. Stage-close STAGE-003 2026-12-09: watch at N=2: no STAGE-003 spec had an order rule that survived; the check-before-write orders were killed in round 1. Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: no STAGE-004 spec had a per-line order rule. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (SPEC-033's level, count, non-finite order was pinned by T2 to T4 in the first round.) Stage-close STAGE-007 2026-12-27: watch at N=2: SPEC-036's check-order mutants (M3, M5, M8: stride before length before strength, all before any write) were in the first round and caught; applied, no new problem. Carried to the STAGE-008 close."
   - id: red-case-both-sides
     type: lesson
     summary: "A red case for a two-sided comparison (lenient and strict columns, expected and observed) should doctor each side, or a check that compares only one side passes."
@@ -319,9 +319,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Related to harness-mutant-needs-pair. Fix for this case carried to SPEC-013 (X3c, X4). Stage-close STAGE-002 2026-12-07: watch at N=1; the SPEC-008 case was fixed in SPEC-013. N=2 (SPEC-014, also each prefix of a filter). Stage-close STAGE-003 2026-12-09: watch at N=2: applied in SPEC-019 and SPEC-020 (compare-floor's low and high sides each have a red case); no new problem. Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: no STAGE-004 verify round reported a one-sided red case. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch at N=2. Applied by SPEC-033's design (a fault on ffmpeg's side as well as lut-rs's); round 1 found that red case could not run in container mode, because its hook was read inside the container. That is a case of AGENTS.md section 15 line 6 (where a case can run), not this lesson. Carried to the STAGE-007 close."
+    notes: "Related to harness-mutant-needs-pair. Fix for this case carried to SPEC-013 (X3c, X4). Stage-close STAGE-002 2026-12-07: watch at N=1; the SPEC-008 case was fixed in SPEC-013. N=2 (SPEC-014, also each prefix of a filter). Stage-close STAGE-003 2026-12-09: watch at N=2: applied in SPEC-019 and SPEC-020 (compare-floor's low and high sides each have a red case); no new problem. Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: no STAGE-004 verify round reported a one-sided red case. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch at N=2. Applied by SPEC-033's design (a fault on ffmpeg's side as well as lut-rs's); round 1 found that red case could not run in container mode, because its hook was read inside the container. That is a case of AGENTS.md section 15 line 6 (where a case can run), not this lesson. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch at N=2: no two-sided comparison in STAGE-007. Carried to the STAGE-008 close."
   - id: design-probe-corpus
     type: lesson
     summary: "Before pinning expected outcomes, run the existing layer over every corpus file at design time; a coarse manifest column can pass for the wrong reason."
@@ -352,9 +352,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Candidate edit to the spec template's Failing Tests guidance. Stage-close STAGE-002 2026-12-07: watch at N=1. Stage-close STAGE-003 2026-12-09: defer to project close: a parser rule, and STAGE-003 wrote no parser spec. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close."
+    notes: "Candidate edit to the spec template's Failing Tests guidance. Stage-close STAGE-002 2026-12-07: watch at N=1. Stage-close STAGE-003 2026-12-09: defer to project close: a parser rule, and STAGE-003 wrote no parser spec. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch, below its bar: STAGE-007 wrote no parser spec. Carried to the STAGE-008 close."
   - id: fuzz-limits-by-arithmetic
     type: lesson
     summary: "At design, check every fuzzer resource flag (single-allocation limit, RSS limit, max input length) against the documented memory bound by arithmetic: the largest legitimate allocation within max_len must sit under the limit."
@@ -363,9 +363,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-04
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Rework 1 added a memory_bound check that ties the two (largest single allocation on the max_len worst cases under the limit). Candidate addition to the design checklist for any spec that sets fuzz or resource flags. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1; SPEC-013 tied memory_bound's ceiling to the same number as -malloc_limit_mb. Stage-close STAGE-003 2026-12-09: watch at N=1: the eval and apply targets kept the memory-bound check; no new problem. Stage-close STAGE-004 2026-12-16: watch at N=1, to project close: SPEC-025 kept the resource flags and the memory-bound check unchanged. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-033's design sized exact Hald counts against the malloc limit, up to level 7.)"
+    notes: "Rework 1 added a memory_bound check that ties the two (largest single allocation on the max_len worst cases under the limit). Candidate addition to the design checklist for any spec that sets fuzz or resource flags. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1; SPEC-013 tied memory_bound's ceiling to the same number as -malloc_limit_mb. Stage-close STAGE-003 2026-12-09: watch at N=1: the eval and apply targets kept the memory-bound check; no new problem. Stage-close STAGE-004 2026-12-16: watch at N=1, to project close: SPEC-025 kept the resource flags and the memory-bound check unchanged. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-033's design sized exact Hald counts against the malloc limit, up to level 7.) Stage-close STAGE-007 2026-12-27: watch at N=1: SPEC-036's strided fuzz mode allocates only small copies inside the existing limits; no problem. Carried to the STAGE-008 close (its 24-hour fuzz run is the next likely case)."
   - id: harness-red-end-to-end
     type: lesson
     summary: "An oracle harness (a property checker, a comparison) needs its own end-to-end red case, not only red tests of its parts; make the decision a pure function over the results, and give the parser a test-only stand-in."
@@ -407,9 +407,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-06
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Related to spec-token-end-delimiter. Candidate addition to the spec template's Nearest wrong behaviour guidance and to the generators' text menus. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1. Stage-close STAGE-003 2026-12-09: defer to project close: a parser rule, and STAGE-003 wrote no parser spec. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close."
+    notes: "Related to spec-token-end-delimiter. Candidate addition to the spec template's Nearest wrong behaviour guidance and to the generators' text menus. N=1. Stage-close STAGE-002 2026-12-07: watch at N=1. Stage-close STAGE-003 2026-12-09: defer to project close: a parser rule, and STAGE-003 wrote no parser spec. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch, below its bar: no parser spec. Carried to the STAGE-008 close."
   - id: grep-tab-bsd-vs-gnu
     type: lesson
     summary: "BSD grep and ugrep (macOS) expand \\t in a pattern and GNU grep does not; a tab-pattern mutant in a shell self-test cannot be shown red on a Mac, only on the Linux CI legs. Write tabs through a variable."
@@ -418,9 +418,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-07
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Related to selftest-host-cannot-show-strict-red. N=1. Stage-close STAGE-003 2026-12-09: watch at N=1: no STAGE-003 recurrence. Stage-close STAGE-004 2026-12-16: watch at N=1, to project close: no recurrence. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close."
+    notes: "Related to selftest-host-cannot-show-strict-red. N=1. Stage-close STAGE-003 2026-12-09: watch at N=1: no STAGE-003 recurrence. Stage-close STAGE-004 2026-12-16: watch at N=1, to project close: no recurrence. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch at N=1: no recurrence. Carried to the STAGE-008 close."
   - id: commutative-mutant-not-a-kill
     type: lesson
     summary: "A spec's Nearest wrong behaviour list should not claim that reordering a commutative IEEE operation (addition or multiplication of non-NaN operands) changes a result; such mutants are equivalent by construction, and a verifier following the list literally would punch-list them."
@@ -462,9 +462,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-11
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Related to sampled-max-is-lower-bound. Applies to SPEC-024's measurements against the 50 MP/s target. N=1. N=2 (SPEC-024). Stage-close STAGE-004 2026-12-16: watch at N=2 (SPEC-023, SPEC-024), to project close: no new case after DEC-010's per-CPU recalibration. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close."
+    notes: "Related to sampled-max-is-lower-bound. Applies to SPEC-024's measurements against the 50 MP/s target. N=1. N=2 (SPEC-024). Stage-close STAGE-004 2026-12-16: watch at N=2 (SPEC-023, SPEC-024), to project close: no new case after DEC-010's per-CPU recalibration. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch at N=2: SPEC-036's CI x86_64 bench job drew an Intel Xeon 6975P-C where earlier runs drew an AMD EPYC 7763; the figures were recorded with their CPU and read only as same-job ratios (DEC-010), so the rule held without a defect. Carried to the STAGE-008 close."
   - id: sampled-max-is-lower-bound
     type: lesson
     summary: "A worst case measured over a finite set of sample points is a lower bound on the true worst case; docs and specs should state it as \"at least\" and name the sampling, not as the table's figure."
@@ -473,9 +473,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-10
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Related to tolerance-text-from-grep. Candidate addition to the spec template's design-probe guidance. N=1. Stage-close STAGE-004 2026-12-16: watch at N=1 (SPEC-022), to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-032 states its sampled loss as a lower bound.)"
+    notes: "Related to tolerance-text-from-grep. Candidate addition to the spec template's design-probe guidance. N=1. Stage-close STAGE-004 2026-12-16: watch at N=1 (SPEC-022), to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-032 states its sampled loss as a lower bound.) Stage-close STAGE-007 2026-12-27: watch at N=1: related to the new single-run-speed-figure (a speed worst case from one run); SPEC-036 states its timing as ranges over 15 to 20 runs. Carried to the STAGE-008 close."
   - id: signed-zero-in-exactness-claims
     type: lesson
     summary: "Before a spec claims a float result is exact or bit for bit (at ties, on an axis, against another formula), probe it on tables with -0.0 entries; a zero term of -0.0 can flip the sign of a zero sum."
@@ -484,9 +484,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-09
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Candidate addition to the spec template's design-probe guidance. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-018, SPEC-019). Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: no STAGE-004 spec made a new exactness claim about zeros. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-033's bit-for-bit claim tests -0.0.)"
+    notes: "Candidate addition to the spec template's design-probe guidance. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-018, SPEC-019). Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: no STAGE-004 spec made a new exactness claim about zeros. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-033's bit-for-bit claim tests -0.0.) Stage-close STAGE-007 2026-12-27: watch at N=2: SPEC-034 and SPEC-035 stated bit identity on the quantised output (STAGE-007 design note), so no -0.0 claim was made; no problem. Carried to the STAGE-008 close (canonical_bytes is the next likely case)."
   - id: disclose-test-edits
     type: process-debt
     summary: "A test changed in the implementation commit is a deviation to list in the handback, even when it was red against the stub in both forms."
@@ -506,9 +506,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-09
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Widened by SPEC-020 to any CPU-dependent float behaviour, in lut-rs or an oracle. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-019 NaN bits, SPEC-020 ffmpeg overflow); STAGE-004's GPU export is the next likely case. Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: the GPU export's integer-only binary16 conversion avoided the platform float path; no recurrence. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close."
+    notes: "Widened by SPEC-020 to any CPU-dependent float behaviour, in lut-rs or an oracle. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-019 NaN bits, SPEC-020 ffmpeg overflow); STAGE-004's GPU export is the next likely case. Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: the GPU export's integer-only binary16 conversion avoided the platform float path; no recurrence. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch at N=2: the integer paths made no new NaN claim. Carried to the STAGE-008 close."
   - id: bench-placement-false-alarm
     type: risk
     summary: "The same-job A/B bench gate cannot tell a change in where unchanged code sits from a real slowdown: identical parser machine code measured about 11% slower on one runner CPU when evaluation code grew beside it."
@@ -539,9 +539,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-13
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "N=1. Applies to any later long CI job (a longer fuzz run, an oracle sweep). Stage-close STAGE-004 2026-12-16: watch at N=1, to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (fuzz-derived takes about 31 of 60 minutes with three targets; the container and macos-15 oracle jobs about 18.5 of 30.)"
+    notes: "N=1. Applies to any later long CI job (a longer fuzz run, an oracle sweep). Stage-close STAGE-004 2026-12-16: watch at N=1, to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (fuzz-derived takes about 31 of 60 minutes with three targets; the container and macos-15 oracle jobs about 18.5 of 30.) Stage-close STAGE-007 2026-12-27: watch at N=1: no new long job; STAGE-008's 24-hour fuzz run is the next likely case. Carried to the STAGE-008 close."
   - id: single-target-selftest-misses-cross-target
     type: lesson
     summary: "A self-test case that exercises one target cannot kill a mutant that mixes figures across targets; when a judge keys its figures by target, add a two-target check or state that the property rests on reading."
@@ -550,9 +550,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-13
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "N=1. Related to harness-red-end-to-end. Stage-close STAGE-004 2026-12-16: watch at N=1, to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close."
+    notes: "N=1. Related to harness-red-end-to-end. Stage-close STAGE-004 2026-12-16: watch at N=1, to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch at N=1: no case. Carried to the STAGE-008 close."
   - id: identity-table-misses-layout-mutant
     type: lesson
     summary: "A test that applies an identity table cannot kill a channel-layout mutant when the frame's sample count divides by every candidate channel count; name a layout kill only for a test with a non-identity table, or pick a pixel count whose sample count is not a multiple of 4."
@@ -561,9 +561,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-15
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "N=1. Related to commutative-mutant-not-a-kill. Stage-close STAGE-004 2026-12-16: watch at N=1, to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: N=2 (SPEC-033 design probe: swapping the red and blue axes and also the red and blue output channels maps an identity Hald table to itself, so SPEC-033's layout red cases use a non-identity look; caught at design, no defect). Watch at N=2. Carried to the STAGE-007 close."
+    notes: "N=1. Related to commutative-mutant-not-a-kill. Stage-close STAGE-004 2026-12-16: watch at N=1, to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: N=2 (SPEC-033 design probe: swapping the red and blue axes and also the red and blue output channels maps an identity Hald table to itself, so SPEC-033's layout red cases use a non-identity look; caught at design, no defect). Watch at N=2. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch at N=2: the stage's red cases used non-identity tables and a Bgra channel-swap mutant (SPEC-034, SPEC-036 M11), all caught; applied without a defect. Carried to the STAGE-008 close."
   - id: release-bumps-sibling-lockfiles
     type: lesson
     summary: "A version bump in a release spec changes every Cargo.lock in the repository that pins the crate by version, not only the root one; nested crates (fuzz/, bench/) whose gates build --locked fail until their lockfile carries the new version."
@@ -572,9 +572,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-16
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "N=1. Candidate addition to the release spec template: list every Cargo.lock in the repository under the version bump, and read the CHANGELOG preamble as published text. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (No release in STAGE-006; STAGE-008 has the release.)"
+    notes: "N=1. Candidate addition to the release spec template: list every Cargo.lock in the repository under the version bump, and read the CHANGELOG preamble as published text. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (No release in STAGE-006; STAGE-008 has the release.) Stage-close STAGE-007 2026-12-27: watch at N=1: STAGE-008's release spec is the next case; carry it into that spec's design. Carried to the STAGE-008 close."
 
   # --- SPEC-028 ship (PROJ-002, STAGE-005) ------------------------------------
   - id: general-claim-one-member-test
@@ -655,9 +655,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-19
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "N=1. Candidate rule: text a session must read whole goes to a file read with the file tool, never through shell output. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: N=2: in the SPEC-033 orchestration, a grep through the rtk hook showed 25 of 35 matches and pointed to a tee log for the rest; noticed and re-read. Watch at N=2. Carried to the STAGE-007 close."
+    notes: "N=1. Candidate rule: text a session must read whole goes to a file read with the file tool, never through shell output. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: N=2: in the SPEC-033 orchestration, a grep through the rtk hook showed 25 of 35 matches and pointed to a tee log for the rest; noticed and re-read. Watch at N=2. Carried to the STAGE-007 close. Stage-close STAGE-007 2026-12-27: watch at N=2: no case in STAGE-007. Carried to the STAGE-008 close."
   - id: tetra-eval-overflow-near-max
     type: risk
     summary: "Tetrahedral Lut3d::eval returns inf for some points when the corner entries are finite but near f32::MAX: the weights' rounding pushes the sum past f32::MAX. The eval fuzz target asserts that a finite table always gives a finite output, which this contradicts."
@@ -732,9 +732,9 @@ signals:
     status: open
     disposition_at: stage-close
     first_flagged: 2026-12-22
-    last_touched: 2026-12-24
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "Left out of PATCH-004: AGENTS.md section 15 design checklist line 12 needs a design probe on every oracle platform (x86_64 and aarch64 Linux, macOS) before a figure is pinned, so the pairs need their own design."
+    notes: "Left out of PATCH-004: AGENTS.md section 15 design checklist line 12 needs a design probe on every oracle platform (x86_64 and aarch64 Linux, macOS) before a figure is pinned, so the pairs need their own design. Stage-close STAGE-007 2026-12-27: deferred with its trigger unchanged: no STAGE-007 spec touched oracle/compose.sh or tests/compose.rs. Carried to the STAGE-008 close."
   - id: hald-oracle-coverage
     type: process-debt
     summary: "SPEC-033 left gaps that nothing catches on a native run: oracle/hald_looks.tsv is pinned by row count, not content, the levels by count, and a HALD_FFMPEG_FAULT read in oracle.py again is caught only by the CI container job; src/hald.rs has an unreachable `_ =>` arm."
@@ -762,42 +762,42 @@ signals:
     summary: "A design named a test as a nearest-wrong mutant's catcher without running the mutant: SPEC-034 named T1 for M3 and T3a for M5, and neither catches it; M8's overflow table needed a planted pixel the spec did not give."
     evidence: "SPEC-034: the build stopped at M3 (green's fraction from blue's table passes T1, because every accepted corpus D3 and Shaped table has the same domain on all three channels; spec amended 5f11d4e). Build and verify (HANDOFF-102, HANDOFF-103): M5 as an edit in d1 passes T3a; a plain all-f32::MAX table does not overflow on random pixels."
     bar: "N=2, or a stage close that decides it"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-25
-    last_touched: 2026-12-26
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "N=2. The design probe ran only M1 (the reciprocal). Candidate rule (design checklist): run every listed mutant against the design prototype, or name the input property its catcher needs (here: per-channel domains, an overflowing pixel) and check the test has it. SPEC-035 (N=2, HANDOFF-105): the design ran its mutants, but the spec named T2 for M3 and T2 and T3 for M5, and with the edit at the per-pixel call site (verify's placement) neither table test catches them; T4, T5 and T1 do. Candidate addition: a mutant row names where the edit is made."
+    notes: "N=2. The design probe ran only M1 (the reciprocal). Candidate rule (design checklist): run every listed mutant against the design prototype, or name the input property its catcher needs (here: per-channel domains, an overflowing pixel) and check the test has it. SPEC-035 (N=2, HANDOFF-105): the design ran its mutants, but the spec named T2 for M3 and T2 and T3 for M5, and with the edit at the per-pixel call site (verify's placement) neither table test catches them; T4, T5 and T1 do. Candidate addition: a mutant row names where the edit is made. Stage-close STAGE-007 2026-12-27: bar met (N=2) and the trial worked: SPEC-036's design ran every listed mutant against its prototype, and every catcher it named caught its mutant at build and at verify. Proposed for codifying as AGENTS.md design checklist line 13, on the user's approval. Codified 2026-12-27 on the user's approval as AGENTS.md design checklist line 13 (Run the mutants)."
   - id: shared-definition-inlining
     type: process-debt
     summary: "Giving the general and u8 paths one definition of each per-channel step moved the inlining of the apply_* loops: tetrahedral u16 and f32 fell about 25% on the host until #[inline(always)] hints restored them; aarch64 CI still shows about 3.5% on every u16 and f32 path, inside the bench gate's 10%."
     evidence: "SPEC-034 build (HANDOFF-102, commit 866f0dc) and verify (HANDOFF-103): host within 1.5% after the hints; CI run 51859830430 aarch64 job 160332136183: u16 and f32 0.964 to 0.969, x86_64 job 160332136187: 0.997 to 1.024. Hinting eval::trilinear brought the loss back."
     bar: "SPEC-035 and SPEC-036 bench every path right after their own refactor commits; revisit if any aarch64 u16 or f32 ratio falls below 0.95"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-25
     last_touched: 2026-12-27
     raised_by: claude
-    notes: "The hints are commented at Lut3d::place and eval::trilinear (SPEC-034 ship). For SPEC-035's design also: a uniform strength outside [0, 1] through the fast path (verify V9 is caught only by the older apply_int tests). SPEC-035 (N=2, HANDOFF-104): the u16 instances of fast_u8::one and run put both instances in one codegen unit and Lut3d::corners stopped being inlined (cost 500, threshold 325); trilinear_u8_rgb fell to 0.845 in the host A/B until one and run took #[inline(always)]; on Apple the tetrahedral_u16_rgb gain depends on the same hints (0.989 without, in verify). Candidate rule: bench every path right after the commit that adds a second generic instance of a shared loop. SPEC-036 (N=3, verify round 1): the pixel closure passed by reference into the out-of-line fast_u8::run_rows made the loop reload the u16 1D table pointers per lookup (D1 u16 strided 1.05 to 1.24x contiguous); by value, with the tables captured as slices, fixed it (c3497c5, 0.91 to 0.97x). Candidate rule: a closure handed to an out-of-line hot loop goes by value."
+    notes: "The hints are commented at Lut3d::place and eval::trilinear (SPEC-034 ship). For SPEC-035's design also: a uniform strength outside [0, 1] through the fast path (verify V9 is caught only by the older apply_int tests). SPEC-035 (N=2, HANDOFF-104): the u16 instances of fast_u8::one and run put both instances in one codegen unit and Lut3d::corners stopped being inlined (cost 500, threshold 325); trilinear_u8_rgb fell to 0.845 in the host A/B until one and run took #[inline(always)]; on Apple the tetrahedral_u16_rgb gain depends on the same hints (0.989 without, in verify). Candidate rule: bench every path right after the commit that adds a second generic instance of a shared loop. SPEC-036 (N=3, verify round 1): the pixel closure passed by reference into the out-of-line fast_u8::run_rows made the loop reload the u16 1D table pointers per lookup (D1 u16 strided 1.05 to 1.24x contiguous); by value, with the tables captured as slices, fixed it (c3497c5, 0.91 to 0.97x). Candidate rule: a closure handed to an out-of-line hot loop goes by value. Stage-close STAGE-007 2026-12-27: bar met: SPEC-035 and SPEC-036 benched every path right after their refactor commits, and CI's aarch64 u16 and f32 ratios on SPEC-036 are 0.996 to 1.007. Three cases over the stage. Proposed for codifying with host-only-speed-claim as design checklist line 14, on the user's approval. Codified 2026-12-27 on the user's approval in AGENTS.md design checklist line 14 (a hot-loop refactor in its own commit, every bench path measured after it)."
   - id: single-run-speed-figure
     type: lesson
     summary: "A speed criterion checked on one run per cell passed at build and failed at verify: SPEC-036's build reported the 1080p D1 u16 strided case at 1.078x contiguous at worst; verify's 20 runs over three harnesses put it at 1.05 to 1.24x, 15 of 20 over the 10% limit."
     evidence: "SPEC-036 HANDOFF-106 handback (build table, superseded) and verify round 1 (cost session 2026-12-27); the rework's 20 alternating runs and verify round 2's 15 agree with each other."
     bar: "N=2, or a stage close that decides it"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-27
     last_touched: 2026-12-27
     raised_by: claude
-    notes: "N=1. Candidate rule (build cycle): a timing criterion is checked over at least 10 runs that alternate which call goes first, and reported as a range, not one run."
+    notes: "N=1. Candidate rule (build cycle): a timing criterion is checked over at least 10 runs that alternate which call goes first, and reported as a range, not one run. Stage-close STAGE-007 2026-12-27: N=1, decided at this close as its bar allows: proposed for codifying as a build rule in guidance/cycles/build.md, on the user's approval. Codified 2026-12-27 on the user's approval in AGENTS.md design checklist line 14, not as a build rule: a timing acceptance criterion states its method (at least 10 alternating runs, a range), since only specs with a timing criterion need it (user decision 2026-12-27)."
   - id: host-only-speed-claim
     type: lesson
     summary: "A speed gain measured only on the host did not hold on the CI CPUs: SPEC-035's plain-D3 tetrahedral u16 table was 1.04x to 1.07x on the M4 Pro in the design probe and both host runs, and 0.919 (AMD EPYC 7763) and 0.516 (Neoverse-N2, a bench gate failure) in CI; Shaped tables also lost on the N2."
     evidence: "SPEC-035: PR #174's first CI run 52006922779; the same-job experiment on both CI CPUs, branch exp/spec-035-table-bench, run 52014256508 (D1 1.8x to 7.0x everywhere, Shaped 0.80x to 0.87x on the N2); the routing by body and target in 4fa3fbe on the user's decision of 2026-12-26."
     bar: "N=2, or a stage close that decides it"
-    status: watch
+    status: codified
     disposition_at: stage-close
     first_flagged: 2026-12-26
-    last_touched: 2026-12-26
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "N=1. The likely cause is cache size (960 KiB of cell tables beside a 421 KiB cube against the N2's 1 MiB per-core L2), not probed further. Candidate rule (design checklist): a design that routes on a speed result runs its probe's bench paths in a throwaway same-job CI experiment on both CI CPUs before the build."
+    notes: "N=1. The likely cause is cache size (960 KiB of cell tables beside a 421 KiB cube against the N2's 1 MiB per-core L2), not probed further. Candidate rule (design checklist): a design that routes on a speed result runs its probe's bench paths in a throwaway same-job CI experiment on both CI CPUs before the build. Stage-close STAGE-007 2026-12-27: N=1, decided at this close as its bar allows: proposed for codifying with shared-definition-inlining as design checklist line 14, on the user's approval. Codified 2026-12-27 on the user's approval in AGENTS.md design checklist line 14 (speed routing checked in a same-job CI experiment on both CI CPUs before the build)."

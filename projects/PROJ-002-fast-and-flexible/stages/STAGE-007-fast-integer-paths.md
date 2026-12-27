@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-007                     # stable, zero-padded, continuous across the repo
-  status: active                    # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: lut-rs
 
 created_at: 2026-12-25
-shipped_at: null
+shipped_at: 2026-12-27
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -49,7 +49,12 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 105461894
+      estimated_usd: 46.51
+      recorded_at: 2026-12-27
+      notes: "Opus 5.5 orchestrator session, 2026-12-25 to 2026-12-27: the main transcript after the STAGE-006 close commit (615 message ids, each once at its largest output), priced at claude-opus-5-5 list rates (input 1,328, 1h cache write 2,139,860, cache read 102,880,180, output 440,526). Covers PATCH-004's orchestration, the STAGE-007 frame, the designs of SPEC-034 to SPEC-036 with their prototypes, the handoffs, reconciliation and ship of all three, SPEC-035's CI experiment, and this close. A floor: taken during the close."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -157,13 +162,37 @@ built behind it.
 *Filled in when status moves to shipped. Run Prompt 1d (Stage Ship) in
 FIRST_SESSION_PROMPTS.md to draft this.*
 
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m>
-- **What changed between starting and shipping?** <one sentence>
-- **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Carried from the STAGE-006 close: the N=2 and N=1 watch signals listed there.
-  - <note what codified / what's still watch + its N>
+- **Did we deliver the outcome in "What This Stage Is"?** Yes. Each success criterion:
+  - **Bit identity, `u8`:** met (SPEC-034). The fast path equals the general path on all 2^24 RGB inputs for the 58 accepted corpus tables, both interpolations and three strength cases (348 cases, in the release `test` gate on x86_64 and aarch64); `Rgba` and `Bgra` over a stated sample.
+  - **Bit identity, `u16`:** met (SPEC-035). Every table entry equals the general path's per-channel step for the 58 corpus tables, plus 580 whole-pixel cases.
+  - **Shown red:** met. Each spec ran its nearest-wrong mutants, all caught by the tests named after the build's mutation step; SPEC-034's design had named two wrong catchers, found at build.
+  - **Speed recorded:** met, with a routing change. `u8` is 1.05 to 1.74 times faster depending on CPU and interpolation. `u16` with a 1D table is 5.9 to 7.0 times faster in CI. The 3D `u16` tables were slower on the Neoverse-N2 and mixed on x86_64, so they run on Apple only (user decision 2026-12-26), and the record says so. No digest moved and the gate passed on every PR.
+  - **Strided:** met (SPEC-036). Bit for bit equal to the contiguous call per row (3,600 cases), padding untouched, typed errors before any write; strided runs 0.89 to 1.07 times the contiguous call at 1080p on the host.
+  - **Safety held:** met. No new `unsafe`, panic path or dependency; the `u16` tables use fallible allocation (`try_reserve_exact`), and the rustdoc's allocation line says so. The release tests run on x86_64, aarch64 and wasm32. The `apply` fuzz target covers the fast paths and has a strided mode with a fault hook shown red.
+  - **Docs:** met. Rustdoc, `docs/api-contract.md`, `docs/video.md` (row stride), `docs/benchmarks.md` and the CHANGELOG for each spec.
+- **How many specs did it actually take?** Three, as planned, and no patch.
+  - **Cost:** 104.4M tokens and $28.77 across the specs: SPEC-034 28.0M, SPEC-035 44.7M, SPEC-036 31.7M, against 90M estimated. Orchestration added about 105.5M ($46.51), which includes the three designs and their prototypes, and PATCH-004's orchestration.
+  - **Size:** SPEC-034 and SPEC-036 were sized M and took M. SPEC-035 was sized M and took L, because of the CI experiment at ship.
+  - **Verify:** SPEC-034 was approved in its first round. SPEC-035 got a punch list fixed at ship, then failed CI's aarch64 bench at ship. SPEC-036 got a punch list (a speed criterion), a rework and a second round.
+- **How many outlines survived unchanged?** 2 of 3. SPEC-035 was amended at ship: the 3D `u16` tables became Apple-only.
+- **What changed between starting and shipping?** The code was bit-identical on every first build; every rework was about speed, a figure measured on too few CPUs or too few runs.
+- **Lessons that should update AGENTS.md, templates, or constraints?** Landed 2026-12-27 on the user's approval:
+  - **Design checklist line 13, "Run the mutants":** run every listed nearest-wrong mutant against the design prototype, with each edit where verify will place it, and name as a catcher only a test that failed. [`mutant-catcher-not-probed`]
+  - **Design checklist line 14, "Speed on the CPUs that gate it":** a design that routes on a speed result runs its probe's bench paths in a throwaway same-job CI experiment on both CI CPUs before the build, and a spec that refactors a hot loop puts the refactor in its own commit with every bench path measured right after it. [`host-only-speed-claim`, `shared-definition-inlining`]
+  - **Line 14's timing clause:** a timing acceptance criterion is checked over at least 10 runs that alternate which call goes first, and reported as a range. [`single-run-speed-figure`] Not landed as a build rule (user decision 2026-12-27): only a spec with a timing criterion needs it, so it is a clause of line 14 instead, at no cost to the build's cold read.
+- **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-27 (20).
+  - **Codified:** `mutant-catcher-not-probed` (line 13); `shared-definition-inlining`, `host-only-speed-claim` and `single-run-speed-figure` (line 14).
+  - **Watch, carried to the STAGE-008 close:**
+    - N=2: `order-mutants-first-round`, `red-case-both-sides`, `runner-cpu-not-pinned` (a new x86_64 CPU drawn on SPEC-036's run, read only as ratios), `signed-zero-in-exactness-claims`, `nan-bits-differ-by-platform`, `identity-table-misses-layout-mutant` and `output-filter-truncates-reads`.
+    - N=1: `spec-test-names-mode`, `fuzz-limits-by-arithmetic`, `char-class-complement`, `grep-tab-bsd-vs-gnu`, `sampled-max-is-lower-bound`, `hosted-job-cap-includes-setup`, `single-target-selftest-misses-cross-target` and `release-bumps-sibling-lockfiles`. STAGE-008's 24-hour fuzz run, `canonical_bytes` and release spec are the likely next cases for four of them.
+  - **Deferred with its trigger:** `compose-oracle-pairs` (no spec touched the compose oracle).
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items>
+  - Speed was the hard part of a speed stage, not correctness: no output bit was ever wrong, but two of three specs needed rework on a speed figure. A speed claim needs the same evidence standard as a numeric one: every CPU that gates it, and enough runs to give a range.
+  - Apple speed comes first (user decision 2026-12-26), but CI runs on Linux only, so Apple-only routing is measured on one host. More Macs would firm it up.
+
+### Carried to STAGE-008
+
+- **Deferred to the STAGE-008 frame (user decision 2026-12-27):** permanent `D1` and `Shaped` `u16` bench paths and a strided bench path (SPEC-035 and SPEC-036 follow-ups). Today nothing in CI guards the `D1` `u16` fast path or the strided forms against a slowdown, but STAGE-008's work does not touch the apply loops, and a Linux bench cannot measure the Apple-only tables. The frame decides whether the release spec adds them.
+- Apple bench runs on the user's two other Macs, recorded in `docs/benchmarks.md` when run; not blocking.
+- The SPEC-035 follow-up "run `just decisions-audit` in verify" is closed: `guidance/cycles/verify.md` already has it, and SPEC-036's verify ran it.
+- The user adds `gate fuzz (derived tables, 10 minutes each, then the memory bound)` to the `main` ruleset's required checks (open since SPEC-031).
