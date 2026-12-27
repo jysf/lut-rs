@@ -88,6 +88,15 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-27
       notes: "orchestrator re-sums from transcript. Verify of ace5e47..d0e6971, verdict punch-list: just gates exit 0; M1-M8, M11 and two extra mutants all caught; host bench gate every path >= 0.982; fuzz hook red, clean run green; the 1080p D1 u16 strided figure was 1.05 to 1.24x contiguous (15 of 20 runs over 1.10), against the 10% criterion."
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-27
+      notes: "orchestrator re-sums from transcript. Verify round 2 of b1ef684..12eef39, verdict approved at 12eef39: just gates exit 0 (2,898 passed); M1, M2, M7, M11, V1, V2 caught; host bench gate every path >= 0.992; 1080p over 15 alternating runs, strided/contiguous D1 u16 0.895-0.970, D1 u8 0.983-1.071, D3 u16 1.023-1.059, D3 u8 1.038-1.071."
 
   totals:
     tokens_total: 0
