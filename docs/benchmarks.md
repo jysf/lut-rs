@@ -494,4 +494,18 @@ The fix commit `c3497c5` against `ace5e47`, two runs (run 1, run 2): every path 
 | `trilinear_f32_rgb` | 41.550 | 41.604 | 1.001 | 41.627 | 41.576 | 0.999 |
 | `parse_65` | 266.243 | 263.766 | 0.991 | 265.661 | 266.028 | 1.001 |
 
-CI's figures for the branch's same-job A/B are recorded at ship.
+CI's same-job A/B of the branch (PR #176, run 52153902645, the branch at `f9bb794` against `main`
+at `ace5e47`), ratios head over base; both jobs print `bench: PASS` and no digest moved. This
+run's x86_64 runner was an Intel Xeon 6975P-C, not the AMD EPYC 7763 of earlier runs.
+
+| Path | Intel Xeon 6975P-C (x86_64) | Neoverse-N2 (aarch64) |
+|---|---|---|
+| `tetrahedral_u16_rgb` | 0.994 | 0.996 |
+| `tetrahedral_u8_rgb` | 0.997 | 0.996 |
+| `tetrahedral_f32_rgb` | 1.008 | 0.997 |
+| `trilinear_u16_rgb` | 1.016 | 1.007 |
+| `trilinear_u8_rgb` | 1.000 | 0.998 |
+| `trilinear_f32_rgb` | 0.990 | 1.006 |
+| `parse_65` (report-only) | 1.106 | 0.996 |
+
+The strided forms themselves are not in CI's bench; their speed is the host 1080p timing above.
