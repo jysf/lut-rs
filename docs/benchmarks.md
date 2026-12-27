@@ -318,7 +318,20 @@ Two things to know when changing this code:
 - The shared-loop refactor alone (commit `181209a`, before the `u16` path) was within 3% of the
   merge base on every path in both host runs.
 
-The CI per-CPU figures of the final code are recorded at ship.
+CI's same-job A/B of the final code (commit `4fa3fbe` against the merge base `314bbaf`, PR #174,
+run 52021627558) measured every path within noise on both CPUs. On Linux every bench path is a plain
+`D3` body, so both runs measure the general path; the Apple-only tables are measured on the host
+only.
+
+| Path | x86_64 (AMD EPYC 7763) | aarch64 (Neoverse-N2) |
+|---|---|---|
+| `tetrahedral_u16_rgb` | 0.990 | 1.014 |
+| `tetrahedral_u8_rgb` | 1.005 | 1.016 |
+| `tetrahedral_f32_rgb` | 0.996 | 1.009 |
+| `trilinear_u16_rgb` | 0.999 | 0.999 |
+| `trilinear_u8_rgb` | 1.017 | 1.031 |
+| `trilinear_f32_rgb` | 1.003 | 1.001 |
+| `parse_65` | 0.978 | 0.993 |
 
 ### The design probe, per body
 
