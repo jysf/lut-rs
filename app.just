@@ -97,3 +97,8 @@ write-exhaustive:
 # quantiser (SPEC-034): 348 cases, release build, all cores. Also run by `ci/gates.sh test`.
 u8-exhaustive:
     cargo test --release --locked --test apply_u8_exhaustive -- --nocapture
+
+# `apply_u16` on 1,114,112 pixels for every accepted corpus table (SPEC-035): 580 cases, release
+# build, all cores. Also run by `ci/gates.sh test`.
+u16-corpus:
+    cargo test --release --locked --test apply_u16_corpus -- --nocapture

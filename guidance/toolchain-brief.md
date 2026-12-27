@@ -122,6 +122,14 @@ None yet. Each dev-dependency is added by the spec that first needs it, with a D
   `apply_u8` against `apply_f32` plus the quantiser on all 2^24 RGB inputs for the 58 accepted corpus
   tables, both interpolations, three strength cases (348 cases), ending in `U8_EXHAUSTIVE tables=58
   cases=348 pixels=5838471168 mismatches=0`. It is ignored in debug; `ci/gates.sh test` runs it in release.
+- `just u16-corpus` (SPEC-035; release, all cores, about 2 s on 14 cores) runs `tests/apply_u16_corpus.rs`:
+  `apply_u16` on 1,114,112 pixels (65,536 on which every channel takes every value, then 2^20 seeded
+  random ones) against `apply_f32` plus the quantiser for the 58 accepted corpus tables, both
+  interpolations, five strength cases (580 cases), ending in `U16_CORPUS tables=58 cases=580
+  pixels=646184960 mismatches=0`. Its companion, the unit test `fast_u16::tests::corpus_tables_equal_the_general_steps`
+  (release only, `cargo test --release --lib fast_u16`, about 0.1 s), checks every table entry on all 65,536
+  values of each channel and ends in `U16_TABLES tables=58 entries=23789568 mismatches=0`. Both are ignored
+  in debug; `ci/gates.sh test` runs them in release.
 - `just write-oracle` (`tests/write_oracle.sh`, native oracle mode by default) writes the 13 files
   of `tests/write_oracle.tsv` with `examples/write_samples.rs` and checks that OpenColorIO and
   ffmpeg load or reject each as expected, quoting the tool's message for every reject.

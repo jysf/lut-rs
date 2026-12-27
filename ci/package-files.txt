@@ -13,6 +13,7 @@ src/doc_kinds.rs
 src/encoding.rs
 src/error.rs
 src/eval.rs
+src/fast_u16.rs
 src/fast_u8.rs
 src/gpu.rs
 src/hald.rs

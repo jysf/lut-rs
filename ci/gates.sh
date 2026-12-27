@@ -890,9 +890,9 @@ run_gate() {
             run cargo test --locked --no-default-features
             run cargo test --locked --features std
             # The evaluation and apply digests also cover optimised code (SPEC-016, SPEC-018, SPEC-019, SPEC-020).
-            # The exhaustive binary16 test (SPEC-022) and the every-input u8 test (SPEC-034) are ignored in debug, so they run here, on every runner.
+            # The exhaustive binary16 test (SPEC-022), the every-input u8 test (SPEC-034) and the u16 corpus tests (SPEC-035) are ignored in debug, so they run here, on every runner.
             run cargo test --locked --release --lib
-            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra --test apply_f32 --test apply_int --test apply_u8_exhaustive
+            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra --test apply_f32 --test apply_int --test apply_u8_exhaustive --test apply_u16_corpus
             ;;
         msrv) gate_msrv ;;
         nostd) run cargo check --locked --no-default-features --target thumbv7m-none-eabi ;;

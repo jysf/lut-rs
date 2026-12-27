@@ -352,6 +352,15 @@ v_u8_corpus_count() {
     grep -q '(58, 5, 48, 6),' tests/apply_u8_exhaustive.rs
 }
 
+# The corpus count of the u16 whole-pixel test (SPEC-035) is wrong by one. Like the u8 test it is
+# release only, so the gate fails on it only if the `test` gate's release line names
+# `--test apply_u16_corpus`. The count check runs before any pixel, so the case is quick.
+v_u16_corpus_count() {
+    sed 's/(58, 5, 48, 5),/(58, 5, 48, 6),/' tests/apply_u16_corpus.rs >tests/apply_u16_corpus.rs.new
+    mv tests/apply_u16_corpus.rs.new tests/apply_u16_corpus.rs
+    grep -q '(58, 5, 48, 6),' tests/apply_u16_corpus.rs
+}
+
 # An arithmetic lint (denied; a helper fn, because #[test] fns themselves are exempt)
 # that lives only in an integration-test target: it is linted only under `clippy --all-targets`.
 v_lint_tests_target() {
@@ -571,6 +580,7 @@ run_case test-fails-nostd test 'deliberately_failing_without_std' v_failing_test
 # The `... FAILED` suffix matters: the debug runs print `f16_exhaustive ... ignored`.
 run_case test-f16-exhaustive test 'f16_exhaustive \.\.\. FAILED' v_f16_digest
 run_case test-u8-exhaustive test 'u8_every_input_every_corpus_table \.\.\. FAILED' v_u8_corpus_count
+run_case test-u16-corpus test 'u16_every_value_every_corpus_table \.\.\. FAILED' v_u16_corpus_count
 run_case zero-deps zero-deps 'expected exactly one line' v_zero_deps
 run_case zero-deps-optional zero-deps 'expected exactly one line' v_zero_deps_optional
 run_case zero-deps-target zero-deps 'expected exactly one line' v_zero_deps_target

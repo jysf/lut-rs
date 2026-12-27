@@ -255,3 +255,108 @@ CI, the pull request's same-job A/B `bench` jobs (head over base, run 5185983043
 On aarch64 every `u16` and `f32` path ran about 3.5% slower with no change to its own code: inside the
 gate's 10%, but consistent across the four paths. It is the cost of the shared definitions under that
 CPU's inlining, and the margin a later change to `src/model/lut3d.rs` has left there.
+
+## After SPEC-035
+
+SPEC-035 gives `apply_u16` a table path (`src/fast_u16.rs`). For a buffer of at least 262,144
+pixels it computes the steps that read one channel (the shaper, the domain mapping and the cell, or
+a 1D table's whole output) once per call for the 65,536 sample values into tables on the heap (at
+most 960 KiB, freed before the call returns), and looks them up per pixel. The pixel loop is the
+`u8` path's (`fast_u8::run`). No output bit moved: every bench digest below is the one on `main`.
+
+Which bodies take the tables depends on the target, because the same tables were faster on some
+CPUs and slower on others (`fast_u16::tables_pay`, pinned by the unit test
+`tables_pay_as_measured`):
+
+| Body | Apple targets | Other targets |
+|---|---|---|
+| `D1` | tables | tables |
+| `Shaped` | tables | general path |
+| Plain `D3`, tetrahedral | tables | general path |
+| Plain `D3`, trilinear | general path | general path |
+
+The output bits are the same either way. The split is `cfg!(target_vendor = "apple")`, decided at
+compile time; Apple speed came first (user decision 2026-12-26). CI's bench runs on Linux, so it
+measures the general path for every 3D body, and only a host bench measures the Apple arm.
+
+**The measurements.** Same-job A/B, five interleaved rounds, 2^20 random pixels, ratio of the
+table path to the general path. The first column is the host; the others are CI's bench jobs on a
+throwaway branch (`exp/spec-035-table-bench`, run 52014256508) that added four `u16` paths to the
+bench and compared the SPEC-035 code against the same bench on `main`. The plain `D3` row on the CI
+CPUs is PR #174's first CI run (run 52006922779), where the table path was used for it.
+
+| Path | Apple M4 Pro (host) | AMD EPYC (x86_64) | Neoverse-N2 (aarch64) |
+|---|---|---|---|
+| plain `D3`, tetrahedral (`tetrahedral_u16_rgb`) | 1.035 to 1.066 | 0.919 (EPYC 7763) | 0.516 |
+| `Shaped`, tetrahedral | 1.64 | 1.579 (EPYC 9V74) | 0.800 |
+| `Shaped`, trilinear | 1.41 | 1.305 | 0.865 |
+| `D1`, uniform strength 0.75 | 4.6 | 7.013 | 5.910 |
+| `D1`, per-pixel strength | 2.46 | 2.128 | 1.819 |
+
+The experiment's bodies: the bench's 33-node table, and a 1024-entry curve `[t^2, sqrt(t), 1 - t]`
+alone (`D1`) and as that table's shaper (`Shaped`); the per-pixel slice cycles 0, 1/6, ..., 1. The
+host figures for the four extra paths are single runs of the experiment branch's two commits.
+
+The likely cause of the 3D losses is the cache: the cell tables (960 KiB) are read next to the
+cube's own table (421 KiB at 33 nodes), which the N2's 1 MiB per-core L2 does not hold together,
+while the M4 Pro's large shared L2 does. x86_64 is mixed (the EPYC 9V74 gained on `Shaped`, the
+EPYC 7763 lost on plain `D3`; GitHub's runners vary between them), so it takes the general path
+too. This was not probed further.
+A `D1` body has no 3D table beside its tables, and gains on every CPU. The Apple figures are from
+one Mac; two more are a follow-up.
+
+Two things to know when changing this code:
+
+- `one` and `run` in `src/fast_u8.rs` are `#[inline(always)]`. Without it, once the `u16` path
+  instantiated them too, the `u8` and `u16` instances sat in one codegen unit and shared one copy of
+  `Lut3d::corners`, which then had two call sites and stopped being inlined (LLVM's inline remark:
+  cost 500, threshold 325). `trilinear_u8_rgb` lost 15% in the same-job A/B bench (0.845, a gate
+  failure). With the hint each instance is inlined into its own `d3` and `trilinear_u8_rgb` is back
+  within 2% of the merge base. On Apple the `tetrahedral_u16_rgb` gain depends on it too (0.989
+  without the hint, in verify).
+  It settles an LLVM inlining decision, so the bench gate on each CI CPU is what checks it.
+- The shared-loop refactor alone (commit `181209a`, before the `u16` path) was within 3% of the
+  merge base on every path in both host runs.
+
+CI's same-job A/B of the final code (commit `4fa3fbe` against the merge base `314bbaf`, PR #174,
+run 52021627558) measured every path within noise on both CPUs. On Linux every bench path is a plain
+`D3` body, so both runs measure the general path; the Apple-only tables are measured on the host
+only.
+
+| Path | x86_64 (AMD EPYC 7763) | aarch64 (Neoverse-N2) |
+|---|---|---|
+| `tetrahedral_u16_rgb` | 0.990 | 1.014 |
+| `tetrahedral_u8_rgb` | 1.005 | 1.016 |
+| `tetrahedral_f32_rgb` | 0.996 | 1.009 |
+| `trilinear_u16_rgb` | 0.999 | 0.999 |
+| `trilinear_u8_rgb` | 1.017 | 1.031 |
+| `trilinear_f32_rgb` | 1.003 | 1.001 |
+| `parse_65` | 0.978 | 0.993 |
+
+### The design probe, per body
+
+Measured at design time with a prototype in a scratch copy of the crate (never committed; a plain
+port of `src/fast_u8.rs` with the tables in `Vec`s, then the layout this spec kept: `u8` cell
+indices and `f32` fractions in separate tables, the conversion `v / 65535.0` per pixel, no `x`
+table), on 1 MP buffers (8 MP gave the same ratios within 0.03), same host, MP/s, general to
+table path:
+
+| Body, interpolation | Random pixels | Smooth gradient |
+|---|---|---|
+| `D3`, tetrahedral | 100.4 to 107.4 (1.07x) | 104.7 to 144.1 (1.38x) |
+| `D3`, trilinear | 40.5 to 38.8 (0.96x) | 48.1 to 45.1 (0.94x) |
+| `Shaped`, tetrahedral | 60.2 to 103.5 (1.72x) | 62.2 to 138.3 (2.22x) |
+| `Shaped`, trilinear | 27.4 to 38.8 (1.42x) | 32.9 to 45.4 (1.38x) |
+| `D1`, uniform strength (the `out` table) | 141.4 to 646.5 (4.57x) | 151.7 to 1041.8 (6.87x) |
+
+The threshold, fast over general on random pixels, tetrahedral at strength 1:
+
+| Pixels | 8,000 | 16,000 | 32,000 | 64,000 | 128,000 | 256,000 |
+|---|---|---|---|---|---|---|
+| `D3` | 0.26 | 0.46 | 0.65 | 0.77 | 0.91 | 0.98 |
+| `D1` | 0.14 | 0.28 | 0.53 | 1.00 | 1.80 | 2.83 |
+| `Shaped` | 0.18 | 0.46 | 0.73 | 1.04 | 1.38 | 1.50 |
+
+One threshold of 2^18 = 262,144 pixels keeps every body at or above about break-even on random
+pixels. These are prototype figures; CI's per-CPU figures for the built module are added when the
+spec ships.

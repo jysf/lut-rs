@@ -7,19 +7,19 @@
 task:
   id: SPEC-035
   type: story                      # epic | story | task | bug | chore
-  cycle: design  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: L             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,40 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-26
       notes: "orchestrator design session, main-loop, not separately metered (a u16 prototype in a scratch copy: three table layouts, the corpus and small-cube probes, ten mutants run against both, the bench and per-body timings by buffer size, the design and HANDOFF-104)."
+    - cycle: build
+      handoff: HANDOFF-104
+      agent: claude-sonnet-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 29718378
+      estimated_usd: 4.89
+      duration_minutes: 66
+      recorded_at: 2026-12-26
+      notes: "Tokens and cost re-summed by the orchestrator from the builder transcript (131 messages); duration from the harness. One deviation: fast_u8 one and run gained inline(always) in the fast-path commit, because the u16 instances made trilinear_u8_rgb 15 percent slower in the A/B bench (see Deviations). tetrahedral_u16_rgb is faster in both host runs but by 1 to 4 percent, less than the design probe's 1.07x. M1 was not found by a 120-second fuzz run. The spec's task.cycle is not advanced; the orchestrator does that."
+    - cycle: verify
+      handoff: HANDOFF-105
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 14963679
+      estimated_usd: 5.36
+      duration_minutes: 29
+      recorded_at: 2026-12-26
+      notes: "Verdict applies to 8525ce3. Tokens and cost re-summed by the orchestrator from the verifier transcript (82 messages); duration from the harness. Punch list of 4: a stale dead_code allow in src/fast_u16.rs, the inline-hint explanation incomplete (the hints also carry the whole tetrahedral_u16_rgb gain), two CHANGELOG inaccuracies, and no fast-path test above 33 nodes (mutant O3b survives)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-26
+      notes: "orchestrator ship session, main-loop, not separately metered: the verify punch list (57ec5a3), CI's aarch64 bench failure on PR #174 and the same-job experiment on both CI CPUs (exp/spec-035-table-bench), the routing by body and target on the user's decision (4fa3fbe), the CI figures, reflection, signals, archive."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 44682057
+    estimated_usd: 10.25
+    session_count: 4
+shipped_at: 2026-12-26
 ---
 
 # SPEC-035: Fast `u16` path
@@ -291,25 +321,36 @@ exhaustive on `Rgb` (SPEC-034), and are checked again on whole `u16` pixels (T1,
 
 ## Acceptance Criteria
 
-- [ ] **Every table entry, every corpus table:** for the 58 accepted tables, each per-channel
+- [x] **Every table entry, every corpus table:** for the 58 accepted tables, each per-channel
   table entry equals the general step on all 65,536 values of each channel, bit for bit. *(T3)*
-- [ ] **Every table entry, synthetic tables:** the same for `D3`, `Shaped` and `D1` tables with a
+- [x] **Every table entry, synthetic tables:** the same for `D3`, `Shaped` and `D1` tables with a
   different domain per channel, at sizes 2, 17 and 33, a `D1` of 9 and of 1,024 entries, under
   `Uniform(0.37)`, `Uniform(1.0)` and per-pixel strengths. *(T2)*
-- [ ] **Whole pixels, the corpus:** for the 58 tables, both interpolations and five strength
+- [x] **Whole pixels, the corpus:** for the 58 tables, both interpolations and five strength
   cases, `apply_u16` on 1,114,112 pixels (every value on every channel, plus 2^20 seeded random
   pixels) equals `apply_f32` on `v / 65535.0` plus the test's quantiser: 580 cases. *(T1)*
-- [ ] **Whole pixels, every layout, both sides of the threshold:** through the public
+- [x] **Whole pixels, every layout, both sides of the threshold:** through the public
   `apply_u16`, the `apply_int` test cubes under every layout, interpolation and strength case on
   262,143 and on 262,144 pixels equal the definition. *(T5)*
-- [ ] **The fast function on small buffers:** `fast_u16::with_tables` equals `apply_samples::<u16>`
+- [x] **The fast function on small buffers:** `fast_u16::with_tables` equals `apply_samples::<u16>`
   on seeded buffers of every layout, with an overflowing table and its pixel planted. *(T4)*
-- [ ] **Shown red:** each nearest wrong behaviour below makes the named tests fail.
-- [ ] **No bit moved elsewhere:** every existing test, digest and fuzz target passes unchanged.
-- [ ] **Faster on the host:** the bench's `tetrahedral_u16_rgb` is faster than on the merge base
+- [x] **Shown red:** each nearest wrong behaviour below makes the named tests fail.
+- [x] **No bit moved elsewhere:** every existing test, digest and fuzz target passes unchanged.
+- [x] **Faster on the host:** the bench's `tetrahedral_u16_rgb` is faster than on the merge base
   in two named host runs, and `trilinear_u16_rgb` is within noise (it is the general path); every
   other path within noise; recorded in `docs/benchmarks.md`. The `bench` gate passes in CI.
-- [ ] **Safety held:** no new `unsafe`, panic path or dependency; the only new allocation is the
+  *Amended at ship (2026-12-26):* CI's bench on PR #174 measured the plain-`D3` tetrahedral table
+  path at 0.919 (AMD EPYC 7763) and 0.516 (Neoverse-N2, gate FAIL) against the host's 1.04 to
+  1.07. A same-job experiment on both CI CPUs (branch `exp/spec-035-table-bench`, run 52014256508,
+  four extra `u16` paths) measured `D1` tables 1.8x to 7.0x on every CPU and `Shaped` tables 1.31x
+  to 1.58x on an EPYC 9V74 but 0.80x to 0.87x on the Neoverse-N2. User decision (2026-12-26): Apple
+  speed first; 1D tables on every target, and `Shaped` and tetrahedral plain `D3` tables on Apple
+  targets only (`cfg!(target_vendor = "apple")`, `fast_u16::tables_pay`, pinned by
+  `tables_pay_as_measured`). The criterion becomes: on the host, `tetrahedral_u16_rgb` faster than
+  the merge base in two named runs; in CI, every bench path within noise; the experiment's figures
+  recorded in `docs/benchmarks.md`; the `bench` gate passes in CI. Apple figures from two more Macs
+  are a follow-up.
+- [x] **Safety held:** no new `unsafe`, panic path or dependency; the only new allocation is the
   tables, behind `try_reserve_exact`; `no_std` and wasm32 build; `just gates` passes, and the gate
   self-test's `bench-slowdown` and new `test-u16-corpus` cases go red as stated.
 
@@ -426,35 +467,46 @@ the products in a blend or a weighted sum is not listed (design checklist line 1
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Measure a speed claim on the CI CPUs before the routing is built on it. The design probe
+   and both host runs said the plain-`D3` tetrahedral table was 1.04x to 1.07x faster; CI measured
+   0.919 on the AMD EPYC 7763 and 0.516 on the Neoverse-N2 (a gate failure), and `Shaped` tables
+   also lost on the N2. A throwaway branch with the probe's extra bench paths, run in CI at design,
+   would have shown the per-CPU split before any build.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Not changed now; recorded in `guidance/signals.yaml`:
+   - `shared-definition-inlining` reaches N=2: the `u16` instances of `fast_u8::one` and `run`
+     made `trilinear_u8_rgb` 15% slower until `#[inline(always)]`. Candidate rule: bench every
+     path after the commit that adds a second generic instance.
+   - `mutant-catcher-not-probed` reaches N=2: the spec named T2 for M3 and T2 and T3 for M5, but
+     with the edit at the per-pixel call site (verify's placement) only T4, T5 and T1 catch them.
+     Candidate addition: a mutant row names where the edit is made.
+   - `host-only-speed-claim` (lesson, N=1, new): a speed gain measured on the host alone did not
+     hold on the CI CPUs. Candidate rule: a design that routes on speed runs its probe's bench paths
+     in a CI experiment before the build.
+
+   No DEC: DEC-006's dated sentence records the routing, and the per-target choice is the user's
+   decision recorded in the amended criterion.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Recorded in STAGE-007's backlog, not written now: permanent `D1` and `Shaped` `u16` bench
+   paths (CI's bench has only plain `D3` bodies, so the Apple-only tables and the `D1` tables are
+   unmeasured there), and Apple figures from two more Macs, which may widen or narrow the Apple
+   routing.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — ship
+   *(CI's aarch64 bench on the pull request: the plain-`D3` table path at 0.516 of the merge
+   base. Verify's punch list was documentation and one test size; no output bit was ever wrong.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — Applying a look to a large 16-bit image is faster on every computer for simple curve-style
+   looks (about 2 to 7 times), and on Macs for full colour looks too, with exactly the same output.
+     Technical: `apply_u16` builds per-call heap tables (at most 960 KiB, `try_reserve_exact`)
+     for buffers of at least 262,144 pixels: `D1` bodies on every target, `Shaped` and tetrahedral
+     plain `D3` on Apple targets only (`fast_u16::tables_pay`). Equal to the general path bit for
+     bit: every table entry for the 58 corpus tables (T3) and 580 whole-pixel corpus cases (T1).
+     Same-job CI A/B (experiment branch): `D1` uniform 7.01x (x86_64) and 5.91x (Neoverse-N2), `D1`
+     per-pixel 2.13x and 1.82x; host M4 Pro: `D1` 4.6x and 2.46x, `Shaped` 1.41x to 1.64x, plain
+     `D3` tetrahedral 1.04x to 1.07x. CI's bench of the final code (plain `D3`, general path on
+     Linux) is 0.99 to 1.03 on every path; no digest moved.

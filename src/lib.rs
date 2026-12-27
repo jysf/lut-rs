@@ -106,6 +106,7 @@ mod compose;
 mod encoding;
 mod error;
 mod eval;
+mod fast_u16;
 mod fast_u8;
 mod gpu;
 mod hald;
