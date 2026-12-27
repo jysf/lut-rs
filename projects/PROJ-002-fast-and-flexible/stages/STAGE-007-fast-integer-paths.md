@@ -176,12 +176,12 @@ FIRST_SESSION_PROMPTS.md to draft this.*
   - **Verify:** SPEC-034 was approved in its first round. SPEC-035 got a punch list fixed at ship, then failed CI's aarch64 bench at ship. SPEC-036 got a punch list (a speed criterion), a rework and a second round.
 - **How many outlines survived unchanged?** 2 of 3. SPEC-035 was amended at ship: the 3D `u16` tables became Apple-only.
 - **What changed between starting and shipping?** The code was bit-identical on every first build; every rework was about speed, a figure measured on too few CPUs or too few runs.
-- **Lessons that should update AGENTS.md, templates, or constraints?** Proposed, landed only on the user's approval:
+- **Lessons that should update AGENTS.md, templates, or constraints?** Landed 2026-12-27 on the user's approval:
   - **Design checklist line 13, "Run the mutants":** run every listed nearest-wrong mutant against the design prototype, with each edit where verify will place it, and name as a catcher only a test that failed. [`mutant-catcher-not-probed`]
   - **Design checklist line 14, "Speed on the CPUs that gate it":** a design that routes on a speed result runs its probe's bench paths in a throwaway same-job CI experiment on both CI CPUs before the build, and a spec that refactors a hot loop puts the refactor in its own commit with every bench path measured right after it. [`host-only-speed-claim`, `shared-definition-inlining`]
-  - **Build rule, `guidance/cycles/build.md`:** a timing criterion is checked over at least 10 runs that alternate which call goes first, and reported as a range. [`single-run-speed-figure`]
+  - **Line 14's timing clause:** a timing acceptance criterion is checked over at least 10 runs that alternate which call goes first, and reported as a range. [`single-run-speed-figure`] Not landed as a build rule (user decision 2026-12-27): only a spec with a timing criterion needs it, so it is a clause of line 14 instead, at no cost to the build's cold read.
 - **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-27 (20).
-  - **Proposed for codifying:** `mutant-catcher-not-probed`, `shared-definition-inlining`, `host-only-speed-claim` and `single-run-speed-figure` (the three lines above).
+  - **Codified:** `mutant-catcher-not-probed` (line 13); `shared-definition-inlining`, `host-only-speed-claim` and `single-run-speed-figure` (line 14).
   - **Watch, carried to the STAGE-008 close:**
     - N=2: `order-mutants-first-round`, `red-case-both-sides`, `runner-cpu-not-pinned` (a new x86_64 CPU drawn on SPEC-036's run, read only as ratios), `signed-zero-in-exactness-claims`, `nan-bits-differ-by-platform`, `identity-table-misses-layout-mutant` and `output-filter-truncates-reads`.
     - N=1: `spec-test-names-mode`, `fuzz-limits-by-arithmetic`, `char-class-complement`, `grep-tab-bsd-vs-gnu`, `sampled-max-is-lower-bound`, `hosted-job-cap-includes-setup`, `single-target-selftest-misses-cross-target` and `release-bumps-sibling-lockfiles`. STAGE-008's 24-hour fuzz run, `canonical_bytes` and release spec are the likely next cases for four of them.
@@ -192,7 +192,7 @@ FIRST_SESSION_PROMPTS.md to draft this.*
 
 ### Carried to STAGE-008
 
-- **Proposed PATCH-005, before STAGE-008's first spec:** permanent `D1` and `Shaped` `u16` bench paths and a strided bench path, so CI measures every fast path the release documents (SPEC-035 and SPEC-036 follow-ups).
+- **Deferred to the STAGE-008 frame (user decision 2026-12-27):** permanent `D1` and `Shaped` `u16` bench paths and a strided bench path (SPEC-035 and SPEC-036 follow-ups). Today nothing in CI guards the `D1` `u16` fast path or the strided forms against a slowdown, but STAGE-008's work does not touch the apply loops, and a Linux bench cannot measure the Apple-only tables. The frame decides whether the release spec adds them.
 - Apple bench runs on the user's two other Macs, recorded in `docs/benchmarks.md` when run; not blocking.
 - The SPEC-035 follow-up "run `just decisions-audit` in verify" is closed: `guidance/cycles/verify.md` already has it, and SPEC-036's verify ran it.
 - The user adds `gate fuzz (derived tables, 10 minutes each, then the memory bound)` to the `main` ruleset's required checks (open since SPEC-031).
