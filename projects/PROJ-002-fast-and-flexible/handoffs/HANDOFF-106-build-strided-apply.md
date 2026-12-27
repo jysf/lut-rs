@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 150
+  tokens_total: 21089922           # REAL combined count — what cost-audit reads
+  estimated_usd: 4.53              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 46
   branch: feat/spec-036-strided-apply
   pr: null
   completed_at: 2026-12-26         # YYYY-MM-DD
-  notes: "Build session ran as a subagent of the orchestrator; tokens_total is left null for the orchestrator to re-sum from the transcript (basis transcript). No STOP rule fired. The branch is pushed and no PR is opened, as the build prompt says."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "Tokens and cost re-summed by the orchestrator from the builder transcript (95 messages: 63 build, 32 rework); duration from the harness (29 + 17 minutes). No STOP rule fired at build. Verify round 1 measured D1 u16 strided at 1.05 to 1.24x contiguous; the rework (c3497c5) passes the pixel closure to run_rows by value, after which D1 u16 strided is 0.91 to 0.97x."
+  synced_at: 2026-12-27
 ---
 
 # HANDOFF-106: Strided `apply_*` (build)

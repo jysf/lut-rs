@@ -159,8 +159,8 @@ pub(crate) fn drive<T: Copy>(
 
 /// `run` on each row of a checked strided buffer. `pixel` is passed by value (the closures
 /// capture shared references and slices only, so they are `Copy`): through a `&` the table
-/// pointers were reloaded for every lookup, which cost the `u16` 1D path 5% to 10% against the
-/// contiguous call (SPEC-036 rework).
+/// pointers were reloaded for every lookup, which made the `u16` 1D path 1.05 to 1.24 times as slow
+/// as the contiguous call (SPEC-036 rework).
 //
 // Not inlined, on purpose: the row loop in its own function leaves `run`'s code generation
 // alone; one row loop for every call cost the tetrahedral integer paths 4% to 5%

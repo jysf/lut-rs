@@ -79,29 +79,39 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-26
       notes: "orchestrator design session, main-loop, not separately metered (a strided prototype in a scratch worktree: four row-loop shapes benched, the inline remarks compared, a 1,512-case equality test and 11 mutants run against it, a 1080p timing of contiguous, strided and row-by-row, the design and HANDOFF-106)."
+    - cycle: build
+      handoff: HANDOFF-106
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 21089922
+      estimated_usd: 4.53
+      duration_minutes: 46
+      recorded_at: 2026-12-27
+      notes: "Tokens and cost re-summed by the orchestrator from the builder transcript (95 messages: 63 build, 32 rework); duration from the harness (29 + 17 minutes). No STOP rule fired at build. Verify round 1 measured D1 u16 strided at 1.05 to 1.24x contiguous; the rework (c3497c5) passes the pixel closure to run_rows by value, after which D1 u16 strided is 0.91 to 0.97x."
     - cycle: verify
       agent: claude-opus-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: null
-      estimated_usd: null
-      duration_minutes: null
+      tokens_total: 7606810
+      estimated_usd: 2.93
+      duration_minutes: 13
       recorded_at: 2026-12-27
-      notes: "orchestrator re-sums from transcript. Verify of ace5e47..d0e6971, verdict punch-list: just gates exit 0; M1-M8, M11 and two extra mutants all caught; host bench gate every path >= 0.982; fuzz hook red, clean run green; the 1080p D1 u16 strided figure was 1.05 to 1.24x contiguous (15 of 20 runs over 1.10), against the 10% criterion."
+      notes: "Tokens and cost re-summed by the orchestrator from the verifier transcript (51 messages); duration from the harness. Verify of ace5e47..d0e6971, verdict punch-list: just gates exit 0; M1-M8, M11 and two extra mutants all caught; host bench gate every path >= 0.982; fuzz hook red, clean run green; the 1080p D1 u16 strided figure was 1.05 to 1.24x contiguous (15 of 20 runs over 1.10), against the 10% criterion."
     - cycle: verify
       agent: claude-opus-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: null
-      estimated_usd: null
-      duration_minutes: null
+      tokens_total: 3053139
+      estimated_usd: 2.74
+      duration_minutes: 11
       recorded_at: 2026-12-27
-      notes: "orchestrator re-sums from transcript. Verify round 2 of b1ef684..12eef39, verdict approved at 12eef39: just gates exit 0 (2,898 passed); M1, M2, M7, M11, V1, V2 caught; host bench gate every path >= 0.992; 1080p over 15 alternating runs, strided/contiguous D1 u16 0.895-0.970, D1 u8 0.983-1.071, D3 u16 1.023-1.059, D3 u8 1.038-1.071."
+      notes: "Tokens and cost re-summed by the orchestrator from the verifier transcript (15 messages, resumed with its round-1 context); duration from the harness. Verify round 2 of b1ef684..12eef39, verdict approved at 12eef39: just gates exit 0 (2,898 passed); M1, M2, M7, M11, V1, V2 caught; host bench gate every path >= 0.992; 1080p over 15 alternating runs, strided/contiguous D1 u16 0.895-0.970, D1 u8 0.983-1.071, D3 u16 1.023-1.059, D3 u8 1.038-1.071."
 
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 21089922
+    estimated_usd: 4.53
+    session_count: 4
 ---
 
 # SPEC-036: Strided `apply_*`
