@@ -71,10 +71,28 @@ under `cargo test`.
 
 ## Row stride
 
-`apply_*` takes one contiguous buffer. Some decoders and frame APIs pad each row to an alignment, so
-a row is `stride` bytes, longer than `width * channels` samples. Apply the cube row by row, each time
-to the first `width * channels` samples of the row, and leave the padding alone. The `rawvideo` pipe
-above has no padding, which is why the example applies one call per frame.
+Some decoders and frame APIs pad each row to an alignment, so a row starts `stride` samples after
+the one before, more than `width * channels`. `Cube::apply_f32_strided`, `apply_u16_strided` and
+`apply_u8_strided` take that shape and leave the padding alone:
+
+```rust
+use lut_rs::{Apply, Layout, Rows};
+
+// `frame` holds `height` rows, each starting `stride` samples after the one before.
+let rows = Rows { width, height, stride };
+cube.apply_u16_strided(&mut frame, rows, Layout::Rgb, &opts)?;
+```
+
+The stride is in samples, not bytes: divide a stride in bytes by the sample size (2 for `u16`)
+first. The last row need not be padded. The result equals applying the cube to each row's first
+`width * channels` samples in turn, and the padding and anything after the last row are never read
+or written. A per-pixel `Strength` holds one value per pixel of the image (`width * height`,
+row-major), not one per buffer position. A stride shorter than a row or a buffer too short for its
+rows is a typed error before any write. It is also faster than a loop of contiguous calls: the
+tables of the fast paths are built once per call, and the `u16` tables are used when the whole
+image is large enough, while a single row is not (`docs/benchmarks.md`, "After SPEC-036"). The
+`rawvideo` pipe above has no padding, which is why the example applies one contiguous call per
+frame.
 
 ## YUV
 

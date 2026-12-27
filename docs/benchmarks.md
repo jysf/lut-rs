@@ -360,3 +360,94 @@ The threshold, fast over general on random pixels, tetrahedral at strength 1:
 One threshold of 2^18 = 262,144 pixels keeps every body at or above about break-even on random
 pixels. These are prototype figures; CI's per-CPU figures for the built module are added when the
 spec ships.
+
+## After SPEC-036
+
+SPEC-036 adds `apply_f32_strided`, `apply_u16_strided` and `apply_u8_strided`: a buffer of `height`
+rows of `width` pixels, each row starting `stride` samples after the one before. No output bit
+moved: every bench digest is the one on `main` (`tetrahedral_u16_rgb` `0x353f4099f57318e3`,
+`tetrahedral_u8_rgb` `0x0d0116f1d1ab0c3e`, `tetrahedral_f32_rgb` `0xac9f0e2031ec8e83`,
+`trilinear_u16_rgb` `0x045b8bdd977e2637`, `trilinear_u8_rgb` `0x993e868c46c0a7c1`,
+`trilinear_f32_rgb` `0xc3ea4cfabaebe202`, `parse_65` `0xa1b7c5a5d0b8fb0c`); the gate checks them. A
+strided call has no bench path: the 1080p timing below is a host record.
+
+### The row loop is its own function (design probe)
+
+A prototype in a scratch worktree of `origin/main` at `ffa04c4` (never pushed) first made every
+`apply_*` one row loop, the contiguous call being one row, in `fast_u8::run` and
+`Cube::apply_samples`. Every test passed, but in two host gate runs against `ffa04c4`
+`tetrahedral_u16_rgb` was 0.957 and 0.959 and `tetrahedral_u8_rgb` 0.952 and 0.952: a real loss,
+inside the gate (a control with only the new error variants measured at `main`'s rates). Two other
+shapes lost the same: a row iterator with no closure (96.9 and 133.9 MP/s against `main`'s 102.6
+and 142.8 in the bench's `run` mode), and a flat branch for one row beside the row loop in the same
+function (93.8 and 135.4). LLVM's inline remarks show the same decisions for `Lut3d::corners`,
+`interpolate` and the pixel closures in all of them, so the cost is in the loop's code generation,
+not a missed inline. The shape that holds keeps `fast_u8::run` and the general pixel loop as they
+were and puts the row loop in its own `#[inline(never)]` functions that call them once per row
+(`fast_u8::run_rows`, `Cube::apply_rows`, reached through `fast_u8::drive`). Probe figures, two
+host gate runs against `ffa04c4`: every path 0.984 to 1.019. This is signal
+`shared-definition-inlining` (N=2) again.
+
+The build repeated the shape-that-loses as a mutant (M10: `fast_u8::run` as one row of
+`for_rows`, scratch edit, one host gate run against the merge base): `tetrahedral_u16_rgb` 0.955,
+`tetrahedral_u8_rgb` 0.927 and `trilinear_u8_rgb` 0.836 (a gate failure), the other paths within
+1.5%.
+
+### The host gate, after the refactor commit and on the branch
+
+`BENCH_BASE=ace5e47 sh ci/gates.sh bench` on the Apple M4 Pro host (`ace5e47` is the merge base,
+`main` after the design PR; identical in code to `ffa04c4`). Ratio is head over base; MP/s, and MB/s
+for `parse_65` (speed report-only).
+
+After the refactor commit (`7fed4fe`: `Rows`, `check_rows`, `for_rows`, `Cube::apply_rows`,
+`fast_u8::drive` and `run_rows`, the `rows` parameter; `one`, `run` and the general pixel loop
+unchanged; no public strided method yet):
+
+| Path | Run 1 base | Run 1 head | Run 1 ratio | Run 2 base | Run 2 head | Run 2 ratio |
+|---|---|---|---|---|---|---|
+| `tetrahedral_u16_rgb` | 101.352 | 101.749 | 1.004 | 101.137 | 100.726 | 0.996 |
+| `tetrahedral_u8_rgb` | 139.605 | 142.071 | 1.018 | 139.659 | 141.592 | 1.014 |
+| `tetrahedral_f32_rgb` | 117.375 | 114.103 | 0.972 | 117.247 | 116.941 | 0.997 |
+| `trilinear_u16_rgb` | 38.842 | 38.891 | 1.001 | 38.537 | 38.472 | 0.998 |
+| `trilinear_u8_rgb` | 44.933 | 44.612 | 0.993 | 44.942 | 44.718 | 0.995 |
+| `trilinear_f32_rgb` | 43.383 | 43.401 | 1.000 | 43.254 | 43.561 | 1.007 |
+| `parse_65` | 282.854 | 276.526 | 0.978 | 280.876 | 281.815 | 1.003 |
+
+On the branch (the strided forms, the fuzz mode and the docs; the `src/` of the final commit):
+
+| Path | Run 1 base | Run 1 head | Run 1 ratio | Run 2 base | Run 2 head | Run 2 ratio |
+|---|---|---|---|---|---|---|
+| `tetrahedral_u16_rgb` | 101.382 | 101.717 | 1.003 | 101.004 | 101.461 | 1.005 |
+| `tetrahedral_u8_rgb` | 140.108 | 140.749 | 1.005 | 138.710 | 139.877 | 1.008 |
+| `tetrahedral_f32_rgb` | 118.717 | 116.262 | 0.979 | 118.039 | 116.509 | 0.987 |
+| `trilinear_u16_rgb` | 39.317 | 39.201 | 0.997 | 39.023 | 39.046 | 1.001 |
+| `trilinear_u8_rgb` | 44.852 | 45.219 | 1.008 | 44.545 | 45.070 | 1.012 |
+| `trilinear_f32_rgb` | 44.084 | 43.915 | 0.996 | 43.954 | 43.915 | 0.999 |
+| `parse_65` | 286.783 | 284.032 | 0.990 | 280.750 | 279.250 | 0.995 |
+
+Every path is at or above 0.97 in both runs of both tables (the lowest is `tetrahedral_f32_rgb`:
+0.972 in the first run after the refactor, and 0.997 in the second).
+
+### The 1080p timing
+
+A scratch program (not committed), release, the host, best of 15 repetitions, each buffer restored
+from a copy before each: a contiguous 1920 x 1080 `Rgb` buffer, the same image with a stride of
+5,824 samples (64 samples of padding) through the strided form, and a loop of the contiguous form
+over the same padded rows, tetrahedral, strength 1; milliseconds. The `D1` is 1,024 entries
+`[x * x, x.sqrt(), 1 - x]`, the `D3` is `Lut3d::identity(33)`. Two runs:
+
+| Table | `u16` contiguous | `u16` strided | `u16` row by row | `u8` contiguous | `u8` strided | `u8` row by row |
+|---|---|---|---|---|---|---|
+| `D1`, 1,024 entries, run 1 | 2.97 | 3.21 | 15.05 | 1.17 | 1.07 | 2.98 |
+| `D1`, 1,024 entries, run 2 | 2.92 | 2.94 | 15.11 | 1.17 | 1.17 | 2.79 |
+| `D3` identity 33, run 1 | 19.88 | 19.83 | 21.22 | 14.96 | 14.67 | 15.42 |
+| `D3` identity 33, run 2 | 19.79 | 19.76 | 21.57 | 14.92 | 14.73 | 15.45 |
+
+Every strided figure is within 10% of its contiguous one (the largest ratio is 1.078, the first
+`D1` `u16` run, 1.007 in the second). Row by row loses the `u16` tables (each row of 1,920 pixels
+is far below the 262,144-pixel threshold) and rebuilds the `u8` tables per row. The design probe's
+figures (`D1` `u16` 3.87 to 3.90 contiguous, 3.58 to 3.63 strided, 13.55 to 14.43 row by row) were
+taken on a differently loaded machine. With the table decision on one row's pixels (M9: `pixels =
+rows.width`), the `D1` `u16` strided figure was 14.64 and 14.53, the row-by-row one.
+
+CI's figures for the branch's same-job A/B are recorded at ship.

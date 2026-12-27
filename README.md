@@ -58,8 +58,8 @@ numeric range the table covers, and the encoding says what those numbers mean.
 - **Evaluate** a 1D table, a 3D table with `Interp::Trilinear` or `Interp::Tetrahedral`, or
   a whole `Cube` (shaper, then 3D table).
 - **Apply** a cube to an interleaved pixel buffer in place with `Cube::apply_f32`, `apply_u16`
-  and `apply_u8` (RGB, RGBA or BGRA, alpha untouched), with a uniform or per-pixel `Strength`
-  blend. The integer paths equal the `f32` path, then rounding.
+  and `apply_u8` (RGB, RGBA or BGRA, alpha untouched), or a buffer with padded rows with the
+  `_strided` forms, with a uniform or per-pixel `Strength` blend. The integer paths equal the `f32` path, then rounding.
 - **Export for the GPU** with `Lut3d::to_rgba_f32`, `to_rgba_f16_bits` and
   `to_rgba_f16_bits_saturating`, with the addressing formulas and the parity tolerance
   documented.
