@@ -102,11 +102,11 @@ features in the project brief's scope.
 
 Ordered. IDs assigned by `just frame-stage STAGE-008` on 2026-12-27, after the user confirmed the list.
 
-- [ ] (not yet written) [M] `canonical_bytes` and its DEC: a version tag first, a fixed little-endian layout of the body kind, sizes, domains, entries and encoding (title, comments, unknown keywords and dialect left out), the `-0.0` and NaN rules probed, digests pinned on three targets, equal-content and different-content properties over the corpus, a fuzz property
-- [ ] (not yet written) [M] `compare`: `CompareOptions` (sample density, interpolation) and `Comparison` (max and p99, per channel and combined), any two bodies over a dense sample, a p99 defined so it is bit-identical everywhere, symmetry and zero-on-self, red pairs, digests on three targets, a fuzz property
-- [ ] (not yet written) [M] v0.2 release: the 24-hour fuzz run of every target (SPEC-025's workflow, with the new targets added), every PROJ-002 success criterion with evidence, CHANGELOG 0.2.0, every `Cargo.lock` bumped, package contents, `cargo publish --dry-run`, and the commands for the user to publish and tag; no new CI bench paths (each speed figure labelled with where it was measured)
+- [ ] SPEC-037 (frame) [M] `canonical_bytes` and its DEC: a version tag first, a fixed little-endian layout of the body kind, sizes, domains, entries and encoding (title, comments, unknown keywords and dialect left out), the `-0.0` and NaN rules probed, digests pinned on three targets, equal-content and different-content properties over the corpus, a fuzz property
+- [ ] SPEC-038 (frame) [M] `compare`: `CompareOptions` (sample density, interpolation) and `Comparison` (max and p99, per channel and combined), any two bodies over a dense sample, a p99 defined so it is bit-identical everywhere, symmetry and zero-on-self, red pairs, digests on three targets, a fuzz property
+- [ ] SPEC-039 (frame) [M] v0.2 release: the 24-hour fuzz run of every target (SPEC-025's workflow, with the new targets added), every PROJ-002 success criterion with evidence, CHANGELOG 0.2.0, every `Cargo.lock` bumped, package contents, `cargo publish --dry-run`, and the commands for the user to publish and tag; no new CI bench paths (each speed figure labelled with where it was measured)
 
-**Count:** 0 shipped / 0 active / 3 pending
+**Count:** 0 shipped / 3 active / 0 pending
 
 `canonical_bytes` goes first because its format is the one promise that is expensive to undo
 once published (the brief's risk), so it gets the most time before the release. `compare`
