@@ -8,7 +8,7 @@
 //! (DEC-006); `tests/apply_u8_exhaustive.rs` checks it on all 2^24 RGB inputs for every accepted
 //! corpus table.
 
-use crate::apply::{Apply, Layout, Sample, Strength, blend, check, clamp_strength};
+use crate::apply::{Apply, Layout, Rows, Sample, Strength, blend, check, clamp_strength, for_rows};
 use crate::error::ApplyError;
 use crate::model::{Body, Cube, Lut1d, Lut3d};
 
@@ -141,6 +141,40 @@ pub(crate) fn run<T: Copy>(
     }
 }
 
+/// The pixel loop for a contiguous buffer (`rows` is `None`) or a strided one: `run`, or
+/// `run_rows`, which calls it once per row (SPEC-036).
+#[inline(always)]
+pub(crate) fn drive<T: Copy>(
+    px: &mut [T],
+    rows: Option<Rows>,
+    layout: Layout,
+    strength: Strength<'_>,
+    pixel: impl Fn([T; 3], f32) -> [T; 3],
+) {
+    match rows {
+        None => run(px, layout, strength, pixel),
+        Some(rows) => run_rows(px, rows, layout, strength, &pixel),
+    }
+}
+
+/// `run` on each row of a checked strided buffer.
+//
+// Not inlined, on purpose: the row loop in its own function leaves `run`'s code generation
+// alone; one row loop for every call cost the tetrahedral integer paths 4% to 5%
+// (docs/benchmarks.md "After SPEC-036").
+#[inline(never)]
+fn run_rows<T: Copy>(
+    px: &mut [T],
+    rows: Rows,
+    layout: Layout,
+    strength: Strength<'_>,
+    pixel: &impl Fn([T; 3], f32) -> [T; 3],
+) {
+    for_rows(px, rows, layout, strength, |row, strength| {
+        run(row, layout, strength, pixel);
+    });
+}
+
 /// `Cube::apply_u8`: the checks, the tables, then the pixels.
 pub(crate) fn apply(
     cube: &Cube,
@@ -149,13 +183,25 @@ pub(crate) fn apply(
     opts: &Apply<'_>,
 ) -> Result<(), ApplyError> {
     check(px, layout, opts)?;
+    apply_rows(cube, px, None, layout, opts);
+    Ok(())
+}
+
+/// The tables, then the pixels of a checked buffer: all of it (`rows` is `None`) or each row of a
+/// strided one (SPEC-036). The tables are built once either way.
+pub(crate) fn apply_rows(
+    cube: &Cube,
+    px: &mut [u8],
+    rows: Option<Rows>,
+    layout: Layout,
+    opts: &Apply<'_>,
+) {
     let x = levels();
     match &cube.body {
-        Body::D1(lut) => d1(lut, &x, px, layout, opts.strength),
-        Body::D3(lut) => d3(lut, None, &x, px, layout, opts),
-        Body::Shaped { shaper, lut } => d3(lut, Some(shaper), &x, px, layout, opts),
+        Body::D1(lut) => d1(lut, &x, px, rows, layout, opts.strength),
+        Body::D3(lut) => d3(lut, None, &x, px, rows, layout, opts),
+        Body::Shaped { shaper, lut } => d3(lut, Some(shaper), &x, px, rows, layout, opts),
     }
-    Ok(())
 }
 
 /// A 3D table, with the shaper in front of it if there is one: the cells are tabled, the
@@ -165,12 +211,13 @@ fn d3(
     shaper: Option<&Lut1d>,
     x: &[f32; 256],
     px: &mut [u8],
+    rows: Option<Rows>,
     layout: Layout,
     opts: &Apply<'_>,
 ) {
     let cells = Cells::build(lut, shaper, x);
     let interp = opts.interp;
-    run(px, layout, opts.strength, |rgb, s| {
+    drive(px, rows, layout, opts.strength, |rgb, s| {
         let [r, g, b] = rgb;
         let xs = [look(x, r), look(x, g), look(x, b)];
         let at = [
@@ -204,7 +251,14 @@ fn d3(
 /// A 1D table: every channel is its own curve. Under a uniform strength above 0 the whole
 /// result is a byte table; under a per-pixel strength the blend and the quantiser run per pixel
 /// on the tabled `y`.
-fn d1(lut: &Lut1d, x: &[f32; 256], px: &mut [u8], layout: Layout, strength: Strength<'_>) {
+fn d1(
+    lut: &Lut1d,
+    x: &[f32; 256],
+    px: &mut [u8],
+    rows: Option<Rows>,
+    layout: Layout,
+    strength: Strength<'_>,
+) {
     match strength {
         Strength::Uniform(s) => {
             let s = clamp_strength(s);
@@ -213,7 +267,7 @@ fn d1(lut: &Lut1d, x: &[f32; 256], px: &mut [u8], layout: Layout, strength: Stre
                 return;
             }
             let curves = Curves::build(lut, x, Some(s));
-            run(px, layout, strength, |rgb, _| {
+            drive(px, rows, layout, strength, |rgb, _| {
                 let [r, g, b] = rgb;
                 [
                     look(&curves.out[0], r),
@@ -225,7 +279,7 @@ fn d1(lut: &Lut1d, x: &[f32; 256], px: &mut [u8], layout: Layout, strength: Stre
         Strength::PerPixel(_) => {
             // The byte table is for one strength, so there is none here.
             let curves = Curves::build(lut, x, None);
-            run(px, layout, strength, |rgb, s| {
+            drive(px, rows, layout, strength, |rgb, s| {
                 let [r, g, b] = rgb;
                 [
                     <u8 as Sample>::store(blend(look(x, r), look(&curves.y[0], r), s)),

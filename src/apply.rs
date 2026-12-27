@@ -115,6 +115,107 @@ pub(crate) fn check<T>(px: &[T], layout: Layout, opts: &Apply<'_>) -> Result<(),
     Ok(())
 }
 
+/// The shape of a buffer whose rows may be padded (SPEC-036).
+///
+/// The fields are public and the struct is not `#[non_exhaustive]`, so callers build it with a
+/// struct literal; there is no `Default`, as for [`Apply`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rows {
+    /// Pixels per row.
+    pub width: usize,
+    /// Rows.
+    pub height: usize,
+    /// Samples from the start of one row to the start of the next.
+    pub stride: usize,
+}
+
+/// The checks of every strided `apply_*` (SPEC-036), in this order and before any write: the
+/// stride against a row (`Stride`), the buffer against the rows (`RowsLength`), then the
+/// per-pixel slice against the image's pixels (`StrengthLength`).
+//
+// `check_rows` has no caller until the strided methods (the next commit).
+#[allow(dead_code, reason = "called by the strided methods in the next commit")]
+pub(crate) fn check_rows<T>(
+    px: &[T],
+    rows: Rows,
+    layout: Layout,
+    opts: &Apply<'_>,
+) -> Result<(), ApplyError> {
+    let Rows {
+        width,
+        height,
+        stride,
+    } = rows;
+    // A row that overflows is longer than any stride.
+    let Some(row) = width.checked_mul(usize::from(layout.channels())) else {
+        return Err(ApplyError::Stride {
+            stride,
+            row: usize::MAX,
+        });
+    };
+    if stride < row {
+        return Err(ApplyError::Stride { stride, row });
+    }
+    // The last row need not be padded. A saturated `needed` is longer than any buffer.
+    let needed = match height.checked_sub(1) {
+        Some(before) => before.saturating_mul(stride).saturating_add(row),
+        None => 0,
+    };
+    if px.len() < needed {
+        return Err(ApplyError::RowsLength {
+            len: px.len(),
+            needed,
+        });
+    }
+    // `width * height <= needed` here, so this cannot saturate.
+    let pixels = width.saturating_mul(height);
+    if let Strength::PerPixel(m) = opts.strength
+        && m.len() != pixels
+    {
+        return Err(ApplyError::StrengthLength {
+            pixels,
+            found: m.len(),
+        });
+    }
+    Ok(())
+}
+
+/// Calls `each(row, strength)` for each row of `rows`, in order: the row's `width * channels`
+/// samples (the padding is never passed on) and, for a per-pixel strength, that row's `width`
+/// values (`m[r * width ..]`: one per pixel of the image, not indexed by buffer position).
+///
+/// The buffer has passed [`check_rows`]. No call when a row or the image is empty, so
+/// `chunks_mut` never gets 0.
+pub(crate) fn for_rows<T>(
+    px: &mut [T],
+    rows: Rows,
+    layout: Layout,
+    strength: Strength<'_>,
+    mut each: impl FnMut(&mut [T], Strength<'_>),
+) {
+    let row = rows.width.saturating_mul(usize::from(layout.channels()));
+    if row == 0 || rows.height == 0 {
+        return;
+    }
+    let chunks = px.chunks_mut(rows.stride).take(rows.height);
+    match strength {
+        Strength::PerPixel(m) => {
+            for (chunk, m) in chunks.zip(m.chunks(rows.width)) {
+                if let Some(chunk) = chunk.get_mut(..row) {
+                    each(chunk, Strength::PerPixel(m));
+                }
+            }
+        }
+        Strength::Uniform(s) => {
+            for chunk in chunks {
+                if let Some(chunk) = chunk.get_mut(..row) {
+                    each(chunk, Strength::Uniform(s));
+                }
+            }
+        }
+    }
+}
+
 impl Cube {
     /// Applies the cube to an interleaved `f32` pixel buffer in place (DEC-006).
     ///
@@ -162,23 +263,54 @@ impl Cube {
         opts: &Apply<'_>,
     ) -> Result<(), ApplyError> {
         check(px, layout, opts)?;
+        self.apply_line(px, layout, opts.strength, opts.interp);
+        Ok(())
+    }
+
+    /// The general pixel loop over a checked run of whole pixels.
+    #[inline(always)]
+    pub(crate) fn apply_line<T: Sample>(
+        &self,
+        px: &mut [T],
+        layout: Layout,
+        strength: Strength<'_>,
+        interp: Interp,
+    ) {
         let step = usize::from(layout.channels());
         let bgr = layout.is_bgr();
         let chunks = px.chunks_exact_mut(step);
-        match opts.strength {
+        match strength {
             Strength::Uniform(s) => {
                 let s = clamp_strength(s);
                 for chunk in chunks {
-                    self.apply_pixel(chunk, bgr, s, opts.interp);
+                    self.apply_pixel(chunk, bgr, s, interp);
                 }
             }
             Strength::PerPixel(m) => {
                 for (chunk, &s) in chunks.zip(m) {
-                    self.apply_pixel(chunk, bgr, clamp_strength(s), opts.interp);
+                    self.apply_pixel(chunk, bgr, clamp_strength(s), interp);
                 }
             }
         }
-        Ok(())
+    }
+
+    /// The general path over the rows of a checked strided buffer (SPEC-036): `apply_line` on
+    /// each row.
+    //
+    // Not inlined, on purpose: the row loop in its own function leaves the contiguous loop's
+    // code generation alone; folding it into `apply_line` cost the tetrahedral integer paths
+    // 4% to 5% (docs/benchmarks.md "After SPEC-036").
+    #[inline(never)]
+    pub(crate) fn apply_rows<T: Sample>(
+        &self,
+        px: &mut [T],
+        rows: Rows,
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) {
+        for_rows(px, rows, layout, opts.strength, |row, strength| {
+            self.apply_line(row, layout, strength, opts.interp);
+        });
     }
 
     /// One pixel's first three samples, with `s` clamped. Samples past the third are not
