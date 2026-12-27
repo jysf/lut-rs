@@ -390,8 +390,8 @@ host gate runs against `ffa04c4`: every path 0.984 to 1.019. This is signal
 
 The build repeated the shape-that-loses as a mutant (M10: `fast_u8::run` as one row of
 `for_rows`, scratch edit, one host gate run against the merge base): `tetrahedral_u16_rgb` 0.955,
-`tetrahedral_u8_rgb` 0.927 and `trilinear_u8_rgb` 0.836 (a gate failure), the other paths within
-1.5%.
+`tetrahedral_u8_rgb` 0.927 and `trilinear_u8_rgb` 0.836 (a gate failure), `tetrahedral_f32_rgb` 0.987, and
+`trilinear_u16_rgb`, `trilinear_f32_rgb` and `parse_65` 1.003 to 1.005 (within 1.3% of the base).
 
 ### The host gate, after the refactor commit and on the branch
 
@@ -430,24 +430,68 @@ Every path is at or above 0.97 in both runs of both tables (the lowest is `tetra
 
 ### The 1080p timing
 
-A scratch program (not committed), release, the host, best of 15 repetitions, each buffer restored
-from a copy before each: a contiguous 1920 x 1080 `Rgb` buffer, the same image with a stride of
-5,824 samples (64 samples of padding) through the strided form, and a loop of the contiguous form
-over the same padded rows, tetrahedral, strength 1; milliseconds. The `D1` is 1,024 entries
-`[x * x, x.sqrt(), 1 - x]`, the `D3` is `Lut3d::identity(33)`. Two runs:
+A scratch program (not committed), release, the host: a contiguous 1920 x 1080 `Rgb` buffer, the
+same image with a stride of 5,824 samples (64 samples of padding) through the strided form, and a
+loop of the contiguous form over the same padded rows, tetrahedral, strength 1; best of 15
+repetitions, milliseconds. The `D1` is 1,024 entries `[x * x, x.sqrt(), 1 - x]`, the `D3` is
+`Lut3d::identity(33)`. The strided image holds the contiguous image's pixels in its rows.
 
-| Table | `u16` contiguous | `u16` strided | `u16` row by row | `u8` contiguous | `u8` strided | `u8` row by row |
+**The first build missed the criterion.** The build's own two runs (restore outside the timer,
+contiguous measured first) gave a `D1` `u16` strided/contiguous ratio of 1.078 and 1.007 and
+passed it; the independent verify then measured 1.05 to 1.24 over 20 runs on three harness
+variants, and 10 alternating runs here, on the code of commit `a7db24d`, gave 1.050 to 1.119
+(contiguous 3.06 to 3.15 ms, strided 3.27 to 3.43 ms; 2 of 10 above 1.10). The other three cells
+were within 4% (`D3` `u8` 0.955 to 0.986, strided faster).
+
+**The cause.** In `run_rows`, which is out of line, the pixel closure arrived through a
+reference: `drive` passed `&pixel`, and the `u16` 1D closure held references to the three `Vec`
+tables. The row loop's code loaded each table's pointer from memory for every lookup (three loads
+per pixel, against none in the contiguous loop, where the `Vec` headers are locals of the inlined
+`d1`), because a store to the pixel buffer may alias them. One row (`Rows { width: 2073600, height:
+1, .. }`), a stride equal to the row and `#[inline(always)]` on `run_rows` were all as slow
+(3.2 to 3.5 ms), so the padding, the row count and the out-of-line call were not the cause. Two
+changes alone did not help (`for_rows` inlined; the closure holding slices, still through a
+reference); passing the closure by value alone did not either (1.07 to 1.14).
+
+**The fix** (commit `c3497c5`). `drive` and `run_rows` take the closure by value (`impl Fn(..) +
+Copy`: every pixel closure captures shared references and slices, so each is `Copy`), and the
+`u16` 1D closure captures the three tables' slices by value instead of references to the `Vec`s.
+`one`, `run` and the general pixel loop are unchanged. The `D3` closures are now copied too, which
+cost the `D3` strided figures 3% to 7% (below).
+
+**Ten alternating runs per harness style on the fixed code** (the order alternates by run:
+contiguous first on even runs, strided first on odd runs; each cell is best of 15). Restore outside
+the timer, then restore inside the timer. Ranges over the ten runs, ms and ratio:
+
+| Cell | Contiguous | Strided (restore outside) | Ratio (outside) | Contiguous (inside) | Strided (inside) | Ratio (inside) |
 |---|---|---|---|---|---|---|
-| `D1`, 1,024 entries, run 1 | 2.97 | 3.21 | 15.05 | 1.17 | 1.07 | 2.98 |
-| `D1`, 1,024 entries, run 2 | 2.92 | 2.94 | 15.11 | 1.17 | 1.17 | 2.79 |
-| `D3` identity 33, run 1 | 19.88 | 19.83 | 21.22 | 14.96 | 14.67 | 15.42 |
-| `D3` identity 33, run 2 | 19.79 | 19.76 | 21.57 | 14.92 | 14.73 | 15.45 |
+| `D1` `u16` | 2.93 to 3.02 | 2.74 to 2.88 | 0.914 to 0.960 | 3.11 to 3.27 | 2.92 to 3.03 | 0.918 to 0.965 |
+| `D1` `u8` | 1.14 to 1.21 | 1.21 to 1.22 | 1.004 to 1.071 | 1.27 to 1.30 | 1.22 to 1.30 | 0.940 to 1.017 |
+| `D3` `u16` | 20.39 to 20.78 | 21.26 to 21.68 | 1.031 to 1.048 | 20.56 to 21.03 | 21.35 to 21.81 | 1.031 to 1.048 |
+| `D3` `u8` | 15.49 to 15.63 | 16.45 to 16.61 | 1.056 to 1.065 | 15.38 to 15.81 | 16.38 to 16.82 | 1.048 to 1.066 |
 
-Every strided figure is within 10% of its contiguous one (the largest ratio is 1.078, the first
-`D1` `u16` run, 1.007 in the second). Row by row loses the `u16` tables (each row of 1,920 pixels
-is far below the 262,144-pixel threshold) and rebuilds the `u8` tables per row. The design probe's
-figures (`D1` `u16` 3.87 to 3.90 contiguous, 3.58 to 3.63 strided, 13.55 to 14.43 row by row) were
-taken on a differently loaded machine. With the table decision on one row's pixels (M9: `pixels =
-rows.width`), the `D1` `u16` strided figure was 14.64 and 14.53, the row-by-row one.
+Every strided figure is within 10% of its contiguous one in all 20 runs (the largest ratio is
+1.071, `D1` `u8`). The loop of contiguous calls over the padded rows (unchanged code, build runs
+on the earlier commit) took 15.05 to 15.11 ms (`D1` `u16`), 2.79 to 2.98 ms (`D1` `u8`), 21.22 to
+21.57 ms (`D3` `u16`) and 15.42 to 15.45 ms (`D3` `u8`): row by row loses the `u16` tables (each
+row of 1,920 pixels is far below the 262,144-pixel threshold) and rebuilds the `u8` tables per
+row. The design probe's figures (`D1` `u16` 3.87 to 3.90 contiguous, 3.58 to 3.63 strided) were
+taken on a differently loaded machine and a different code shape. With the table decision on one
+row's pixels (M9: `pixels = rows.width`, measured before the fix), the `D1` `u16` strided figure
+was 14.64 and 14.53 ms, the row-by-row one.
+
+### The host gate after the rework
+
+The fix commit `c3497c5` against `ace5e47`, two runs (run 1, run 2): every path at or above 0.97.
+
+| Path | Run 1 base | Run 1 head | Run 1 ratio | Run 2 base | Run 2 head | Run 2 ratio |
+|---|---|---|---|---|---|---|
+| `tetrahedral_u16_rgb` | 99.651 | 99.538 | 0.999 | 99.436 | 99.725 | 1.003 |
+| `tetrahedral_u8_rgb` | 138.349 | 137.347 | 0.993 | 137.359 | 137.481 | 1.001 |
+| `tetrahedral_f32_rgb` | 114.825 | 112.755 | 0.982 | 115.330 | 114.066 | 0.989 |
+| `trilinear_u16_rgb` | 37.182 | 36.951 | 0.994 | 37.115 | 36.993 | 0.997 |
+| `trilinear_u8_rgb` | 43.258 | 43.378 | 1.003 | 43.340 | 43.364 | 1.001 |
+| `trilinear_f32_rgb` | 41.550 | 41.604 | 1.001 | 41.627 | 41.576 | 0.999 |
+| `parse_65` | 266.243 | 263.766 | 0.991 | 265.661 | 266.028 | 1.001 |
 
 CI's figures for the branch's same-job A/B are recorded at ship.

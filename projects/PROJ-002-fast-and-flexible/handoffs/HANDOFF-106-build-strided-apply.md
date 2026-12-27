@@ -280,7 +280,7 @@ and M6, M11).
   21.2 and 21.9 ms; `u8` figures unchanged. Measured, not a test.
 - **M10** (`fast_u8::run` as one row of `for_rows`, for every call), one host gate run against
   `ace5e47`: `tetrahedral_u16_rgb` 0.955, `tetrahedral_u8_rgb` 0.927, `trilinear_u8_rgb` 0.836
-  (`FAIL slower`), `tetrahedral_f32_rgb` 0.987, the other three within 0.5%. Measured, not a test.
+  (`FAIL slower`), `tetrahedral_f32_rgb` 0.987, and `trilinear_u16_rgb`, `trilinear_f32_rgb` and `parse_65` 1.003 to 1.005 (so every other path is within 1.3% of the base). Measured, not a test.
 
 ### The 1080p timing (host, release, best of 15, ms, `Rgb`, stride 5,824, tetrahedral, strength 1)
 
@@ -291,7 +291,7 @@ and M6, M11).
 | `D3` identity 33, run 1 | 19.88 | 19.83 | 21.22 | 14.96 | 14.67 | 15.42 |
 | `D3` identity 33, run 2 | 19.79 | 19.76 | 21.57 | 14.92 | 14.73 | 15.45 |
 
-The largest strided/contiguous ratio is 1.078 (run 1, `D1` `u16`; 1.007 in run 2): inside 10%.
+These two runs were not representative: the verify measured the `D1` `u16` ratio at 1.05 to 1.24, and the rework found the cause (see "Rework"; the figures there replace this table).
 
 ### The fuzz runs (`apply` target, host, `fuzz/Cargo.lock` unchanged)
 
@@ -310,6 +310,56 @@ The largest strided/contiguous ratio is 1.078 (run 1, `D1` `u16`; 1.007 in run 2
 failed, 34 ignored (debug-only ignores that the release lines run); `agents: build cold read 37376
 bytes in 4 files; verify cold read 37904 bytes in 4 files`. `just validate`: 39 artifacts valid, 176
 parse. `just decisions-index --check`: up to date (15 decisions).
+
+### Rework (after the verify punch list)
+
+**Cause.** The `D1` `u16` strided call was 1.05 to 1.12 of the contiguous call (the verify saw up
+to 1.24). `run_rows` is out of line and received the pixel closure as `&impl Fn`; the `u16` 1D
+closure held references to the three table `Vec`s, so the row loop loaded each table's pointer
+from memory for every lookup (disassembly: three extra loads per pixel; the contiguous loop keeps
+the pointers in registers because `d1`'s locals are visible to the inlined `run`). The build's two
+1080p runs happened to read 1.078 and 1.007 and passed. A single row, a stride equal to the row
+and `#[inline(always)]` on `run_rows` were just as slow, so it was neither the padding, the row
+count nor the call. Tried and not enough on their own: `for_rows` inlined; slices in the closure
+(still through a reference); the closure by value (1.07 to 1.14).
+
+**Fix** (`c3497c5`): `drive` and `run_rows` take the pixel closure by value (`+ Copy`; every pixel
+closure captures only shared references and slices), and `fast_u16::d1`'s uniform-strength
+closure captures the tables' slices by value. `one`, `run` and the general loop are unchanged.
+Side effect: the `D3` strided figures are 3% to 7% above contiguous (they were within 2%, `D3`
+`u8` 3% faster).
+
+**1080p figures, ten alternating runs per harness style on the fixed code** (contiguous first on
+even runs, strided first on odd runs, best of 15 each; ranges over the ten runs; ms, ratio
+strided/contiguous). Restore outside the timer / inside the timer:
+
+| Cell | Contiguous | Strided | Ratio, restore outside | Ratio, restore inside |
+|---|---|---|---|---|
+| `D1` `u16` | 2.93 to 3.02 / 3.11 to 3.27 | 2.74 to 2.88 / 2.92 to 3.03 | 0.914 to 0.960 | 0.918 to 0.965 |
+| `D1` `u8` | 1.14 to 1.21 / 1.27 to 1.30 | 1.21 to 1.22 / 1.22 to 1.30 | 1.004 to 1.071 | 0.940 to 1.017 |
+| `D3` `u16` | 20.39 to 20.78 / 20.56 to 21.03 | 21.26 to 21.68 / 21.35 to 21.81 | 1.031 to 1.048 | 1.031 to 1.048 |
+| `D3` `u8` | 15.49 to 15.63 / 15.38 to 15.81 | 16.45 to 16.61 / 16.38 to 16.82 | 1.056 to 1.065 | 1.048 to 1.066 |
+
+Before the fix, the same harness (restore outside, 10 runs, code of `a7db24d`): `D1` `u16` ratio
+1.050 to 1.119 (2 of 10 above 1.10), the other three cells 0.955 to 1.037. After the fix every cell
+is within 10% in all 20 runs (largest 1.071).
+
+**Bench gate, two host runs on `c3497c5` against `ace5e47`** (ratio, run 1 / run 2):
+`tetrahedral_u16_rgb` 0.999 / 1.003, `tetrahedral_u8_rgb` 0.993 / 1.001, `tetrahedral_f32_rgb`
+0.982 / 0.989, `trilinear_u16_rgb` 0.994 / 0.997, `trilinear_u8_rgb` 1.003 / 1.001,
+`trilinear_f32_rgb` 1.001 / 0.999, `parse_65` 0.991 / 1.001 (report-only); both `bench: PASS`.
+Absolute figures are in `docs/benchmarks.md` "After SPEC-036".
+
+**Tests after the fix:** `cargo test --locked` green; `tests/apply_strided.rs` 4 passed in release;
+M1 to M8 and M11 re-run on the fixed code, each failing the same tests as before (M1: T1, T2; M2:
+T1, T2, T3; M3: T3; M4: T1, T2, T3; M5: T3; M6: T1, T2, T3, T4; M7: T1; M8: T3; M11: T1, T4), tree
+restored each time. `just gates` is recorded in the commit message of the rework's last commit.
+
+Other corrections: the M10 sentence now reads the same in `docs/benchmarks.md` and above
+(`tetrahedral_f32_rgb` 0.987, the other three 1.003 to 1.005; the earlier "within 1.5%" and
+"within 0.5%" were both true of different sets and are replaced by the figures); reflection Q4 is
+`actionability` (Q1 names two things the handoff never said: where the error variants go, and that
+no `src/` edit is allowed during a bench run).
 
 ### Cost self-report
 
@@ -360,7 +410,7 @@ parse. `just decisions-index --check`: up to date (15 decisions).
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — none
+   — actionability
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
