@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-26
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-036
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 150
+  branch: feat/spec-036-strided-apply
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-26         # YYYY-MM-DD
+  notes: "Build session ran as a subagent of the orchestrator; tokens_total is left null for the orchestrator to re-sum from the transcript (basis transcript). No STOP rule fired. The branch is pushed and no PR is opened, as the build prompt says."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -196,41 +196,163 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-036-strided-apply`, pushed; no PR opened (the build prompt says not to).
+- **Completed at:** 2026-12-26
+- **All acceptance criteria met?** yes, except the two CI-only lines (the `bench` gate on both CPUs
+  and the CI figures), which run in the PR and are recorded at ship. No STOP rule fired.
+- **Commits** (`ace5e47..HEAD`):
+  1. `bc4a0d5` test(SPEC-036): T1 to T4 for strided apply, written before the strided forms
+  2. `7fed4fe` refactor(SPEC-036): the row loop in its own functions, contiguous loops untouched
+  3. `2330841` feat(SPEC-036): apply_f32_strided, apply_u16_strided, apply_u8_strided and Rows
+  4. `a7db24d` feat(SPEC-036): fuzz strided mode, docs and benchmark record
+  5. one more commit with this handback and the timeline (the last on the branch).
+- **Tests first.** `bc4a0d5` holds only `tests/apply_strided.rs` (and the timeline marker). At that
+  commit `cargo test --test apply_strided --no-run` fails with 14 errors: `E0432` unresolved import
+  `lut_rs::Rows`, `E0599` no method `apply_f32_strided`, `apply_u16_strided` and `apply_u8_strided`,
+  and `E0599` no variant `Stride` or `RowsLength` on `ApplyError`. The refactor (`7fed4fe`) and the
+  forms (`2330841`) came after it.
+- **The refactor** (`7fed4fe`): `Rows`, `check_rows`, `for_rows`, `Cube::apply_line`
+  (`#[inline(always)]`, the general loop's body moved, not changed), `Cube::apply_rows`
+  (`#[inline(never)]`), `fast_u8::drive`, `run_rows` (`#[inline(never)]`), `fast_u8::apply_rows`,
+  `fast_u16::apply_rows`, `rows: Option<Rows>` through `d3`, `d1` and `with_tables`; `one`, `run`
+  and the pixel closures unchanged. It also carries the two `ApplyError` variants, because
+  `check_rows` returns them (see Deviations). The full `cargo test --locked` was green with
+  `tests/apply_strided.rs` set aside (it did not compile yet), digests unchanged.
+- **T1 printed line:** `STRIDED cases=3600`. `tests/apply_strided.rs`: debug 0.36 s for the whole
+  file (T1 0.359 s, T2 ignored in debug), release 0.18 s (T1 0.020 s, T2 included). T2 also passed
+  under `wasm32-wasip1` in the release line.
+- **`wasm-test` gate time**, before and after adding `--test apply_strided` to its release line:
+  80.6 s and 79.0 s (both runs already ran `apply_strided` in the debug `cargo test` line; the
+  release line adds 0.24 s of test time on wasmtime).
+
+### The bench gate (`BENCH_BASE=ace5e47 sh ci/gates.sh bench`, Apple M4 Pro host)
+
+After the refactor commit `7fed4fe`, run 1 then run 2 (path, base, head, ratio; all digests as on `main`):
+
+```
+tetrahedral_u16_rgb    MP/s      101.352     101.749   1.004  PASS   |  101.137  100.726  0.996 PASS
+tetrahedral_u8_rgb     MP/s      139.605     142.071   1.018  PASS   |  139.659  141.592  1.014 PASS
+tetrahedral_f32_rgb    MP/s      117.375     114.103   0.972  PASS   |  117.247  116.941  0.997 PASS
+trilinear_u16_rgb      MP/s       38.842      38.891   1.001  PASS   |   38.537   38.472  0.998 PASS
+trilinear_u8_rgb       MP/s       44.933      44.612   0.993  PASS   |   44.942   44.718  0.995 PASS
+trilinear_f32_rgb      MP/s       43.383      43.401   1.000  PASS   |   43.254   43.561  1.007 PASS
+parse_65               MB/s      282.854     276.526   0.978  PASS   |  280.876  281.815  1.003 PASS (report-only)
+```
+
+On the branch (final `src/`), run 1 then run 2:
+
+```
+tetrahedral_u16_rgb    MP/s      101.382     101.717   1.003  PASS   |  101.004  101.461  1.005 PASS
+tetrahedral_u8_rgb     MP/s      140.108     140.749   1.005  PASS   |  138.710  139.877  1.008 PASS
+tetrahedral_f32_rgb    MP/s      118.717     116.262   0.979  PASS   |  118.039  116.509  0.987 PASS
+trilinear_u16_rgb      MP/s       39.317      39.201   0.997  PASS   |   39.023   39.046  1.001 PASS
+trilinear_u8_rgb       MP/s       44.852      45.219   1.008  PASS   |   44.545   45.070  1.012 PASS
+trilinear_f32_rgb      MP/s       44.084      43.915   0.996  PASS   |   43.954   43.915  0.999 PASS
+parse_65               MB/s      286.783     284.032   0.990  PASS   |  280.750  279.250  0.995 PASS (report-only)
+```
+
+Every path is at or above 0.97 in every run. Recorded in `docs/benchmarks.md` "After SPEC-036".
+
+### The nearest wrong behaviours
+
+Each was a scratch edit in the file and place the spec's table names, run with `cargo test --release
+--test apply_strided` (all four tests; T2 runs only in release), then restored (`git status` clean
+after each). Failing tests and the first failure line:
+
+| # | Failing tests | Failure line |
+|---|---|---|
+| M1 (`m.chunks(stride / channels)`) | T1, T2 | T1: `f32 cube 0 Rgb Trilinear strength 4 shape 3` (per-pixel, `pad 5 >= channels`) |
+| M2 (chunk not cut to `..row`) | T1, T2, T3 | T3: `u16 padding 4` left 32761, right 7; T1: `f32 cube 0 Rgb Trilinear strength 0 shape 3` |
+| M3 (stride checked only when `height > 1`) | T3 | `u16 error case 1: Rows { width: 3, height: 1, stride: 8 }` left `Ok(())`, right `Err(Stride { stride: 8, row: 9 })` |
+| M4 (`needed = height * stride`) | T1, T2, T3 | T1: `unwrap()` on `RowsLength { len: 109, needed: 110 }` (a `tail` 0 shape); T3: `Rows { width: 2, height: 3, stride: 10 }` left `needed: 30`, right `needed: 26` |
+| M5 (length checked before the stride) | T3 | `u16 error case 4: Rows { width: 3, height: 9, stride: 8 }` left `RowsLength { len: 20, needed: 73 }`, right `Stride { stride: 8, row: 9 }` |
+| M6 (strength count `width`) | T1, T2, T3, T4 | T3: `StrengthLength { pixels: 2, found: 3 }`, right `{ pixels: 4, found: 3 }`; T1: `StrengthLength { pixels: 7, found: 35 }` |
+| M7 (`.take(height)` dropped) | T1 | `f32 cube 0 Rgb Trilinear strength 0 shape 6` (`(4, 3, 2, 20)`) |
+| M8 (`row` saturating) | T3 | `u16 error case 7: Rows { width: 18446744073709551615, height: 2, stride: 18446744073709551615 }` left `RowsLength { len: 20, needed: 18446744073709551615 }`, right `Stride { stride: ..., row: 18446744073709551615 }` |
+| M11 (`Bgra` passed as `Rgba` in `run_rows`) | T1, T4 | T1: `u8 cube 0 Bgra Trilinear strength 0 shape 0` left `[129, 128, 252, 254]`, right `[255, 127, 130, 254]` |
+
+Every one is caught by each test its row names (and by others besides: T2 and T4 also see M1, M2, M4
+and M6, M11).
+
+- **M9** (`pixels = rows.width` in `apply_u16_strided`, the table decision on one row): the 1080p
+  `D1` `u16` strided figure went from 2.94 and 3.21 ms to 14.64 and 14.53 ms, the row-by-row figures
+  (14.60 and 15.01 in the same runs); the `D3` identity 33 `u16` strided figure went from 19.8 ms to
+  21.2 and 21.9 ms; `u8` figures unchanged. Measured, not a test.
+- **M10** (`fast_u8::run` as one row of `for_rows`, for every call), one host gate run against
+  `ace5e47`: `tetrahedral_u16_rgb` 0.955, `tetrahedral_u8_rgb` 0.927, `trilinear_u8_rgb` 0.836
+  (`FAIL slower`), `tetrahedral_f32_rgb` 0.987, the other three within 0.5%. Measured, not a test.
+
+### The 1080p timing (host, release, best of 15, ms, `Rgb`, stride 5,824, tetrahedral, strength 1)
+
+| Table | `u16` contiguous | `u16` strided | `u16` row by row | `u8` contiguous | `u8` strided | `u8` row by row |
+|---|---|---|---|---|---|---|
+| `D1` 1,024 entries, run 1 | 2.97 | 3.21 | 15.05 | 1.17 | 1.07 | 2.98 |
+| `D1` 1,024 entries, run 2 | 2.92 | 2.94 | 15.11 | 1.17 | 1.17 | 2.79 |
+| `D3` identity 33, run 1 | 19.88 | 19.83 | 21.22 | 14.96 | 14.67 | 15.42 |
+| `D3` identity 33, run 2 | 19.79 | 19.76 | 21.57 | 14.92 | 14.73 | 15.45 |
+
+The largest strided/contiguous ratio is 1.078 (run 1, `D1` `u16`; 1.007 in run 2): inside 10%.
+
+### The fuzz runs (`apply` target, host, `fuzz/Cargo.lock` unchanged)
+
+- Normal run, `FUZZ_TARGETS=apply FUZZ_SECONDS=300 sh ci/gates.sh fuzz`, exit 0: `Done 28070 runs in 301
+  second(s)`, `stat::average_exec_per_sec: 93`, `stat::new_units_added: 451`, `stat::peak_rss_mb: 385`
+  (1,670 seed files; the strided mode is about one input in 16).
+- With the hook, `FUZZ_SECONDS=60 LUT_RS_FUZZ_FAULT=strided`, exit 1: `strided property failed: the
+  buffer is not the contiguous result row by row, with its padding and tail unchanged`, then
+  `ERROR: libFuzzer: deadly signal`.
+- Without the hook, `FUZZ_SECONDS=60`, exit 0: `Done 5834 runs in 61 second(s)`.
+
+### Gate counts
+
+`just gates` exit 0: `fmt`, `clippy`, `test`, `msrv`, `nostd`, `wasm-build`, `wasm-test`, `deny`,
+`zero-deps`, `package`, `docs`, `agents` all ran; 155 `test result: ok` lines, 2,898 tests passed, 0
+failed, 34 ignored (debug-only ignores that the release lines run); `agents: build cold read 37376
+bytes in 4 files; verify cold read 37904 bytes in 4 files`. `just validate`: 39 artifacts valid, 176
+parse. `just decisions-index --check`: up to date (15 decisions).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null, for the orchestrator to re-sum from the transcript (basis `transcript`).
+- **Estimated USD:** null.
+- **Duration (minutes):** about 150 (most of it the bench gate, fuzz and `just gates` runs).
+- **Source of the number:** none available inside the session.
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The `ApplyError::Stride` and `RowsLength` variants (and their `Display`) are in the refactor
+    commit, not the public-forms commit, because `check_rows` returns them and the refactor has to
+    compile. `check_rows` carried `#[allow(dead_code)]` in that commit only; the next commit removed it.
+  - `Cube::apply_line` is the existing general loop moved into an `#[inline(always)]` private
+    function, as the spec's code shape says; the `u8` and `u16` `apply` now call `apply_rows(..,
+    None, ..)`, and the `u16` general-path fallback for `None` calls `apply_line` directly instead of
+    `apply_samples` (which would check the buffer a second time; the result is the same).
+  - T1's per-pixel strengths add `i * 1e-4` to every value in [0, 1] (the spec says "in-range
+    values"), so a strength of 0.0 only occurs at `i = 0`; `Uniform(0.0)` covers the zero strength.
+  - M10 was run as a scratch edit that wraps `fast_u8::run`'s loop in `for_rows` as one row, the
+    spec's "finding 1's first shape"; its ratios (0.955, 0.927, 0.836) are worse than the probe's
+    0.95 on the tetrahedral paths and also fail `trilinear_u8_rgb`.
+  - The `wasm-test` "before" time was taken with `tests/apply_strided.rs` already in the tree (it
+    runs in the debug line anyway), so it measures only the release line's addition.
+- **Follow-up work identified:** none.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Which commit the error variants belong to: the refactor needs `check_rows`, which returns them,
+   so they cannot wait for the public-forms commit. Also, the bench gate builds the working tree, so
+   no `src/` edit can happen while a gate run is in flight; the prompt could say so.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. The `indexing_slicing` and `arithmetic_side_effects` denies shaped the code (`get_mut`,
+   `saturating_*`), and the spec's notes already named them.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Script the mutant runs from the start (one Python edit-run-restore loop covered M1 to M8 and
+   M11 in one call) and start the final bench runs earlier, since nothing else can touch `src/`
+   while they run.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -238,7 +360,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — none
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
