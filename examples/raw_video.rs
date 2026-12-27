@@ -7,8 +7,8 @@
 //! Usage: `raw_video <cube> <width> <height> [--interp tetrahedral|trilinear] [--strict]`.
 //!
 //! - The first ffmpeg decodes `in.mov` to `rgb48le` (little-endian `u16` R, G, B triples, no row
-//!   padding) and writes one frame after another to the pipe. Any YUV to RGB conversion happens
-//!   there, by ffmpeg.
+//!   padding; a padded source would use `Cube::apply_u16_strided`) and writes one frame after
+//!   another to the pipe. Any YUV to RGB conversion happens there, by ffmpeg.
 //! - This program reads whole frames of `width * height * 6` bytes, applies the cube with
 //!   `Cube::apply_u16` at strength 1 (`--interp` defaults to `tetrahedral`, ffmpeg's `lut3d`
 //!   default; `--strict` parses the `.cube` strictly, the default is lenient) and writes each frame

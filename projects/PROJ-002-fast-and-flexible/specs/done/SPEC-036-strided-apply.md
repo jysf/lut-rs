@@ -7,19 +7,19 @@
 task:
   id: SPEC-036
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list, approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,11 +79,49 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-26
       notes: "orchestrator design session, main-loop, not separately metered (a strided prototype in a scratch worktree: four row-loop shapes benched, the inline remarks compared, a 1,512-case equality test and 11 mutants run against it, a 1080p timing of contiguous, strided and row-by-row, the design and HANDOFF-106)."
+    - cycle: build
+      handoff: HANDOFF-106
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 21089922
+      estimated_usd: 4.53
+      duration_minutes: 46
+      recorded_at: 2026-12-27
+      notes: "Tokens and cost re-summed by the orchestrator from the builder transcript (95 messages: 63 build, 32 rework); duration from the harness (29 + 17 minutes). No STOP rule fired at build. Verify round 1 measured D1 u16 strided at 1.05 to 1.24x contiguous; the rework (c3497c5) passes the pixel closure to run_rows by value, after which D1 u16 strided is 0.91 to 0.97x."
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 7606810
+      estimated_usd: 2.93
+      duration_minutes: 13
+      recorded_at: 2026-12-27
+      notes: "Tokens and cost re-summed by the orchestrator from the verifier transcript (51 messages); duration from the harness. Verify of ace5e47..d0e6971, verdict punch-list: just gates exit 0; M1-M8, M11 and two extra mutants all caught; host bench gate every path >= 0.982; fuzz hook red, clean run green; the 1080p D1 u16 strided figure was 1.05 to 1.24x contiguous (15 of 20 runs over 1.10), against the 10% criterion."
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 3053139
+      estimated_usd: 2.74
+      duration_minutes: 11
+      recorded_at: 2026-12-27
+      notes: "Tokens and cost re-summed by the orchestrator from the verifier transcript (15 messages, resumed with its round-1 context); duration from the harness. Verify round 2 of b1ef684..12eef39, verdict approved at 12eef39: just gates exit 0 (2,898 passed); M1, M2, M7, M11, V1, V2 caught; host bench gate every path >= 0.992; 1080p over 15 alternating runs, strided/contiguous D1 u16 0.895-0.970, D1 u8 0.983-1.071, D3 u16 1.023-1.059, D3 u8 1.038-1.071."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-27
+      notes: "orchestrator ship session, main-loop, not separately metered: the build and verify costs re-summed, two figure corrections (f9bb794), PR #176, CI's bench figures, reflection, signals, archive."
 
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 31749871
+    estimated_usd: 10.20
+    session_count: 5
+shipped_at: 2026-12-27
 ---
 
 # SPEC-036: Strided `apply_*`
@@ -436,35 +474,41 @@ only; run M9 with the 1080p timing and quote the figure.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Time the speed criterion the way verify times it: several runs, alternating which call goes
+   first, and report the range. The build reported one run each (1.078 at worst) and passed the
+   10% criterion; verify's 20 runs put the `D1` `u16` strided case at 1.05 to 1.24 times
+   contiguous. The design prototype had passed the closure by value, so a diff of the build's row
+   loop against the prototype's would also have caught it.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Not changed now; recorded in `guidance/signals.yaml`:
+   - `shared-definition-inlining` reaches N=3: the pixel closure passed by reference into the
+     out-of-line `run_rows` made the loop reload the `u16` 1D table pointers on every lookup; by
+     value, with the tables captured as slices, fixed it (c3497c5). Candidate rule: a closure
+     handed to an out-of-line hot loop goes by value.
+   - `single-run-speed-figure` (lesson, N=1, new): a speed criterion checked on one run per cell
+     passed at build and failed at verify. Candidate rule: a timing criterion is checked over at
+     least 10 alternating runs and reported as a range.
+
+   No DEC: the spec's code shape already records why the row loop is out of line.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — None new. `raw_video`'s frame loop stays contiguous (its pipe has no padding); a strided
+   bench path in CI is listed in STAGE-007's follow-ups, beside SPEC-035's `D1` and `Shaped`
+   bench paths, for the stage close to decide.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — verify
+   *(The `D1` `u16` strided figure was 1.05 to 1.24 times contiguous, over the 10% criterion;
+   fixed in c3497c5. No output bit was ever wrong.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — A video frame or decoded image whose rows are padded can be colour-graded in one call, at the
+   same speed as an unpadded image, instead of one call per row (up to 5 times slower for 16-bit).
+     Technical: `Cube::apply_{f32,u16,u8}_strided` with `Rows { width, height, stride }` (stride in
+     samples); bit for bit equal to the contiguous `apply_*` per row (T1, 3,600 cases), padding and
+     tail never touched; `ApplyError::Stride` and `RowsLength` before any write. 1080p padded `Rgb`
+     on an Apple M4 Pro, strided over contiguous across 15 to 20 alternating runs: `D1` `u16` 0.89
+     to 0.97, `D1` `u8` 0.94 to 1.07, `D3` `u16` 1.02 to 1.06, `D3` `u8` 1.04 to 1.07; row by row
+     was about 5 times slower for `D1` `u16`. Contiguous paths unchanged (host bench gate at or
+     above 0.97; CI figures in `docs/benchmarks.md`).

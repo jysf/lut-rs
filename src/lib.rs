@@ -114,7 +114,7 @@ mod model;
 mod parse;
 mod write;
 
-pub use apply::{Apply, Layout, Strength};
+pub use apply::{Apply, Layout, Rows, Strength};
 pub use compose::compose;
 pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
 pub use error::{ApplyError, DomainError, F16Overflow, HaldError, SizeError, TableError};

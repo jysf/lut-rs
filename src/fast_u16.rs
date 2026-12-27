@@ -7,17 +7,17 @@
 //! functions the general path does (`Sample::load`, `Lut1d::eval_channel`,
 //! `Lut3d::locate_channel`, `Lut3d::interpolate`, the blend and the quantiser), in the same
 //! order, so the result is the general path's bit for bit (DEC-006). The per-pixel loop is the
-//! `u8` path's (`fast_u8::run`).
+//! `u8` path's (`fast_u8::run`, or `fast_u8::drive` for rows).
 //!
 //! The tables pay for themselves only on large buffers, and not for every body on every CPU:
 //! `tables_pay` says which (1D tables everywhere; shaped tables and plain 3D tables under
 //! tetrahedral interpolation on Apple targets only), from same-job measurements (SPEC-035,
 //! `docs/benchmarks.md`). The rest take the general path.
 
-use crate::apply::{Apply, Layout, Sample, Strength, blend, check, clamp_strength};
+use crate::apply::{Apply, Layout, Rows, Sample, Strength, blend, check, clamp_strength};
 use crate::error::ApplyError;
 use crate::eval::Interp;
-use crate::fast_u8::run;
+use crate::fast_u8::drive;
 use crate::model::{Body, Cube, Lut1d, Lut3d};
 use alloc::vec::Vec;
 
@@ -113,18 +113,38 @@ pub(crate) fn apply(
     opts: &Apply<'_>,
 ) -> Result<(), ApplyError> {
     check(px, layout, opts)?;
+    let pixels = px.chunks_exact(usize::from(layout.channels())).len();
+    apply_rows(cube, px, pixels, None, layout, opts);
+    Ok(())
+}
+
+/// The general path or the tables for a checked buffer: all of it (`rows` is `None`) or each row
+/// of a strided one (SPEC-036). `pixels` is the image's pixel count, which decides the table path
+/// (the buffer's for a contiguous call, `width * height` for a strided one); the tables are built
+/// once either way.
+pub(crate) fn apply_rows(
+    cube: &Cube,
+    px: &mut [u16],
+    pixels: usize,
+    rows: Option<Rows>,
+    layout: Layout,
+    opts: &Apply<'_>,
+) {
     // Strength 0 writes nothing and needs no table.
     if let Strength::Uniform(s) = opts.strength
         && clamp_strength(s) == 0.0
     {
-        return Ok(());
+        return;
     }
-    let pixels = px.chunks_exact(usize::from(layout.channels())).len();
-    if pixels < MIN_PIXELS || !tables_pay(cube, opts.interp) || !with_tables(cube, px, layout, opts)
+    if pixels < MIN_PIXELS
+        || !tables_pay(cube, opts.interp)
+        || !with_tables(cube, px, rows, layout, opts)
     {
-        return cube.apply_samples(px, layout, opts);
+        match rows {
+            None => cube.apply_line(px, layout, opts.strength, opts.interp),
+            Some(rows) => cube.apply_rows(px, rows, layout, opts),
+        }
     }
-    Ok(())
 }
 
 /// Whether the tables were measured faster than the general path for this body and
@@ -158,11 +178,17 @@ fn look<T: Copy + Default>(table: &[T], v: u16) -> T {
 /// cannot be allocated or a cell index does not fit a byte, before anything is written.
 ///
 /// The buffer has passed `check`.
-fn with_tables(cube: &Cube, px: &mut [u16], layout: Layout, opts: &Apply<'_>) -> bool {
+fn with_tables(
+    cube: &Cube,
+    px: &mut [u16],
+    rows: Option<Rows>,
+    layout: Layout,
+    opts: &Apply<'_>,
+) -> bool {
     match &cube.body {
-        Body::D1(lut) => d1(lut, px, layout, opts.strength),
-        Body::D3(lut) => d3(lut, None, px, layout, opts),
-        Body::Shaped { shaper, lut } => d3(lut, Some(shaper), px, layout, opts),
+        Body::D1(lut) => d1(lut, px, rows, layout, opts.strength),
+        Body::D3(lut) => d3(lut, None, px, rows, layout, opts),
+        Body::Shaped { shaper, lut } => d3(lut, Some(shaper), px, rows, layout, opts),
     }
 }
 
@@ -173,6 +199,7 @@ fn d3(
     lut: &Lut3d,
     shaper: Option<&Lut1d>,
     px: &mut [u16],
+    rows: Option<Rows>,
     layout: Layout,
     opts: &Apply<'_>,
 ) -> bool {
@@ -180,7 +207,7 @@ fn d3(
         return false;
     };
     let interp = opts.interp;
-    run(px, layout, opts.strength, |rgb, s| {
+    drive(px, rows, layout, opts.strength, |rgb, s| {
         let [r, g, b] = rgb;
         let xs = [
             <u16 as Sample>::load(r),
@@ -219,7 +246,13 @@ fn d3(
 /// A 1D table: every channel is its own curve. Under a uniform strength above 0 the whole
 /// result is a `u16` table; under a per-pixel strength the blend and the quantiser run per pixel
 /// on the tabled curve.
-fn d1(lut: &Lut1d, px: &mut [u16], layout: Layout, strength: Strength<'_>) -> bool {
+fn d1(
+    lut: &Lut1d,
+    px: &mut [u16],
+    rows: Option<Rows>,
+    layout: Layout,
+    strength: Strength<'_>,
+) -> bool {
     match strength {
         Strength::Uniform(s) => {
             let s = clamp_strength(s);
@@ -230,9 +263,14 @@ fn d1(lut: &Lut1d, px: &mut [u16], layout: Layout, strength: Strength<'_>) -> bo
             let Some(out) = curve_out(lut, s) else {
                 return false;
             };
-            run(px, layout, strength, |rgb, _| {
+            // The closure holds the slices, not references to the `Vec`s, so it is `Copy` and a
+            // by-value row loop keeps the table pointers in registers (docs/benchmarks.md
+            // "After SPEC-036").
+            let [out0, out1, out2] = &out;
+            let (out0, out1, out2) = (out0.as_slice(), out1.as_slice(), out2.as_slice());
+            drive(px, rows, layout, strength, move |rgb, _| {
                 let [r, g, b] = rgb;
-                [look(&out[0], r), look(&out[1], g), look(&out[2], b)]
+                [look(out0, r), look(out1, g), look(out2, b)]
             });
         }
         Strength::PerPixel(_) => {
@@ -240,7 +278,7 @@ fn d1(lut: &Lut1d, px: &mut [u16], layout: Layout, strength: Strength<'_>) -> bo
             let Some(y) = curve_y(lut) else {
                 return false;
             };
-            run(px, layout, strength, |rgb, s| {
+            drive(px, rows, layout, strength, |rgb, s| {
                 let [r, g, b] = rgb;
                 [
                     <u16 as Sample>::store(blend(<u16 as Sample>::load(r), look(&y[0], r), s)),
@@ -545,7 +583,7 @@ mod tests {
                         cube.apply_samples(&mut want, layout, &opts).unwrap();
                         let mut got = input.clone();
                         assert!(
-                            with_tables(&cube, &mut got, layout, &opts),
+                            with_tables(&cube, &mut got, None, layout, &opts),
                             "{layout:?} {interp:?} {strength:?}: no tables"
                         );
                         assert_eq!(got, want, "{layout:?} {interp:?} {strength:?}");

@@ -95,7 +95,7 @@ gate_wasm_test() {
     printf 'runner: wasmtime %s\n' "$(wasmtime --version)"
     run cargo test --locked --target wasm32-wasip1
     # The apply digests and the resample tests also cover optimised wasm code (SPEC-019, SPEC-020, SPEC-031).
-    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int --test resample --test compose --test hald
+    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int --test apply_strided --test resample --test compose --test hald
 }
 
 # The fuzz targets (DEC-010, DEC-014): `parse`, `parse_structured`, `parse_write_parse` (SPEC-011),
@@ -890,9 +890,9 @@ run_gate() {
             run cargo test --locked --no-default-features
             run cargo test --locked --features std
             # The evaluation and apply digests also cover optimised code (SPEC-016, SPEC-018, SPEC-019, SPEC-020).
-            # The exhaustive binary16 test (SPEC-022), the every-input u8 test (SPEC-034) and the u16 corpus tests (SPEC-035) are ignored in debug, so they run here, on every runner.
+            # The exhaustive binary16 test (SPEC-022), the every-input u8 test (SPEC-034), the u16 corpus tests (SPEC-035) and the strided u16 table test (SPEC-036) are ignored in debug, so they run here, on every runner.
             run cargo test --locked --release --lib
-            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra --test apply_f32 --test apply_int --test apply_u8_exhaustive --test apply_u16_corpus
+            run cargo test --locked --release --test eval_1d --test eval_3d --test eval_tetra --test apply_f32 --test apply_int --test apply_u8_exhaustive --test apply_u16_corpus --test apply_strided
             ;;
         msrv) gate_msrv ;;
         nostd) run cargo check --locked --no-default-features --target thumbv7m-none-eabi ;;

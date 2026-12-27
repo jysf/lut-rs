@@ -416,6 +416,8 @@ pub struct Apply<'m> { pub interp: Interp, pub strength: Strength<'m> }
 #[non_exhaustive] pub enum ApplyError {
     Length { len: usize, channels: u8 },
     StrengthLength { pixels: usize, found: usize },
+    Stride { stride: usize, row: usize },            // SPEC-036, strided forms only
+    RowsLength { len: usize, needed: usize },        // SPEC-036, strided forms only
 }
 ```
 
@@ -472,7 +474,7 @@ impl Cube {
 ```
 
 `Layout`, `Apply`, `Strength` and `ApplyError` are the ones of "Apply (SPEC-019)", unchanged, and
-there is no new error variant. Both methods work in place on an interleaved buffer, convert and
+there is no new error variant (the strided forms' are in "Strided apply (SPEC-036)"). Both methods work in place on an interleaved buffer, convert and
 quantise one pixel at a time (no copy of the buffer; `apply_u8` tables its per-channel steps once
 per call on the stack, SPEC-034, and allocates nothing; `apply_u16` allocates its tables, at most
 960 KiB, once per call for buffers of at least 262,144 pixels with a 1D table, and on Apple
@@ -541,6 +543,68 @@ re-checks (ffmpeg ignores `DOMAIN_*` or `LUT_1D_INPUT_RANGE` in 2 files and the 
 refuses 6 valid files). If ffmpeg starts to read one the way lut-rs does, the run fails with
 `reason=exclusion_moved`. The measured figures are in `oracle/FINDINGS.md`. `u8` is not compared
 with ffmpeg: it is the same code with another `max`.
+
+## Strided apply (SPEC-036)
+
+```rust
+/// The shape of a buffer whose rows may be padded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rows {
+    pub width: usize,   // pixels per row
+    pub height: usize,  // rows
+    pub stride: usize,  // samples from the start of one row to the start of the next
+}
+
+impl Cube {
+    pub fn apply_f32_strided(&self, px: &mut [f32], rows: Rows, layout: Layout, opts: &Apply) -> Result<(), ApplyError>;
+    pub fn apply_u16_strided(&self, px: &mut [u16], rows: Rows, layout: Layout, opts: &Apply) -> Result<(), ApplyError>;
+    pub fn apply_u8_strided(&self, px: &mut [u8], rows: Rows, layout: Layout, opts: &Apply) -> Result<(), ApplyError>;
+}
+
+#[non_exhaustive] pub enum ApplyError {
+    Length { len: usize, channels: u8 },             // never returned by the strided forms
+    StrengthLength { pixels: usize, found: usize },
+    Stride { stride: usize, row: usize },
+    RowsLength { len: usize, needed: usize },
+}
+```
+
+For a decoder or frame API that pads each row. `Rows` has public fields and no `Default` (callers
+build it with a struct literal, as `Apply`); a new field on `Apply` or a stride argument on the
+existing methods would break every caller, so the strided forms are separate methods. The stride is
+in samples, since the buffer is already typed: a stride in bytes is divided by the sample size
+first.
+
+- **The rows.** With `channels` the layout's samples per pixel, `row = width * channels`. Row `r`
+  (from 0) is `px[r * stride .. r * stride + row]`. The samples between rows (the padding) and any
+  samples after the last row are never read or written. The stride need not be a multiple of the
+  channels.
+- **The buffer.** `needed = (height - 1) * stride + row` when `height > 0`, else 0: the last row
+  need not be padded, and a longer buffer is accepted. The length need not be a multiple of the
+  channels (`Length` is never returned).
+- **Strength.** `Uniform` as for the contiguous forms. `PerPixel(m)` holds one value per pixel of
+  the image, `width * height` values, row-major (pixel `x` of row `r` is `m[r * width + x]`); it is
+  not indexed by buffer position.
+- **Checks, in this order, before any write.** `Stride { stride, row }` if `width * channels`
+  overflows (`row` is then `usize::MAX`) or `stride < row`, for every height, 0 and 1 included.
+  Then `RowsLength { len, needed }` if `px.len() < needed` (`needed` saturates at `usize::MAX`,
+  and then no buffer is long enough). Then `StrengthLength { pixels, found }` with `pixels = width
+  * height` if a per-pixel slice differs from it. `width == 0` or `height == 0` is `Ok(())` once
+  the checks pass, and nothing is written. The buffer is unchanged on every error. `Display` is
+  one line: `row stride {stride} is shorter than a row of {row} samples` and `pixel buffer length
+  {len} is shorter than the {needed} samples its rows need`.
+- **Equality.** On `Ok`, the buffer equals calling the contiguous `apply_*` on each row's slice in
+  turn, with `PerPixel(&m[r * width .. (r + 1) * width])` for row `r`, bit for bit, for every
+  layout, interpolation and strength. No numeric rule changes (DEC-006).
+- **The fast paths.** `apply_u8_strided` builds the `u8` tables once per call. `apply_u16_strided`
+  decides the table path on the image's `width * height` pixels against the 262,144-pixel
+  threshold and the body (SPEC-035), and builds the tables once per call; a row of a few thousand
+  pixels, applied on its own, never reaches the threshold. The bits are the same either way; this
+  is speed. The strided forms never panic and allocate only what the contiguous forms do.
+- **Pinned by** `tests/apply_strided.rs`: equality with the per-row loop on 3,600 cases with
+  sentinels in the padding and after the last row, the `u16` table path on a 513 x 512 image, every
+  error with its fields and order, and a stride equal to the row against the contiguous call. The
+  `apply` fuzz target has a strided mode.
 
 ## GPU export (SPEC-022)
 

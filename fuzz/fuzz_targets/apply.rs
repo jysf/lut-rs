@@ -18,7 +18,8 @@
 //! - the byte before those: bit 0 picks a per-pixel slice;
 //! - the one before: the slice length is off by one when it is 0 or 1 (mod 8);
 //! - the one before: the buffer is one sample too long when it is 0 (mod 8);
-//! - the one before: the tiled mode (below) when it is 0 (mod 16), so about one input in 16.
+//! - the one before: the tiled mode (below) when it is 0 (mod 16), so about one input in 16, and
+//!   the strided mode (below) when it is 1 (mod 16).
 //!
 //! The samples come from the bytes, `u8` and `u16` alike, with the two ends over-represented.
 //!
@@ -33,19 +34,36 @@
 //! pixels are exactly 2,097,152 bytes, at the limit, while three samples (1,572,864 bytes) and
 //! each table (at most 262,144 bytes) are well under it. The unit test
 //! `min_pixels_reached_by_the_fuzz_tile` fails if the threshold is raised past 2^18.
+//!
+//! **The strided mode (SPEC-036).** When the byte that picks the tiled mode is 1 (mod 16) instead,
+//! so about one input in 16 and never both, each sample type also runs `apply_u16_strided` or
+//! `apply_u8_strided` on the decoded samples, with the layout, interpolation and uniform
+//! strength above, and three more bytes counted from the end: `width` is 1 plus the byte
+//! 10 places from the end (mod 16), the byte 11 places from the end gives `pad` (its low three
+//! bits, so not always a multiple of the channels) and the error cases (bit 3: a stride one
+//! sample short of a row; bit 4: one row more than the buffer holds). `stride` is `width *
+//! channels + pad` and `height` is `(len + pad) / stride`, so the last row may be unpadded and
+//! `height` may be 0. A per-pixel slice has `width * height` values, plus one or minus one as
+//! the contiguous slice is. The properties: no panic; the expected result is computed here from
+//! the rules (`checked_mul` and saturating arithmetic: the error, in the order `Stride`,
+//! `RowsLength`, `StrengthLength`, with its fields, or the contiguous `apply_*` on each row's
+//! slice with its slice of the strengths); on `Ok` the buffer equals it, padding and tail
+//! included, and on `Err` the error equals it and the buffer is unchanged. A failed property
+//! panics with a message starting `strided property failed:`.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
 use lut_rs::{
-    Apply, ApplyError, Body, Cube, Domain, Interp, Layout, Lut1d, Lut3d, ParseOptions, Strength,
-    parse,
+    Apply, ApplyError, Body, Cube, Domain, Interp, Layout, Lut1d, Lut3d, ParseOptions, Rows,
+    Strength, parse,
 };
 use std::sync::OnceLock;
 
 /// The gate's test-only hook (`ci/gates-selftest.sh`), read once from `LUT_RS_FUZZ_FAULT`:
 /// `panic` panics, `alloc` allocates and keeps 4 MiB, `apply` flips a bit of one `u16` output
-/// before the properties are checked, anything else does nothing. It exists only in the
-/// targets.
+/// before the properties are checked, `strided` flips the lowest bit of the first sample of the
+/// first row after the strided call (the strided mode only), anything else does nothing. It
+/// exists only in the targets.
 fn fault_name() -> &'static str {
     static FAULT: OnceLock<String> = OnceLock::new();
     FAULT.get_or_init(|| std::env::var("LUT_RS_FUZZ_FAULT").unwrap_or_default())
@@ -178,6 +196,13 @@ trait Int: Copy + PartialEq + std::fmt::Debug {
         layout: Layout,
         opts: &Apply<'_>,
     ) -> Result<(), ApplyError>;
+    fn apply_strided(
+        cube: &Cube,
+        px: &mut [Self],
+        rows: Rows,
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError>;
 }
 
 fn byte_at(data: &[u8], i: usize) -> u8 {
@@ -212,6 +237,16 @@ impl Int for u8 {
     ) -> Result<(), ApplyError> {
         cube.apply_u8(px, layout, opts)
     }
+
+    fn apply_strided(
+        cube: &Cube,
+        px: &mut [u8],
+        rows: Rows,
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        cube.apply_u8_strided(px, rows, layout, opts)
+    }
 }
 
 impl Int for u16 {
@@ -241,6 +276,16 @@ impl Int for u16 {
         opts: &Apply<'_>,
     ) -> Result<(), ApplyError> {
         cube.apply_u16(px, layout, opts)
+    }
+
+    fn apply_strided(
+        cube: &Cube,
+        px: &mut [u16],
+        rows: Rows,
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        cube.apply_u16_strided(px, rows, layout, opts)
     }
 }
 
@@ -377,6 +422,147 @@ fn check_tiled(cube: &Cube, interp: Interp, per_pixel: bool, uniform: f32, data:
     }
 }
 
+/// The error the rules give for a strided call, computed here with its own `checked_mul` and
+/// saturating arithmetic: `Stride`, then `RowsLength`, then `StrengthLength`.
+fn strided_error(
+    len: usize,
+    rows: Rows,
+    step: usize,
+    per_pixel_len: Option<usize>,
+) -> Option<ApplyError> {
+    let Some(row) = rows.width.checked_mul(step) else {
+        return Some(ApplyError::Stride {
+            stride: rows.stride,
+            row: usize::MAX,
+        });
+    };
+    if rows.stride < row {
+        return Some(ApplyError::Stride {
+            stride: rows.stride,
+            row,
+        });
+    }
+    let needed = if rows.height == 0 {
+        0
+    } else {
+        (rows.height - 1).saturating_mul(rows.stride).saturating_add(row)
+    };
+    if len < needed {
+        return Some(ApplyError::RowsLength { len, needed });
+    }
+    let pixels = rows.width.saturating_mul(rows.height);
+    match per_pixel_len {
+        Some(found) if found != pixels => Some(ApplyError::StrengthLength { pixels, found }),
+        _ => None,
+    }
+}
+
+/// The strided mode for one sample type: the call, then the properties (see the module doc).
+fn check_strided<T: Int>(cube: &Cube, layout: Layout, interp: Interp, data: &[u8], input: &[T]) {
+    let step = match layout {
+        Layout::Rgb => 3,
+        _ => 4,
+    };
+    let width = 1 + usize::from(from_end(data, 10) % 16);
+    let b = from_end(data, 11);
+    let pad = usize::from(b % 8);
+    let stride = width * step + pad;
+    let height = (input.len() + pad) / stride;
+    let rows = if b & 8 != 0 {
+        // One sample short of a row.
+        Rows {
+            width,
+            height,
+            stride: stride - pad - 1,
+        }
+    } else if b & 16 != 0 {
+        // One row more than the buffer holds, unless it happens to be long enough.
+        Rows {
+            width,
+            height: height + 1,
+            stride,
+        }
+    } else {
+        Rows {
+            width,
+            height,
+            stride,
+        }
+    };
+
+    let per_pixel = from_end(data, 6) & 1 == 1;
+    let slice_delta = from_end(data, 7) % 8;
+    let count = match slice_delta {
+        0 => width * height + 1,
+        1 => (width * height).saturating_sub(1),
+        _ => width * height,
+    };
+    let slice = per_pixel_slice(data, count);
+    let uniform = f32::from_bits(u32::from_le_bytes([
+        from_end(data, 5),
+        from_end(data, 4),
+        from_end(data, 3),
+        from_end(data, 2),
+    ]));
+    let strength = if per_pixel {
+        Strength::PerPixel(&slice)
+    } else {
+        Strength::Uniform(uniform)
+    };
+
+    let mut got = input.to_vec();
+    let result = T::apply_strided(cube, &mut got, rows, layout, &Apply { interp, strength });
+
+    // The hook of the gate self-test: one flipped bit of the first sample, which the properties
+    // must see.
+    if fault_name() == "strided"
+        && let Some(v) = got.first_mut()
+    {
+        *v = v.flipped();
+    }
+
+    let per_pixel_len = per_pixel.then_some(slice.len());
+    match strided_error(input.len(), rows, step, per_pixel_len) {
+        Some(want) => {
+            assert!(
+                result == Err(want.clone()),
+                "strided property failed: expected {want:?}, got {result:?}"
+            );
+            assert!(
+                got == input,
+                "strided property failed: the buffer changed on an error"
+            );
+        }
+        None => {
+            assert!(
+                result == Ok(()),
+                "strided property failed: refused a valid call: {result:?}"
+            );
+            // The contiguous form on each row's slice, with that row's strengths.
+            let row = rows.width * step;
+            let mut want = input.to_vec();
+            for r in 0..rows.height {
+                let from = r * rows.stride;
+                let strength = if per_pixel {
+                    Strength::PerPixel(&slice[r * rows.width..(r + 1) * rows.width])
+                } else {
+                    Strength::Uniform(uniform)
+                };
+                let opts = Apply { interp, strength };
+                let part = &mut want[from..from + row];
+                assert!(
+                    T::apply(cube, part, layout, &opts) == Ok(()),
+                    "strided property failed: the contiguous form refused row {r}"
+                );
+            }
+            assert!(
+                got == want,
+                "strided property failed: the buffer is not the contiguous result row by row, with its padding and tail unchanged"
+            );
+        }
+    }
+}
+
 /// The apply options and buffers from the last bytes and the middle ones, then the properties.
 fn check_cube(cube: &Cube, data: &[u8]) {
     let last = from_end(data, 1);
@@ -400,6 +586,7 @@ fn check_cube(cube: &Cube, data: &[u8]) {
     let slice_delta = from_end(data, 7) % 8;
     let long_by_one = from_end(data, 8) % 8 == 0;
     let tiled = from_end(data, 9) % 16 == 0;
+    let strided = from_end(data, 9) % 16 == 1;
 
     let step = match layout {
         Layout::Rgb => 3,
@@ -429,8 +616,14 @@ fn check_cube(cube: &Cube, data: &[u8]) {
     if tiled && !long_by_one && !(per_pixel && slice_delta < 2) {
         check_tiled(cube, interp, per_pixel, f32::from_bits(strength_bits), data);
     }
+    if strided {
+        check_strided::<u16>(cube, layout, interp, data, &in16);
+    }
     let in8: Vec<u8> = (0..len).map(|i| u8::sample(data, i)).collect();
     check_type::<u8>(cube, layout, &opts, &in8);
+    if strided {
+        check_strided::<u8>(cube, layout, interp, data, &in8);
+    }
 }
 
 fuzz_target!(|data: &[u8]| {
