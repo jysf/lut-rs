@@ -132,9 +132,6 @@ pub struct Rows {
 /// The checks of every strided `apply_*` (SPEC-036), in this order and before any write: the
 /// stride against a row (`Stride`), the buffer against the rows (`RowsLength`), then the
 /// per-pixel slice against the image's pixels (`StrengthLength`).
-//
-// `check_rows` has no caller until the strided methods (the next commit).
-#[allow(dead_code, reason = "called by the strided methods in the next commit")]
 pub(crate) fn check_rows<T>(
     px: &[T],
     rows: Rows,
@@ -246,6 +243,8 @@ impl Cube {
     /// - [`ApplyError::StrengthLength`] if a per-pixel slice does not hold one value per pixel.
     ///
     /// An empty buffer is `Ok(())`. The function never panics.
+    ///
+    /// For a buffer whose rows are padded, see [`Cube::apply_f32_strided`].
     pub fn apply_f32(
         &self,
         px: &mut [f32],
@@ -366,6 +365,8 @@ impl Cube {
     /// [`ApplyError::Length`], then [`ApplyError::StrengthLength`]. The buffer is unchanged
     /// on an error, and an empty buffer is `Ok(())`. The function never panics.
     ///
+    /// For a buffer whose rows are padded, see [`Cube::apply_u16_strided`].
+    ///
     /// ```
     /// use lut_rs::{Apply, Body, Cube, Interp, Layout, Lut3d, Strength};
     ///
@@ -402,6 +403,8 @@ impl Cube {
     ///
     /// [`ApplyError::Length`], then [`ApplyError::StrengthLength`], before any write, as for
     /// [`Cube::apply_f32`]. The function never panics.
+    ///
+    /// For a buffer whose rows are padded, see [`Cube::apply_u8_strided`].
     pub fn apply_u8(
         &self,
         px: &mut [u8],
@@ -409,6 +412,110 @@ impl Cube {
         opts: &Apply<'_>,
     ) -> Result<(), ApplyError> {
         crate::fast_u8::apply(self, px, layout, opts)
+    }
+
+    /// Applies the cube to an `f32` buffer of padded rows in place (SPEC-036).
+    ///
+    /// The buffer holds `rows.height` rows of `rows.width` pixels, each row starting
+    /// `rows.stride` samples after the one before (a stride is in samples, and need not be a
+    /// multiple of the channels). The result is, bit for bit, [`Cube::apply_f32`] on each row's
+    /// `rows.width * channels` samples in turn, for every layout, interpolation and strength.
+    ///
+    /// - **The rows.** Row `r` is `px[r * stride .. r * stride + width * channels]`. The samples
+    ///   between rows (the padding) and any after the last row are never read or written.
+    /// - **The buffer** needs `(height - 1) * stride + width * channels` samples (0 for no
+    ///   rows): the last row need not be padded, and a longer buffer is accepted. Its length
+    ///   need not be a multiple of the channels.
+    /// - **Strength.** [`Strength::PerPixel`] holds one value per pixel of the image,
+    ///   `width * height` values, row-major: pixel `x` of row `r` has `m[r * width + x]`. It is
+    ///   not indexed by buffer position.
+    ///
+    /// # Errors
+    ///
+    /// The checks run in this order, before any write, so the buffer is unchanged on an error:
+    ///
+    /// - [`ApplyError::Stride`] if `width * channels` overflows (`row` is then `usize::MAX`) or
+    ///   the stride is shorter than a row, for every height, 0 and 1 included;
+    /// - [`ApplyError::RowsLength`] if the buffer is shorter than the rows need;
+    /// - [`ApplyError::StrengthLength`] if a per-pixel slice does not hold `width * height`
+    ///   values.
+    ///
+    /// A `width` or `height` of 0 is `Ok(())` once the checks pass, and nothing is written. The
+    /// function never panics.
+    pub fn apply_f32_strided(
+        &self,
+        px: &mut [f32],
+        rows: Rows,
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        check_rows(px, rows, layout, opts)?;
+        self.apply_rows(px, rows, layout, opts);
+        Ok(())
+    }
+
+    /// Applies the cube to a `u16` buffer of padded rows in place (SPEC-036).
+    ///
+    /// The result is, bit for bit, [`Cube::apply_u16`] on each row's `rows.width * channels`
+    /// samples in turn. The rows, the buffer, the strength indexing and the checks (and their
+    /// order) are those of [`Cube::apply_f32_strided`]; the padding is never read or written.
+    ///
+    /// **Fast path.** The tables of [`Cube::apply_u16`] are built once per call, and the choice
+    /// between them and the general path counts the whole image (`width * height` pixels), not a
+    /// row, so a padded frame is as fast as a contiguous one (SPEC-035, SPEC-036). The bits are
+    /// the same either way.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplyError::Stride`], [`ApplyError::RowsLength`], then [`ApplyError::StrengthLength`],
+    /// before any write, as for [`Cube::apply_f32_strided`]. The function never panics.
+    ///
+    /// ```
+    /// use lut_rs::{Apply, Body, Cube, Interp, Layout, Lut3d, Rows, Strength};
+    ///
+    /// let cube = Cube::new(Body::D3(Lut3d::identity(2).unwrap()));
+    /// // Two rows of two `Rgb` pixels (6 samples), 7 samples apart: one padding sample between.
+    /// let mut px = [0_u16, 32768, 65535, 65535, 0, 32768, 9, 0, 65535, 32768, 32768, 65535, 0];
+    /// let rows = Rows { width: 2, height: 2, stride: 7 };
+    /// let opts = Apply { interp: Interp::Trilinear, strength: Strength::Uniform(1.0) };
+    /// cube.apply_u16_strided(&mut px, rows, Layout::Rgb, &opts).unwrap();
+    /// assert_eq!(px[6], 9); // the padding is never touched
+    /// ```
+    pub fn apply_u16_strided(
+        &self,
+        px: &mut [u16],
+        rows: Rows,
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        check_rows(px, rows, layout, opts)?;
+        // `width * height <= needed <= px.len()` once the check has passed.
+        let pixels = rows.width.saturating_mul(rows.height);
+        crate::fast_u16::apply_rows(self, px, pixels, Some(rows), layout, opts);
+        Ok(())
+    }
+
+    /// Applies the cube to a `u8` buffer of padded rows in place (SPEC-036).
+    ///
+    /// The result is, bit for bit, [`Cube::apply_u8`] on each row's `rows.width * channels`
+    /// samples in turn. The rows, the buffer, the strength indexing and the checks (and their
+    /// order) are those of [`Cube::apply_f32_strided`]; the padding is never read or written. The
+    /// tables of [`Cube::apply_u8`] are built once per call, not once per row.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplyError::Stride`], [`ApplyError::RowsLength`], then [`ApplyError::StrengthLength`],
+    /// before any write, as for [`Cube::apply_f32_strided`]. The function never panics.
+    pub fn apply_u8_strided(
+        &self,
+        px: &mut [u8],
+        rows: Rows,
+        layout: Layout,
+        opts: &Apply<'_>,
+    ) -> Result<(), ApplyError> {
+        check_rows(px, rows, layout, opts)?;
+        crate::fast_u8::apply_rows(self, px, Some(rows), layout, opts);
+        Ok(())
     }
 }
 
