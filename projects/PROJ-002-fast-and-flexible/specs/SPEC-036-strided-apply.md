@@ -79,6 +79,15 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-26
       notes: "orchestrator design session, main-loop, not separately metered (a strided prototype in a scratch worktree: four row-loop shapes benched, the inline remarks compared, a 1,512-case equality test and 11 mutants run against it, a 1080p timing of contiguous, strided and row-by-row, the design and HANDOFF-106)."
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-27
+      notes: "orchestrator re-sums from transcript. Verify of ace5e47..d0e6971, verdict punch-list: just gates exit 0; M1-M8, M11 and two extra mutants all caught; host bench gate every path >= 0.982; fuzz hook red, clean run green; the 1080p D1 u16 strided figure was 1.05 to 1.24x contiguous (15 of 20 runs over 1.10), against the 10% criterion."
 
   totals:
     tokens_total: 0
