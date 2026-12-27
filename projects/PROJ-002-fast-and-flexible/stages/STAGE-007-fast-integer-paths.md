@@ -109,7 +109,7 @@ Ordered. IDs assigned by `just frame-stage STAGE-007` on 2026-12-25, after the u
 
 - [x] SPEC-034 (shipped on 2026-12-25) [M] Fast `u8` path: per-channel tables on the stack for `D1`, `D3` and `Shaped`, exhaustive 2^24 equality per corpus table and interpolation, red cases, bench speed-up recorded
 - [x] SPEC-035 (shipped on 2026-12-26) [L] Fast `u16` path: 65,536-entry per-channel tables on the heap, built per call for buffers of at least 2^18 pixels; `D1` bodies on every target, `Shaped` and tetrahedral plain `D3` on Apple targets only (amended at ship on the user's decision of 2026-12-26, after CI measured the 3D tables slower on the Neoverse-N2 and mixed on x86_64), per-channel exhaustive equality as the coverage argument plus a whole-pixel corpus sample, CI and host figures recorded; depends on SPEC-034
-- [ ] SPEC-036 (frame) [S] Strided `apply_*`: a row stride for padded buffers, typed errors before any write, equality with row-by-row apply, `raw_video` and `docs/video.md` updated
+- [ ] SPEC-036 (design) [M] Strided `apply_*`: `Rows { width, height, stride }` and `apply_{f32,u16,u8}_strided`, stride in samples, `ApplyError::Stride` and `RowsLength` checked before the strength slice and before any write, per-pixel strength one value per image pixel, equality with the contiguous `apply_*` per row and padding untouched, the fast paths' tables once per call (design 2026-12-26: the row loop in its own `#[inline(never)]` functions, because folding it into the contiguous loop cost 5% on the tetrahedral integer paths), fuzz strided mode, `docs/video.md` updated; `raw_video`'s frame loop unchanged (its pipe has no padding)
 
 **Count:** 2 shipped / 1 active / 0 pending
 
