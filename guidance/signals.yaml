@@ -776,9 +776,20 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-25
-    last_touched: 2026-12-26
+    last_touched: 2026-12-27
     raised_by: claude
-    notes: "The hints are commented at Lut3d::place and eval::trilinear (SPEC-034 ship). For SPEC-035's design also: a uniform strength outside [0, 1] through the fast path (verify V9 is caught only by the older apply_int tests). SPEC-035 (N=2, HANDOFF-104): the u16 instances of fast_u8::one and run put both instances in one codegen unit and Lut3d::corners stopped being inlined (cost 500, threshold 325); trilinear_u8_rgb fell to 0.845 in the host A/B until one and run took #[inline(always)]; on Apple the tetrahedral_u16_rgb gain depends on the same hints (0.989 without, in verify). Candidate rule: bench every path right after the commit that adds a second generic instance of a shared loop."
+    notes: "The hints are commented at Lut3d::place and eval::trilinear (SPEC-034 ship). For SPEC-035's design also: a uniform strength outside [0, 1] through the fast path (verify V9 is caught only by the older apply_int tests). SPEC-035 (N=2, HANDOFF-104): the u16 instances of fast_u8::one and run put both instances in one codegen unit and Lut3d::corners stopped being inlined (cost 500, threshold 325); trilinear_u8_rgb fell to 0.845 in the host A/B until one and run took #[inline(always)]; on Apple the tetrahedral_u16_rgb gain depends on the same hints (0.989 without, in verify). Candidate rule: bench every path right after the commit that adds a second generic instance of a shared loop. SPEC-036 (N=3, verify round 1): the pixel closure passed by reference into the out-of-line fast_u8::run_rows made the loop reload the u16 1D table pointers per lookup (D1 u16 strided 1.05 to 1.24x contiguous); by value, with the tables captured as slices, fixed it (c3497c5, 0.91 to 0.97x). Candidate rule: a closure handed to an out-of-line hot loop goes by value."
+  - id: single-run-speed-figure
+    type: lesson
+    summary: "A speed criterion checked on one run per cell passed at build and failed at verify: SPEC-036's build reported the 1080p D1 u16 strided case at 1.078x contiguous at worst; verify's 20 runs over three harnesses put it at 1.05 to 1.24x, 15 of 20 over the 10% limit."
+    evidence: "SPEC-036 HANDOFF-106 handback (build table, superseded) and verify round 1 (cost session 2026-12-27); the rework's 20 alternating runs and verify round 2's 15 agree with each other."
+    bar: "N=2, or a stage close that decides it"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-27
+    last_touched: 2026-12-27
+    raised_by: claude
+    notes: "N=1. Candidate rule (build cycle): a timing criterion is checked over at least 10 runs that alternate which call goes first, and reported as a range, not one run."
   - id: host-only-speed-claim
     type: lesson
     summary: "A speed gain measured only on the host did not hold on the CI CPUs: SPEC-035's plain-D3 tetrahedral u16 table was 1.04x to 1.07x on the M4 Pro in the design probe and both host runs, and 0.919 (AMD EPYC 7763) and 0.516 (Neoverse-N2, a bench gate failure) in CI; Shaped tables also lost on the N2."
