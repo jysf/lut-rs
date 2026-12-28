@@ -93,11 +93,11 @@ cost:
       agent: claude-opus-5-5
       interface: claude-code
       basis: transcript
-      tokens_total: null
-      estimated_usd: null
-      duration_minutes: null
-      recorded_at: 2026-12-27
-      notes: "orchestrator re-sums from transcript. Verify of 1fc0475..44b4fea, verdict approved at 44b4fea: just gates exit 0 (test 1,819 passed, msrv 542, wasm-test 576; canonical 5 of 5 on the wasm32 release line); T1 to T5 printed lines and digest reproduced in debug and release; M1 to M12 re-run, each failing at least its named tests, plus four own mutants (flag bits swapped, domain hi before lo, Shaped kind 2, token length byte dropped) caught; fuzz parse_write_parse 60 s with LUT_RS_FUZZ_FAULT=canonical exit 1 (K3), 60 s clean (424,925 runs), 20 s with a real title-bytes fault and no hook exit 1 (K3)."
+      tokens_total: 4892208
+      estimated_usd: 2.16
+      duration_minutes: 14
+      recorded_at: 2026-12-28
+      notes: "re-summed by the orchestrator from the subagent transcript (38 messages). Verify of 1fc0475..44b4fea, verdict approved at 44b4fea: just gates exit 0 (test 1,819 passed, msrv 542, wasm-test 576; canonical 5 of 5 on the wasm32 release line); T1 to T5 printed lines and digest reproduced in debug and release; M1 to M12 re-run, each failing at least its named tests, plus four own mutants (flag bits swapped, domain hi before lo, Shaped kind 2, token length byte dropped) caught; fuzz parse_write_parse 60 s with LUT_RS_FUZZ_FAULT=canonical exit 1 (K3), 60 s clean (424,925 runs), 20 s with a real title-bytes fault and no hook exit 1 (K3)."
   totals:
     tokens_total: 8229816
     estimated_usd: 1.65
