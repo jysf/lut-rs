@@ -8,6 +8,6 @@ Cycle prompts live in `prompts/SPEC-037-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-27
-- [ ] **build** — prompt: `prompts/SPEC-037-build.md`
+- [~] **build** — prompt: `prompts/SPEC-037-build.md`
 - [ ] **verify** — prompt: pending (waiting on build)
 - [ ] **ship** — prompt: pending (waiting on verify)
