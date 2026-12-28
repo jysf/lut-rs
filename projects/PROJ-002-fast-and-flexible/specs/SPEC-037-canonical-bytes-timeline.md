@@ -10,4 +10,4 @@ Cycle prompts live in `prompts/SPEC-037-<cycle>.md`.
 - [x] **design** — completed 2026-12-27
 - [x] **build** — prompt: `prompts/SPEC-037-build.md`; T1 to T5 green, M1 to M12 caught, fuzz and `just gates` green, branch `feat/spec-037-canonical-bytes` pushed, 2026-12-27
 - [x] **verify** — 2026-12-27, approved at `44b4fea` (reviewed 1fc0475..44b4fea: `just gates` exit 0, M1 to M12 and four more caught, fuzz hook red and clean run green)
-- [ ] **ship** — prompt: `prompts/SPEC-037-ship.md`
+- [~] **ship** — prompt: `prompts/SPEC-037-ship.md`

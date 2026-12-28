@@ -45,7 +45,8 @@ impl Cube {
     /// **Change policy.** The bytes for a given content never change while
     /// [`CANONICAL_VERSION`](Cube::CANONICAL_VERSION) is 1. A change to the layout, the content
     /// split or a rule needs a new version, a decision that supersedes DEC-016 and a release note
-    /// saying hashes change. A new DEC-015 token only gives bytes no earlier cube could produce.
+    /// saying hashes change, in a minor release before 1.0 and a major one after. A new DEC-015
+    /// token only gives bytes no earlier cube could produce.
     ///
     /// ```
     /// use lut_rs::{Body, Cube, Lut3d};

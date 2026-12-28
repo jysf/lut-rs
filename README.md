@@ -68,9 +68,9 @@ numeric range the table covers, and the encoding says what those numbers mean.
   `# lut-rs v1: input=<space> output=<space>`. This is metadata only: the crate never
   converts between colour encodings.
 - **Hash a look** with `Cube::canonical_bytes`: one versioned byte string per look (the table,
-  the encoding and the video-range flags; not the title, comments or dialect), so a cache or
-  asset pipeline can key LUTs by content. The caller hashes the bytes; the format is fixed by
-  [DEC-016](decisions/DEC-016-canonical-bytes-format-v1.md).
+  the encoding and the video-range flags; not the title, comments, unknown keywords or dialect),
+  so a cache or asset pipeline can key LUTs by content. The caller hashes the bytes; the format
+  is fixed by [DEC-016](decisions/DEC-016-canonical-bytes-format-v1.md).
 - **Checked.** Each of the five fuzz targets ran 24 hours clean
   ([`docs/fuzzing.md`](docs/fuzzing.md)); results agree with OpenColorIO and ffmpeg on the test
   corpus; benchmarks run in CI, with throughput recorded per CPU
