@@ -760,3 +760,71 @@ pub fn check_write(cube: &Cube, dialect: Dialect, precision: Precision) {
         panic!("write property failed: {message}; {dialect:?} {precision:?}; cube: {cube:?}");
     }
 }
+
+/// The byte count DEC-016 gives for a cube, written out from its table: `9` plus both token
+/// lengths, plus `28 + 12 * entries` for each table. It does not share code with the library.
+fn canonical_len(cube: &Cube) -> usize {
+    let tables = match &cube.body {
+        Body::D1(lut) => 28 + 12 * lut.table().len(),
+        Body::D3(lut) => 28 + 12 * lut.table().len(),
+        Body::Shaped { shaper, lut } => 56 + 12 * (shaper.table().len() + lut.table().len()),
+    };
+    9 + cube.encoding.input.to_string().len() + cube.encoding.output.to_string().len() + tables
+}
+
+/// K1 to K4 for `cube.canonical_bytes()` (SPEC-037, DEC-016). `tamper` is handed the bytes of
+/// the clone with other file text before K3 compares them (the identity in `check_canonical`;
+/// the fuzz target's test-only fault hook changes a byte, so K3 must fire).
+///
+/// - K1 the bytes start with `LRCB` and `Cube::CANONICAL_VERSION`;
+/// - K2 the length is DEC-016's formula;
+/// - K3 a clone with its title, comments and unknown keywords replaced gives the same bytes;
+/// - K4 when the cube, with its comments cleared, writes in its own dialect with
+///   `Precision::RoundTrip`, the read-back gives the same bytes.
+pub fn check_canonical_with(
+    cube: &Cube,
+    tamper: &dyn Fn(Vec<u8>) -> Vec<u8>,
+) -> Result<(), String> {
+    let bytes = cube.canonical_bytes();
+    if bytes.get(..5) != Some(&[b'L', b'R', b'C', b'B', Cube::CANONICAL_VERSION][..]) {
+        return Err(format!(
+            "K1: the bytes start with {:?}",
+            bytes.get(..5).unwrap_or(&bytes)
+        ));
+    }
+    let want = canonical_len(cube);
+    if bytes.len() != want {
+        return Err(format!(
+            "K2: {} bytes, the formula gives {want}",
+            bytes.len()
+        ));
+    }
+    let mut other = cube.clone();
+    other.title = Some("another title".to_string());
+    other.comments = vec![" another".to_string()];
+    other.extra = vec![("FUZZ_KEY".to_string(), "value".to_string())];
+    if tamper(other.canonical_bytes()) != bytes {
+        return Err("K3: the file text changed the bytes".to_string());
+    }
+    let mut plain = cube.clone();
+    plain.comments.clear();
+    let opts = WriteOptions {
+        dialect: plain.dialect,
+        precision: Precision::RoundTrip,
+    };
+    if let Ok(text) = write(&plain, &opts) {
+        match parse(text.as_bytes(), &readback_options(false)) {
+            Ok(back) if back.cube.canonical_bytes() == bytes => {}
+            Ok(_) => return Err("K4: the read-back gives other bytes".to_string()),
+            Err(e) => return Err(format!("K4: the reader refuses the written text: {e:?}")),
+        }
+    }
+    Ok(())
+}
+
+/// Panics with `canonical property failed:` if any of K1 to K4 fails.
+pub fn check_canonical(cube: &Cube) {
+    if let Err(message) = check_canonical_with(cube, &|bytes| bytes) {
+        panic!("canonical property failed: {message}; cube: {cube:?}");
+    }
+}

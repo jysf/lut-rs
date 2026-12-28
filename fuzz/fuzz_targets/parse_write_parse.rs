@@ -5,11 +5,13 @@
 //!   dialect with `RoundTrip` and with `Fixed(6)` and both are checked (W1 to W4).
 //! - Odd, the cube route: `generate_cube` makes a cube and write options from the other bytes,
 //!   and `check_write` decides.
+//!
+//! Both routes then check the canonical bytes of the cube (K1 to K4, SPEC-037).
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
 use lut_rs::{ParseOptions, Precision, parse};
-use lut_rs_fuzz::check::{check_write, check_write_with};
+use lut_rs_fuzz::check::{check_canonical, check_canonical_with, check_write, check_write_with};
 use lut_rs_fuzz::generate::{generate, generate_cube};
 use std::sync::OnceLock;
 
@@ -18,8 +20,40 @@ use std::sync::OnceLock;
 /// W1 must fire. Any other value does nothing here. It exists only in the targets; `check` and
 /// `generate` never read the environment.
 fn write_fault() -> bool {
-    static FAULT: OnceLock<bool> = OnceLock::new();
-    *FAULT.get_or_init(|| std::env::var("LUT_RS_FUZZ_FAULT").is_ok_and(|v| v == "write"))
+    fault("write")
+}
+
+/// `canonical` makes the target compare K3 against the other-text clone's bytes with their last
+/// byte flipped (SPEC-037), so K3 must fire. It is read here, never in `check`.
+fn canonical_fault() -> bool {
+    fault("canonical")
+}
+
+fn fault(name: &str) -> bool {
+    static FAULT: OnceLock<Option<String>> = OnceLock::new();
+    FAULT
+        .get_or_init(|| std::env::var("LUT_RS_FUZZ_FAULT").ok())
+        .as_deref()
+        == Some(name)
+}
+
+/// The bytes with the last one flipped, so they cannot equal the cube's own.
+fn flip_last(mut bytes: Vec<u8>) -> Vec<u8> {
+    if let Some(last) = bytes.last_mut() {
+        *last ^= 0xFF;
+    }
+    bytes
+}
+
+/// K1 to K4 on every cube the target builds, after the W checks.
+fn run_canonical(cube: &lut_rs::Cube) {
+    if canonical_fault() {
+        if let Err(message) = check_canonical_with(cube, &flip_last) {
+            panic!("canonical property failed: {message}");
+        }
+    } else {
+        check_canonical(cube);
+    }
 }
 
 /// The written text with its final LF replaced, so the read-back cannot be the cube.
@@ -54,9 +88,11 @@ fuzz_target!(|data: &[u8]| {
             let cube = parsed.cube;
             run(&cube, cube.dialect, Precision::RoundTrip);
             run(&cube, cube.dialect, Precision::Fixed(6));
+            run_canonical(&cube);
         }
     } else {
         let (cube, options) = generate_cube(rest);
         run(&cube, options.dialect, options.precision);
+        run_canonical(&cube);
     }
 });
