@@ -7,4 +7,8 @@ Cycle prompts live in `prompts/SPEC-039-<cycle>.md`.
 
 ## Instructions
 
-_(Timeline will be populated as the architect writes each cycle's prompt.)_
+- [x] **design** — completed 2026-12-28
+- [ ] **fuzz-long** — the 24-hour run on `main` (trial branch first), on the user's word; the build waits for its green summary
+- [ ] **build** — prompt: `prompts/SPEC-039-build.md`
+- [ ] **verify** — prompt: pending (waiting on build)
+- [ ] **ship** — prompt: pending (waiting on verify and the user's publish)
