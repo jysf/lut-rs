@@ -200,7 +200,7 @@ pub fn compare(a: &Cube, b: &Cube, opts: &CompareOptions) -> Result<Comparison, 
 `CompareOptions` follows `ParseOptions`: public fields, `Default`, not `#[non_exhaustive]`, so
 `CompareOptions { samples: 129, ..Default::default() }` works. `Comparison` is
 `#[non_exhaustive]`: only the crate builds one, and a figure can be added later. `CompareError`
-implements `Display` and, with the `std` feature, `std::error::Error`, as `HaldError` does.
+implements `Display` and `core::error::Error` (with `source` for the domain case), as every error in `src/error.rs` does.
 
 **The brief said `-> Comparison`.** `compare` returns a `Result` because `samples` is a public
 field that can be out of range, and because two built cubes' domains can have a union too wide for
@@ -265,7 +265,7 @@ iterate, use `saturating_mul` and `div_ceil`, and `get` or `checked_sub`, as the
 
 - **Files created:**
   - `src/compare.rs`: `CompareOptions` (with `Default`, `MIN_SAMPLES`, `MAX_SAMPLES`),
-    `Comparison`, `CompareError` (with `Display`, and `std::error::Error` under `std`) and
+    `Comparison`, `CompareError` (with `Display` and `core::error::Error`) and
     `compare`, with rustdoc that states the rule above, the default and why it is 68 (finding 1),
     the memory (16 bytes a sample, 34 MB at 129), and a doctest (a cube against itself is 0; a
     retitled cube is 0; `samples: 1` is `CompareError::Samples`).
