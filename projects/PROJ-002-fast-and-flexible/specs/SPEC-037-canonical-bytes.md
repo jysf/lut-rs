@@ -7,7 +7,7 @@
 task:
   id: SPEC-037
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -79,10 +79,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-27
       notes: "orchestrator design session, main-loop, not separately metered (a canonical_bytes prototype and T1 to T5 in a scratch copy: the corpus probe, the -0.0 apply_f32 probe, the round trip, size and time, twelve mutants run against it; DEC-016, the design and HANDOFF-107)."
+    - cycle: build
+      handoff: HANDOFF-107
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 8229816
+      estimated_usd: 1.65
+      duration_minutes: 32
+      recorded_at: 2026-12-27
+      notes: "tokens_total re-summed by the orchestrator from the subagent transcript (55 messages). No STOP rule fired. Two files outside the spec outputs changed, ci/package-files.txt and the timeline: see Handback deviations."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 8229816
+    estimated_usd: 1.65
+    session_count: 2
 ---
 
 # SPEC-037: `Cube::canonical_bytes` and its DEC

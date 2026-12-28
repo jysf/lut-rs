@@ -51,17 +51,17 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 90
+  tokens_total: 8229816            # REAL combined count — what cost-audit reads
+  estimated_usd: 1.65              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 32
   branch: feat/spec-037-canonical-bytes
   pr: null
-  completed_at: 2026-12-27               # YYYY-MM-DD
-  notes: "tokens_total left null for the orchestrator to re-sum from the transcript. No STOP rule fired. Two files outside the spec outputs changed, ci/package-files.txt and the timeline: see Handback deviations."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-28               # YYYY-MM-DD
+  notes: "tokens_total re-summed by the orchestrator from the subagent transcript (55 messages). No STOP rule fired. Two files outside the spec outputs changed, ci/package-files.txt and the timeline: see Handback deviations."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-27
 ---
 
-# HANDOFF-107: <Task Title — same as the spec's title>
+# HANDOFF-107: `Cube::canonical_bytes` (build)
 
 ## Delegation Summary
 
@@ -244,10 +244,10 @@ decisions-index --check` are clean.
 
 ### Cost self-report
 
-- **Tokens (total):** null; the orchestrator re-sums it from the transcript (basis `transcript`)
-- **Estimated USD:** null
-- **Duration (minutes):** about 90, most of it the three fuzz runs and two `just gates` runs
-- **Source of the number:** none available to this session
+- **Tokens (total):** 8,229,816 (re-summed by the orchestrator from the subagent transcript)
+- **Estimated USD:** 1.65 at Sonnet rates
+- **Duration (minutes):** 32 by the harness clock
+- **Source of the number:** the subagent transcript, re-summed by the orchestrator
 
 ### Drift and new artifacts
 
