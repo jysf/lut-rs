@@ -969,3 +969,80 @@ not a change: it only gives bytes no earlier cube could produce. `canonical_byte
 version; a caller that stores hashes can read byte 4 to tell which version made them.
 
 **Not provided.** A decoder, a streaming form that does not allocate, and a hash.
+
+### `compare` (SPEC-038)
+
+```rust
+pub struct CompareOptions { pub samples: u16, pub interp: Interp, pub domain: Option<Domain> }
+#[non_exhaustive] pub struct Comparison {
+    pub max: [f32; 3], pub p99: [f32; 3],
+    pub max_combined: f32, pub p99_combined: f32,
+    pub worst: [f32; 3], pub samples: u32,
+}
+#[non_exhaustive] pub enum CompareError {
+    Samples { samples: u16, min: u16, max: u16 },
+    Domain(DomainError),
+}
+impl CompareOptions { pub const MIN_SAMPLES: u16 = 2; pub const MAX_SAMPLES: u16 = 129; }
+pub fn compare(a: &Cube, b: &Cube, opts: &CompareOptions) -> Result<Comparison, CompareError>;
+```
+
+How far two cubes differ: the maximum and the p99 difference, per channel and combined, over a dense grid, in
+the tables' own encoding. It is what a caller gates on when a LUT is resampled, composed or re-exported.
+`CompareOptions::default()` is `{ samples: 68, interp: Interp::Tetrahedral, domain: None }`; the struct is
+not `#[non_exhaustive]` (as `ParseOptions`), `Comparison` is. `CompareError` implements `Display` and `Error`.
+The rule (DEC-006; it adds no numeric rule):
+
+1. `samples` outside 2 to 129 returns `CompareError::Samples { samples, min: 2, max: 129 }`. Then the domain:
+   `opts.domain` if given, otherwise the union of the two input domains (per channel the smaller lower bound
+   and the larger upper bound) through `Domain::new`; an error there returns `CompareError::Domain` (only
+   `SpanNotFinite` can occur, and only for built domains: parsed bounds are at most 1e37). The input domain is
+   the table's for a `D1` or `D3` and the shaper's for a `Shaped` body, as for `compose`. Both checks come
+   before anything is allocated or evaluated.
+2. The sample is `samples` values along each channel: the lower bound, the upper bound, and between them
+   `lo + (hi - lo) * (k / (samples - 1))` (the bake-node formula), every combination, red fastest, then green,
+   then blue.
+3. The difference at a point and channel, with `x` from `a` and `y` from `b` (`Cube::eval` with `interp`; a
+   `D1` ignores it), is 0 if `x` and `y` have the same bits, otherwise `|x - y|`, and `+inf` if that is NaN.
+   A cube against itself is therefore 0 even where evaluation gives `inf`; the NaN case cannot occur with
+   today's evaluation and is there so a NaN could never hide from the maximum.
+4. The combined difference at a point is the largest of the three channel differences: still in the tables'
+   own units, no arithmetic, no overflow. `max_combined` is the largest of `max`, and `p99_combined` is at
+   least each channel's `p99`.
+5. The maximum is the largest difference over all points (0 if all are 0). `worst` is the first point, in
+   sample order, where the combined difference reaches `max_combined`; the domain's lower corner when every
+   difference is 0.
+6. The p99 is nearest rank: sort the `n` differences with `f32::total_cmp` and take the one at 1-based rank
+   `ceil(99 n / 100)`, computed in integers.
+
+The result is bit-identical on x86_64, aarch64 and wasm32 (a digest over the 57 neighbouring corpus pairs is
+pinned for all three), is 0 for a cube against itself, and is the same for `compare(a, b)` and
+`compare(b, a)`. Neither cube's title, comments, dialect, video-range flags or encoding is read, and the two
+encodings are not checked to match: read `Cube::encoding` first if that matters.
+
+**The brief said `-> Comparison`.** `compare` returns a `Result` because `samples` is a public field that can
+be out of range, and because two built cubes' domains can have a union too wide for a `Domain`. This is the
+same move as `Lut3d::resample` returning `TableError` where the brief said `SizeError`.
+
+**Why 68 samples.** A grid that lands on the nodes sees nothing between them. A smooth look baked at 17 points
+and the same look baked at 33 agree exactly at every node of the 17-point table: over 17, 33, 65 or 129
+samples per axis every difference is 0, and over 38, 68 or 97 the maximum is 0.0445 (blue). Comparing a
+33-point corpus table with its own 17-point resample gave 0 at 17, 33, 65 and 129 samples and 1.2e-7 at 38, 68
+and 97. 68 samples put a sample every 1/67 of the domain, and as 67 is prime an interior sample coordinate is
+(in exact arithmetic) a node coordinate only of tables of 68, 135 or 202 points.
+
+**The domain rule matters.** The 58 corpus tables have three input domains: [0, 1] (53), [-0.5, 1.5] (4) and
+one shaper over [-0.0069, 222.86]; 269 of the 1,653 corpus pairs have different input domains. For
+`tier1/domain_only.cube` (over [-0.5, 1.5]) against `tier2/iridas_acescg_to_srgb_17.cube`, the p99 over the
+union of the domains is 9.216 (red) and over [0, 1] 7.180, so where the domains differ the figure depends on
+the rule. Pass `domain: Some(..)` to compare over a box of your own.
+
+**Infinite differences.** A built table of entries near `f32::MAX` evaluates to `+inf` under tetrahedral
+interpolation (PATCH-004), so a difference can be `inf`; it is never NaN.
+
+**Size and time** (release build, Apple M4 Pro). 68 samples (314,432 points): 5.9 to 6.3 ms for two `D3`
+tables; 129 samples (2,146,689): 36 to 41 ms; 38 samples (54,872): 1.0 ms. The memory is 16 bytes a sample
+(three channel lists and the combined list): 5.0 MB at 68, 34.3 MB at 129.
+
+**Not provided.** Perceptual or colour-space differences, a combined figure other than the largest channel
+difference, comparing applied images, and a check that the two cubes share an encoding.

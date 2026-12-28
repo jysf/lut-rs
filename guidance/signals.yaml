@@ -809,6 +809,17 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-27
-    last_touched: 2026-12-27
+    last_touched: 2026-12-28
     raised_by: claude
-    notes: "N=1, no defect: the build caught both and verify accepted them. Candidate addition to the design checklist or spec template: a spec that adds a src/ file lists ci/package-files.txt in its Outputs, and a spec whose tests read files and must run on wasm32 says they embed them (precedent: tests/write.rs, gpu_export.rs, security.rs)."
+    notes: "N=1, no defect: the build caught both and verify accepted them. Candidate addition to the design checklist or spec template: a spec that adds a src/ file lists ci/package-files.txt in its Outputs, and a spec whose tests read files and must run on wasm32 says they embed them (precedent: tests/write.rs, gpu_export.rs, security.rs). Applied in SPEC-038 (2026-12-28): its Outputs listed ci/package-files.txt and the wasm-test line, and the build needed no deviation for either; still N=1."
+  - id: spec-error-trait-pattern
+    type: lesson
+    summary: "SPEC-038's API section said CompareError implements std::error::Error under the std feature, as HaldError does; every error in src/error.rs, HaldError included, implements core::error::Error unconditionally. The builder followed the crate and the spec was corrected at ship."
+    evidence: "SPEC-038 verify round 1 follow-up 1 (cost session 2026-12-28); spec lines fixed in the ship commit."
+    bar: "N=2, or a stage close that decides it"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-28
+    last_touched: 2026-12-28
+    raised_by: claude
+    notes: "N=1, no defect in code. Candidate: the spec template's API section, or the design checklist, says a new error type follows src/error.rs (Display and core::error::Error, with source where it wraps another error)."

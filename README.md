@@ -71,6 +71,11 @@ numeric range the table covers, and the encoding says what those numbers mean.
   the encoding and the video-range flags; not the title, comments, unknown keywords or dialect),
   so a cache or asset pipeline can key LUTs by content. The caller hashes the bytes; the format
   is fixed by [DEC-016](decisions/DEC-016-canonical-bytes-format-v1.md).
+- **Compare two LUTs** with `compare`: the maximum and p99 difference, per channel and combined, over
+  a dense grid (68 samples per axis by default, chosen so the grid does not land on the nodes of
+  common table sizes), in the tables' own encoding, the same bits on every target. It is zero for a
+  cube against itself and the same in either order, so a resampled, composed or re-exported table
+  can be gated on it.
 - **Checked.** Each of the five fuzz targets ran 24 hours clean
   ([`docs/fuzzing.md`](docs/fuzzing.md)); results agree with OpenColorIO and ffmpeg on the test
   corpus; benchmarks run in CI, with throughput recorded per CPU

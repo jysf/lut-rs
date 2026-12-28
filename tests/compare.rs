@@ -1,0 +1,533 @@
+//! `compare` (SPEC-038): the maximum and p99 difference of two cubes over a sample grid, against
+//! an oracle written from the rule, the self and symmetry properties, doctored pairs that make
+//! each figure red, the p99 rank, the options and errors, infinite evaluation, and a digest over
+//! the corpus pairs pinned for every target.
+//!
+//! The corpus is embedded (`tests/support/corpus.rs`), so the same tests run under wasmtime.
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::cast_lossless,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::float_cmp,
+    reason = "test code over fixed-size inputs"
+)]
+
+use lut_rs::{
+    Body, CompareError, CompareOptions, Comparison, Cube, Domain, DomainError, Interp, Lut1d,
+    Lut3d, compare,
+};
+
+#[path = "support/corpus.rs"]
+mod corpus;
+
+const INTERPS: [Interp; 2] = [Interp::Trilinear, Interp::Tetrahedral];
+
+// ---- The cubes ------------------------------------------------------------------------------
+
+fn look_fn([r, g, b]: [f32; 3]) -> [f32; 3] {
+    [
+        r * r * 0.8 + 0.2 * g * b,
+        (g + r * b) * 0.5,
+        b.sqrt() * 0.9 + 0.1 * r,
+    ]
+}
+
+fn look(size: u16) -> Lut3d {
+    Lut3d::bake(size, Domain::UNIT, look_fn).unwrap()
+}
+
+fn d3(lut: Lut3d) -> Cube {
+    Cube::new(Body::D3(lut))
+}
+
+/// A copy of `lut` with `edit(index, entry)` applied to every entry.
+fn edited(lut: &Lut3d, mut edit: impl FnMut(usize, [f32; 3]) -> [f32; 3]) -> Lut3d {
+    let table: Vec<[f32; 3]> = lut
+        .table()
+        .iter()
+        .enumerate()
+        .map(|(i, &e)| edit(i, e))
+        .collect();
+    Lut3d::from_table(lut.size(), lut.domain(), table.into_boxed_slice()).unwrap()
+}
+
+fn wide_domain() -> Domain {
+    Domain::new([-0.5, 0.0, 0.25], [1.5, 2.0, 1.0]).unwrap()
+}
+
+/// The seven built cubes, in this order (the spec's "Built").
+fn built() -> Vec<(String, Cube)> {
+    let look17 = look(17);
+    let negative_zero = edited(&look17, |_, [r, g, b]| {
+        [if r == 0.0 { -0.0 } else { r }, g, b]
+    });
+    let wide = Lut3d::bake(3, wide_domain(), |c| c).unwrap();
+    let shaper_entries: Vec<[f32; 3]> = (0..5)
+        .map(|k| {
+            let x = k as f32 / 4.0;
+            [x * x, x, x.sqrt()]
+        })
+        .collect();
+    let shaper = Lut1d::from_table(
+        5,
+        Domain::new([-0.25; 3], [2.0; 3]).unwrap(),
+        shaper_entries.into_boxed_slice(),
+    )
+    .unwrap();
+    let shaped = Cube::new(Body::Shaped {
+        shaper,
+        lut: look(9),
+    });
+    let d1 = Lut1d::from_table(
+        4,
+        Domain::UNIT,
+        Box::new([
+            [0.0, 0.1, 0.0],
+            [0.2, 0.5, 0.4],
+            [0.7, 0.6, 0.6],
+            [1.0, 0.9, 1.1],
+        ]),
+    )
+    .unwrap();
+    let alternating: Vec<[f32; 3]> = (0..8)
+        .map(|i| {
+            if i % 2 == 0 {
+                [f32::MAX, -f32::MAX, f32::MAX]
+            } else {
+                [-f32::MAX, f32::MAX, -f32::MAX]
+            }
+        })
+        .collect();
+    let extreme = Lut3d::from_table(2, Domain::UNIT, alternating.into_boxed_slice()).unwrap();
+    vec![
+        ("look17".to_owned(), d3(look17)),
+        ("look33".to_owned(), d3(look(33))),
+        ("look17_negative_zero".to_owned(), d3(negative_zero)),
+        ("identity3_wide".to_owned(), d3(wide)),
+        ("shaped".to_owned(), shaped),
+        ("d1_4".to_owned(), Cube::new(Body::D1(d1))),
+        ("extreme2".to_owned(), d3(extreme)),
+    ]
+}
+
+/// The 58 corpus tables, then the seven built ones: 65 cubes.
+fn all() -> Vec<(String, Cube)> {
+    let mut cubes = corpus::corpus();
+    cubes.extend(built());
+    assert_eq!(cubes.len(), 65);
+    cubes
+}
+
+fn input_domain(cube: &Cube) -> Domain {
+    match &cube.body {
+        Body::D1(lut) => lut.domain(),
+        Body::D3(lut) => lut.domain(),
+        Body::Shaped { shaper, .. } => shaper.domain(),
+    }
+}
+
+// ---- The oracle, written from the rule ------------------------------------------------------
+
+/// Every field of a `Comparison` as bits: `max`, `p99`, `max_combined`, `p99_combined`, `worst`,
+/// `samples`.
+fn bits(c: &Comparison) -> Vec<u32> {
+    let mut out = Vec::new();
+    out.extend(c.max.iter().map(|v| v.to_bits()));
+    out.extend(c.p99.iter().map(|v| v.to_bits()));
+    out.push(c.max_combined.to_bits());
+    out.push(c.p99_combined.to_bits());
+    out.extend(c.worst.iter().map(|v| v.to_bits()));
+    out.push(c.samples);
+    out
+}
+
+fn oracle(a: &Cube, b: &Cube, n: u16, interp: Interp, domain: Option<Domain>) -> Vec<u32> {
+    // Rule 1: the explicit domain, or the union of the two input domains.
+    let (lo, hi) = match domain {
+        Some(d) => (d.lo(), d.hi()),
+        None => {
+            let (da, db) = (input_domain(a), input_domain(b));
+            let mut lo = [0.0_f32; 3];
+            let mut hi = [0.0_f32; 3];
+            for c in 0..3 {
+                lo[c] = if db.lo()[c] < da.lo()[c] {
+                    db.lo()[c]
+                } else {
+                    da.lo()[c]
+                };
+                hi[c] = if db.hi()[c] > da.hi()[c] {
+                    db.hi()[c]
+                } else {
+                    da.hi()[c]
+                };
+            }
+            (lo, hi)
+        }
+    };
+    // Rule 2: the axis, written out.
+    let denominator = (n - 1) as f32;
+    let axis: Vec<[f32; 3]> = (0..n)
+        .map(|k| {
+            let mut v = [0.0_f32; 3];
+            for c in 0..3 {
+                v[c] = if k == 0 {
+                    lo[c]
+                } else if k == n - 1 {
+                    hi[c]
+                } else {
+                    lo[c] + (hi[c] - lo[c]) * (k as f32 / denominator)
+                };
+            }
+            v
+        })
+        .collect();
+    let mut diffs: [Vec<f32>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let mut combined: Vec<f32> = Vec::new();
+    let mut points: Vec<[f32; 3]> = Vec::new();
+    for bi in 0..n as usize {
+        for gi in 0..n as usize {
+            for ri in 0..n as usize {
+                let p = [axis[ri][0], axis[gi][1], axis[bi][2]];
+                let x = a.eval(p, interp);
+                let y = b.eval(p, interp);
+                let mut worst_channel = 0.0_f32;
+                for c in 0..3 {
+                    // Rule 3.
+                    let d = if x[c].to_bits() == y[c].to_bits() {
+                        0.0
+                    } else {
+                        let d = (x[c] - y[c]).abs();
+                        if d.is_nan() { f32::INFINITY } else { d }
+                    };
+                    diffs[c].push(d);
+                    // Rule 4.
+                    if d > worst_channel {
+                        worst_channel = d;
+                    }
+                }
+                combined.push(worst_channel);
+                points.push(p);
+            }
+        }
+    }
+    let total = combined.len();
+    let rank = (99 * total).div_ceil(100);
+    let p99 = |list: &Vec<f32>| {
+        let mut sorted = list.clone();
+        sorted.sort_by(f32::total_cmp);
+        sorted[rank - 1]
+    };
+    let max = |list: &Vec<f32>| {
+        list.iter()
+            .copied()
+            .fold(0.0_f32, |m, v| if v > m { v } else { m })
+    };
+    let max_combined = max(&combined);
+    // Rule 5: the first point at the largest combined difference.
+    let at = combined
+        .iter()
+        .position(|c| c.to_bits() == max_combined.to_bits())
+        .unwrap();
+    let mut out = Vec::new();
+    out.extend(diffs.iter().map(|d| max(d).to_bits()));
+    out.extend(diffs.iter().map(|d| p99(d).to_bits()));
+    out.push(max_combined.to_bits());
+    out.push(p99(&combined).to_bits());
+    out.extend(points[at].iter().map(|v| v.to_bits()));
+    out.push(total as u32);
+    out
+}
+
+fn opts(samples: u16, interp: Interp) -> CompareOptions {
+    CompareOptions {
+        samples,
+        interp,
+        domain: None,
+    }
+}
+
+// ---- T1 -------------------------------------------------------------------------------------
+
+#[test]
+fn compare_matches_oracle() {
+    let cubes = all();
+    let explicit = Domain::new([0.1, -0.2, 0.3], [0.9, 1.4, 0.7]).unwrap();
+    let mut count = 0;
+    for i in 0..cubes.len() - 1 {
+        let (name_a, a) = &cubes[i];
+        let (name_b, b) = &cubes[i + 1];
+        for interp in INTERPS {
+            let mut sizes = vec![2_u16, 9];
+            if i % 8 == 0 {
+                sizes.push(38);
+            }
+            for n in sizes {
+                let got = compare(a, b, &opts(n, interp)).unwrap();
+                assert_eq!(
+                    bits(&got),
+                    oracle(a, b, n, interp, None),
+                    "{name_a} vs {name_b}, {n} samples, {interp:?}"
+                );
+                count += 1;
+            }
+            let given = CompareOptions {
+                samples: 9,
+                interp,
+                domain: Some(explicit),
+            };
+            let got = compare(a, b, &given).unwrap();
+            assert_eq!(
+                bits(&got),
+                oracle(a, b, 9, interp, Some(explicit)),
+                "{name_a} vs {name_b}, explicit domain, {interp:?}"
+            );
+            count += 1;
+        }
+    }
+    println!("COMPARE oracle={count}");
+    assert_eq!(count, 400);
+}
+
+// ---- T2 -------------------------------------------------------------------------------------
+
+#[test]
+fn compare_self_and_symmetry() {
+    let cubes = all();
+    for (name, cube) in &cubes {
+        for interp in INTERPS {
+            let got = compare(cube, cube, &opts(9, interp)).unwrap();
+            assert_eq!(got.max.map(f32::to_bits), [0; 3], "{name}");
+            assert_eq!(got.p99.map(f32::to_bits), [0; 3], "{name}");
+            assert_eq!(got.max_combined.to_bits(), 0, "{name}");
+            assert_eq!(got.p99_combined.to_bits(), 0, "{name}");
+            assert_eq!(got.worst, input_domain(cube).lo(), "{name}");
+            assert_eq!(got.samples, 729);
+        }
+    }
+    let mut count = 0;
+    for i in 0..cubes.len() {
+        for step in [1, 7, 29] {
+            let j = i + step;
+            if j >= cubes.len() {
+                continue;
+            }
+            for interp in INTERPS {
+                let forward = compare(&cubes[i].1, &cubes[j].1, &opts(9, interp)).unwrap();
+                let backward = compare(&cubes[j].1, &cubes[i].1, &opts(9, interp)).unwrap();
+                assert_eq!(
+                    bits(&forward),
+                    bits(&backward),
+                    "{} vs {}, {interp:?}",
+                    cubes[i].0,
+                    cubes[j].0
+                );
+                count += 1;
+            }
+        }
+    }
+    println!("COMPARE symmetric={count}");
+    assert_eq!(count, 316);
+}
+
+// ---- T3 -------------------------------------------------------------------------------------
+
+#[test]
+fn compare_red_pairs() {
+    let a = d3(look(17));
+    let defaults = CompareOptions::default();
+
+    // One channel: green + 1/1024 everywhere.
+    let green = d3(edited(&look(17), |_, [r, g, b]| [r, g + 1.0 / 1024.0, b]));
+    let c = compare(&a, &green, &defaults).unwrap();
+    assert_eq!(c.max[0], 0.0);
+    assert_eq!(c.max[2], 0.0);
+    assert_eq!(c.p99[0], 0.0);
+    assert_eq!(c.p99[2], 0.0);
+    assert!(c.max[1] > 0.0009, "green max {}", c.max[1]);
+    assert!(c.p99[1] > 0.0009, "green p99 {}", c.p99[1]);
+    assert_eq!(c.max_combined, c.max[1]);
+    assert_eq!(c.p99_combined, c.p99[1]);
+
+    // Between nodes only: the 17-point table against its own look baked at 33.
+    let finer = d3(look(33));
+    let on_nodes = compare(&a, &finer, &opts(17, Interp::Tetrahedral)).unwrap();
+    assert_eq!(on_nodes.max_combined, 0.0);
+    let between = compare(&a, &finer, &defaults).unwrap();
+    assert!(
+        between.max_combined > 1e-4,
+        "between nodes {}",
+        between.max_combined
+    );
+    assert!(between.p99_combined > 0.0);
+
+    // Under 1% of samples: the centre node, red + 0.5. The maximum sees it, the p99 does not.
+    let centre = 8 + 8 * 17 + 8 * 289;
+    let spot = d3(edited(&look(17), |i, [r, g, b]| {
+        [if i == centre { r + 0.5 } else { r }, g, b]
+    }));
+    let c = compare(&a, &spot, &defaults).unwrap();
+    assert!(c.max[0] > 0.4, "spot max {}", c.max[0]);
+    assert_eq!(c.p99.map(f32::to_bits), [0; 3]);
+    assert_eq!(c.p99_combined, 0.0);
+
+    // Over 1%: red + 0.5 where the red index is 15 or 16 (two of 17 columns).
+    let slab = d3(edited(&look(17), |i, [r, g, b]| {
+        [if i % 17 >= 15 { r + 0.5 } else { r }, g, b]
+    }));
+    let c = compare(&a, &slab, &defaults).unwrap();
+    assert!(c.p99[0] > 0.1, "slab p99 {}", c.p99[0]);
+    assert_eq!(c.p99_combined, c.p99[0]);
+}
+
+// ---- T4 -------------------------------------------------------------------------------------
+
+#[test]
+fn compare_rank() {
+    let a = d3(Lut3d::identity(5).unwrap());
+    let moved = edited(&Lut3d::identity(5).unwrap(), |i, [r, g, b]| {
+        let up = match i {
+            31 => 3.0,
+            62 => 2.0,
+            93 => 1.0,
+            _ => 0.0,
+        };
+        [r + up, g, b]
+    });
+    let b = d3(moved);
+    for interp in INTERPS {
+        let c = compare(&a, &b, &opts(5, interp)).unwrap();
+        assert_eq!(c.samples, 125, "{interp:?}");
+        assert_eq!(c.max[0], 3.0, "{interp:?}");
+        // Rank ceil(99 * 125 / 100) = 124 of 125: the second largest.
+        assert_eq!(c.p99[0], 2.0, "{interp:?}");
+        assert_eq!(c.p99_combined, 2.0, "{interp:?}");
+        assert_eq!(c.worst, [0.25; 3], "{interp:?}");
+    }
+}
+
+// ---- T5 -------------------------------------------------------------------------------------
+
+fn identity_over(lo: [f32; 3], hi: [f32; 3]) -> Cube {
+    d3(Lut3d::bake(2, Domain::new(lo, hi).unwrap(), |c| c).unwrap())
+}
+
+#[test]
+fn compare_options_and_errors() {
+    let a = d3(Lut3d::identity(2).unwrap());
+    for samples in [0_u16, 1, 130, u16::MAX] {
+        assert_eq!(
+            compare(&a, &a, &opts(samples, Interp::Tetrahedral)),
+            Err(CompareError::Samples {
+                samples,
+                min: 2,
+                max: 129
+            })
+        );
+    }
+    assert_eq!(CompareOptions::MIN_SAMPLES, 2);
+    assert_eq!(CompareOptions::MAX_SAMPLES, 129);
+    assert_eq!(
+        compare(&a, &a, &opts(2, Interp::Tetrahedral))
+            .unwrap()
+            .samples,
+        8
+    );
+    assert_eq!(
+        compare(&a, &a, &opts(129, Interp::Tetrahedral))
+            .unwrap()
+            .samples,
+        2_146_689
+    );
+
+    let defaults = CompareOptions::default();
+    assert_eq!(defaults.samples, 68);
+    assert_eq!(defaults.interp, Interp::Tetrahedral);
+    assert_eq!(defaults.domain, None);
+
+    // The union of the two domains is sampled.
+    let wide = d3(Lut3d::bake(2, wide_domain(), |c| c).unwrap());
+    let c = compare(&d3(look(5)), &wide, &opts(3, Interp::Tetrahedral)).unwrap();
+    assert_eq!(c.worst, [-0.5, 2.0, 0.0]);
+
+    // A union too wide for a Domain, and the order of the checks.
+    let low = identity_over([-3e38, 0.0, 0.0], [0.0, 1.0, 1.0]);
+    let high = identity_over([0.0, 0.0, 0.0], [3e38, 1.0, 1.0]);
+    let span = Err(CompareError::Domain(DomainError::SpanNotFinite {
+        channel: 0,
+    }));
+    assert_eq!(compare(&low, &high, &opts(3, Interp::Tetrahedral)), span);
+    assert_eq!(compare(&high, &low, &opts(3, Interp::Tetrahedral)), span);
+    for (x, y) in [(&low, &high), (&high, &low)] {
+        assert_eq!(
+            compare(x, y, &opts(1, Interp::Tetrahedral)),
+            Err(CompareError::Samples {
+                samples: 1,
+                min: 2,
+                max: 129
+            })
+        );
+    }
+    let explicit = CompareOptions {
+        samples: 3,
+        interp: Interp::Tetrahedral,
+        domain: Some(Domain::UNIT),
+    };
+    assert!(compare(&low, &high, &explicit).is_ok());
+}
+
+// ---- T6 -------------------------------------------------------------------------------------
+
+#[test]
+fn compare_non_finite() {
+    let constant = |v: f32| {
+        d3(Lut3d::from_table(2, Domain::UNIT, vec![[v; 3]; 8].into_boxed_slice()).unwrap())
+    };
+    let huge = constant(f32::MAX);
+    let one = constant(1.0);
+    let tetra = opts(11, Interp::Tetrahedral);
+    let same = compare(&huge, &huge, &tetra).unwrap();
+    assert_eq!(bits(&same)[..9], [0; 9]);
+    assert_eq!(same.max_combined, 0.0);
+    let c = compare(&huge, &one, &tetra).unwrap();
+    assert_eq!(c.max, [f32::INFINITY; 3]);
+    assert_eq!(c.worst, [0.2, 0.1, 0.0]);
+    let c = compare(&huge, &one, &opts(11, Interp::Trilinear)).unwrap();
+    assert!(c.max_combined.is_finite(), "{}", c.max_combined);
+}
+
+// ---- T7 -------------------------------------------------------------------------------------
+
+/// The pinned FNV-1a 64 hash of every neighbouring corpus pair's comparison. One literal for
+/// every platform: a mismatch anywhere is a contract failure.
+const DIGEST: u64 = 0x313D_0707_2526_0EE3;
+
+#[test]
+fn compare_digest() {
+    let cubes = corpus::corpus();
+    let mut hash = 0xCBF2_9CE4_8422_2325_u64;
+    let mut feed = |v: u32| {
+        for byte in v.to_le_bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+        }
+    };
+    let mut pairs = 0;
+    for w in cubes.windows(2) {
+        for interp in INTERPS {
+            let c = compare(&w[0].1, &w[1].1, &opts(20, interp)).unwrap();
+            for v in bits(&c) {
+                feed(v);
+            }
+        }
+        pairs += 1;
+    }
+    assert_eq!(pairs, 57);
+    println!("COMPARE digest = {hash:#018X}");
+    assert_eq!(hash, DIGEST);
+}

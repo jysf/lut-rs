@@ -103,6 +103,7 @@ extern crate std;
 mod doc_kinds;
 mod apply;
 mod canonical;
+mod compare;
 mod compose;
 mod encoding;
 mod error;
@@ -116,6 +117,7 @@ mod parse;
 mod write;
 
 pub use apply::{Apply, Layout, Rows, Strength};
+pub use compare::{CompareError, CompareOptions, Comparison, compare};
 pub use compose::compose;
 pub use encoding::{Encoding, LogCurve, Primaries, Space, Transfer};
 pub use error::{ApplyError, DomainError, F16Overflow, HaldError, SizeError, TableError};

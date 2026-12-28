@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-27
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-038
@@ -46,19 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 7434906            # left for the orchestrator to re-sum from the transcript
+  estimated_usd: null
+  duration_minutes: 25
+  branch: feat/spec-038-compare
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  completed_at: 2026-12-28
+  notes: "No STOP rule fired; T1 to T7 passed first run with the spec's counts and digest, M1 to M13 each failed the tests their row names. The build prompt limits files to the spec's Outputs, the timeline and this handoff, so the spec's task.cycle is left for the orchestrator's advance-cycle."
+  synced_at: 2026-12-28
 ---
 
 # HANDOFF-108: `compare` (build)
@@ -186,49 +185,67 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-038-compare`, pushed; no PR opened (as instructed).
+- **Completed at:** 2026-12-28
+- **All acceptance criteria met?** yes. T1 to T7 green in debug, release and wasm32; M1 to M13 each fail what their row names; the fuzz hook is red and the two clean runs are clean; `just gates` exits 0 (all 12 gates), `just validate` and `just decisions-index --check` pass.
+- **Commits** (oldest first, base `2f53bf2`):
+  - `b65cfbc` test(SPEC-038): move the embedded corpus loader to tests/support/corpus.rs
+  - `bec448d` test(SPEC-038): T1 to T7 for compare, written before the code
+  - `88f02ad` feat(SPEC-038): compare, the maximum and p99 difference of two cubes
+  - `02384a3` test(SPEC-038): fuzz properties C1 to C5 and the compare hook, compare in the wasm-test gate and the package list
+  - `1dfd776` docs(SPEC-038): compare in the api contract, the README and the CHANGELOG
+  - a last commit with this handback and the timeline.
+- **Tests written before the code:** `bec448d` has `tests/compare.rs` and not `src/compare.rs`; `cargo test --test compare` at that commit gave `error[E0432]: unresolved imports lut_rs::CompareError, lut_rs::CompareOptions, lut_rs::Comparison, lut_rs::compare`. `88f02ad` is the first commit with the code.
+- **Corpus move:** `tests/canonical.rs` printed the same lines before (at `2f53bf2`) and after (`b65cfbc`), release: `CANONICAL decoded=118`, `T5 digest = 0xD956A0C26BDDB988`, `CANONICAL roundtrip=109 skipped=9`; 6 passed.
+- **`tests/compare.rs` printed lines** (debug, release and wasm32 all equal): `COMPARE oracle=400`, `COMPARE symmetric=316`, `COMPARE digest = 0x313D070725260EE3`. wasm32 (`wasm32-wasip1`, wasmtime, release): digest `0x313D070725260EE3`. Times: debug test run 3.13 s (4.0 s wall with the compile cached); release 0.10 s; wasm32 release 0.31 s.
+- **Nearest wrong behaviours** (each a scratch edit of `src/compare.rs`, `cargo test --release --test compare`, restored with `git checkout`); failing tests, then the first failure line:
+  - M1 (rank floor): T1, T4. `compare_rank` at tests/compare.rs:408 `left == right` (Trilinear).
+  - M2 (p99 is the maximum): T1, T3, T4, plus T7. `compare_rank` :408.
+  - M3 (no same-bits case): T6. `compare_non_finite` :495 (against itself not 0).
+  - M4 (combined is the sum): T1, T5, T6, plus T7. `compare_non_finite` :499.
+  - M5 (default domain is `a`'s): T1, T2, T5, plus T7. `compare_self_and_symmetry` :323 (`comment_mentions_lut_rs.cube` vs `domain_only.cube`).
+  - M6 (grid of `samples + 1`, last dropped): T1, T3, T4, T5, T6, plus T7. `compare_non_finite` :498.
+  - M7 (signed difference): T1, T2, T3, T4, T5, plus T7. `compare_rank` :406.
+  - M8 (samples up to 255): T5. `compare_options_and_errors` :424.
+  - M9 (`worst` on a tie): T1, T2, T5, T6, plus T7. `compare_non_finite` :495.
+  - M10 (`a` always tetrahedral): T1, T2, T6, plus T7. `compare_non_finite` :501.
+  - M11 (each p99 is the combined p99): T1, T3, plus T7. `compare_red_pairs` :350.
+  - M12 (`Shaped` domain from its 3D table): T1, T2, plus T7. `compare_self_and_symmetry` :309 (`shaper_ranges.cube`).
+  - M13 (overflowing union falls back to `a`'s domain): T5. `compare_options_and_errors` :464.
+  Every mutant failed at least the tests its row names; T7 also fails where the row does not list it (the digest is a sixth view of the same figures).
+- **Fuzz** (`FUZZ_TARGETS=compose`, host, `ci/gates.sh fuzz`):
+  - 60 s with `LUT_RS_FUZZ_FAULT=compare`: exit 1, `compare property failed: C2 compare(a, b) and compare(b, a) differ in bits`, `stat::number_of_executed_units: 59`.
+  - 60 s without: exit 0, `Done 82293 runs in 61 second(s)`, `stat::average_exec_per_sec: 1349`, `stat::peak_rss_mb: 446`; `memory_bound` ran and passed.
+  - 300 s without: exit 0, `Done 420093 runs in 301 second(s)`, `stat::average_exec_per_sec: 1395`, `stat::peak_rss_mb: 472`; `memory_bound` ran and passed.
+  - `fuzz/Cargo.lock` unchanged.
+- **The `wasm-test` gate's release line:** 7 s (cold) then 5 s without `--test compare`; 5 s with it (the same 5 s warm, the compile cached). The whole `just gates` took 9 min 19 s.
+- **Gate counts:** `just gates` exit 0 over fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny, zero-deps, package, docs, agents; the `test result` lines of the run add up to 2,984 passed, 0 failed, 34 ignored across its cargo test runs (host debug and release, `--no-default-features`, `--features std`, msrv, wasm32). `just validate`: 42 artifacts valid. `just decisions-index --check`: up to date (16 decisions).
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 7,434,906 (re-summed by the orchestrator from the subagent transcript)
+- **Estimated USD:** 1.69 at Sonnet rates
+- **Duration (minutes):** 25 by the harness clock
+- **Source of the number:** the subagent transcript, re-summed by the orchestrator
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - None in the rule or the API. Two small choices the spec left open: `compare` takes its sample grid from `model::axis` (the bake-node formula, same bits as rule 2 and as the oracle's own written-out axis), and the p99 returns 0 instead of calling `select_nth_unstable_by` with an index past the end (it cannot happen for 8 or more samples; it keeps the function free of a panic path). The fuzz hook shares one `fault_name()` reader with the existing hooks.
+  - The spec's `task.cycle` is not advanced here (the build prompt limits the files to touch); `just advance-cycle SPEC-038 verify` is the orchestrator's.
+- **Follow-up work identified:** none.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing. T1 to T7 and M1 to M13 were precise enough to transcribe, and every count and the digest came out as stated on the first run.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Time the `wasm-test` line cold and warm separately from the start: the compile dominates it, so a before/after pair on a warm cache shows no difference.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — none
