@@ -8,6 +8,6 @@ Cycle prompts live in `prompts/SPEC-037-<cycle>.md`.
 ## Instructions
 
 - [x] **design** — completed 2026-12-27
-- [~] **build** — prompt: `prompts/SPEC-037-build.md`
+- [x] **build** — prompt: `prompts/SPEC-037-build.md`; T1 to T5 green, M1 to M12 caught, fuzz and `just gates` green, branch `feat/spec-037-canonical-bytes` pushed, 2026-12-27
 - [ ] **verify** — prompt: pending (waiting on build)
 - [ ] **ship** — prompt: pending (waiting on verify)

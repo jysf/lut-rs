@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-27
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-037
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-5                      # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 90
+  branch: feat/spec-037-canonical-bytes
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-27               # YYYY-MM-DD
+  notes: "tokens_total left null for the orchestrator to re-sum from the transcript. No STOP rule fired. Two files outside the spec outputs changed, ci/package-files.txt and the timeline: see Handback deviations."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -181,41 +181,100 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `feat/spec-037-canonical-bytes` (pushed; the PR is the coordinator's to open)
+- **Completed at:** 2026-12-27
+- **All acceptance criteria met?** yes
+
+**Commits** (oldest first, on `1fc0475`):
+1. `test(SPEC-037): T1 to T5 for Cube::canonical_bytes`
+2. `feat(SPEC-037): Cube::canonical_bytes and Cube::CANONICAL_VERSION`
+3. `test(SPEC-037): fuzz properties K1 to K4 and the canonical fault hook`
+4. `feat(SPEC-037): canonical_bytes gate line, package list and docs`
+5. the handback commit (this file and the timeline)
+
+**T1 to T5 written first.** Commit 1 holds only `tests/canonical.rs`; `cargo test --test canonical`
+at that commit stopped with 11 errors, all `E0599` (`no method named canonical_bytes`, `no associated
+function CANONICAL_VERSION`), and no other error. Commit 2 adds `src/canonical.rs`.
+
+**Printed lines** (debug, release and wasm32 release alike; T1's 99 bytes matched on the first run):
+
+```
+CANONICAL decoded=118
+CANONICAL roundtrip=109 skipped=9
+T5 digest = 0xD956A0C26BDDB988
+```
+
+**Times of `tests/canonical.rs`** (Apple M4 Pro, 6 tests): debug 0.55 s, release 0.05 s.
+
+**Nearest wrong behaviours** (each a scratch edit of `src/canonical.rs`, `cargo test --release --test
+canonical`, restored; all failed at least the tests the table names):
+
+| # | Failing tests | First failure line |
+|---|---|---|
+| M1 | decodes, digest, golden | `assertion left == right failed` (golden: the bytes) |
+| M2 | decodes, digest, sees_content | `tier1/number_negative_zero.cube: tables` |
+| M3 | decodes, digest, ignores_file_text, sees_content | `capacity overflow` (the decoder reads a title as a size) |
+| M4 | decodes, digest, golden, sees_content | `assertion left == right failed` |
+| M5 | decodes, digest, golden, sees_content | `assertion left == right failed` |
+| M6 | decodes, digest | `tier1/domain_and_shaper.cube: trailing bytes` |
+| M7 | decodes, digest, golden, sees_content | `assertion left == right failed` |
+| M8 | decodes, digest | `tier1/blank_lines.cube: kind` |
+| M9 | decodes, digest, golden | `assertion left == right failed` |
+| M10 | decodes, digest, golden | `assertion left == right failed` |
+| M11 | decodes, digest, golden, ignores_file_text, sees_content | `assertion left == right failed` |
+| M12 | decodes, digest, golden, sees_content | `assertion left == right failed` |
+
+M3 and M11 also fail `sees_content` (the table lists T2, T3, T5 and T1, T2, T3, T5): a superset, as it
+should be, because a title or dialect byte changes the length of otherwise equal cubes.
+
+**Fuzz** (`parse_write_parse`, host, `ci/gates.sh fuzz`):
+- 300 s clean: `Done 2085533 runs in 301 second(s)`, `average_exec_per_sec: 6928`, exit 0 (then
+  `memory_bound` and the lock check passed).
+- 60 s clean: `Done 447960 runs in 61 second(s)`, `average_exec_per_sec: 7343`, exit 0.
+- 60 s with `LUT_RS_FUZZ_FAULT=canonical`: exit 1 after 11 executions, `canonical property failed: K3: the file
+  text changed the bytes`.
+
+**`wasm-test` release line** (cold `target/wasm32-wasip1/release` each time): 6 s before, 7 s after adding
+`--test canonical`. The 6 tests pass on wasm32 with the same digest.
+
+**Gate counts** (`just gates`, exit 0; gates fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny,
+zero-deps, package, docs, agents all green): native `test` 1,819 passed, 0 failed, 21 ignored; `msrv` 542
+passed, 0 failed, 7 ignored; `wasm-test` 576 passed, 0 failed, 6 ignored. `just validate` and `just
+decisions-index --check` are clean.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator re-sums it from the transcript (basis `transcript`)
+- **Estimated USD:** null
+- **Duration (minutes):** about 90, most of it the three fuzz runs and two `just gates` runs
+- **Source of the number:** none available to this session
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - `ci/package-files.txt` gained `src/canonical.rs`: the `package` gate failed without it (the file list
+    is exact). Not in the spec's Outputs.
+  - The corpus is embedded with `include_bytes!` (76 `.cube` files, 58 accepted), so T5 and the others run
+    under wasmtime; `embedded_list_is_the_directory` (native only) checks the list against the directory.
+    A seventh test beyond T1 to T5.
+  - `spec.task.cycle` was not advanced and the spec's `cost.sessions` was not touched (the prompt
+    limits the files; the orchestrator advances it).
+  - The fuzz crate's `fuzz_targets/apply.rs` has a pre-existing `cargo fmt` difference; left alone.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing; the figures and the 99 bytes matched on the first run. The spec did not say how the wasm run gets the corpus (wasmtime reads no files), so I embedded it.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — `ci/package-files.txt` (the `package` gate lists every file exactly) should be in the Outputs of any spec that adds a `src/` file.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Run `just gates` once early, before the docs, to meet the package gate sooner.
 
 4. **Which kind of context problem was the worst one above?** — one word from a
    fixed vocabulary, so `just dash context` can count it across handoffs.
@@ -223,7 +282,7 @@ transcribes it via `just handback-sync`, it does not estimate it.
    `clarity` (it could be read more than one way) | `actionability` (something
    you needed was never said) | `fidelity` (something it said was wrong or
    stale) | `none` (nothing slowed you down).
-   — <one word>
+   — actionability
    *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
    answers, "unclear" most often meant "wrong". See
    docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
