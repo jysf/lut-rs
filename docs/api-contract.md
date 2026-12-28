@@ -928,3 +928,44 @@ within one code and DEC-009's round-down floor: 120 comparisons. A 16-bit image 
 clips `out_of_range` when it makes its image (`number_1e37` is not in the list: `oracle/FINDINGS.md` says why); `lut_from_hald` itself keeps any finite
 value (a float Hald image can hold more), which `tests/hald.rs` checks and the oracle does not. The measured
 figures and the faults each comparison catches are in `oracle/FINDINGS.md`.
+
+### Canonical bytes (SPEC-037)
+
+```rust
+impl Cube {
+    pub const CANONICAL_VERSION: u8 = 1;
+    pub fn canonical_bytes(&self) -> Vec<u8>;
+}
+```
+
+One byte string per cube content, for hashing and cache keys. Equal content gives equal bytes and different
+content different bytes, on x86_64, aarch64 and wasm32. The crate has no hash: the caller hashes the bytes with
+whatever it likes. The format is DEC-016 (normative); this section says what a caller needs.
+
+**Content.** The look, not the file. In: the body (its kind, each table's size, domain and entries), the
+encoding (both sides, by their DEC-015 token texts) and the two video-range flags. Out: the title, the
+comments, the unknown keywords and the dialect. A renamed, re-commented or re-dialected file keeps its bytes,
+and so does a table written with `Precision::RoundTrip` and read back.
+
+**Layout, version 1** (all integers and floats little-endian): the magic `LRCB`, the version byte `1`, the body
+kind (`1` 1D, `2` 3D, `3` shaped), the input and output token texts (a length byte, then ASCII), the
+video-range byte (bit 0 input, bit 1 output), then each table (the shaper first) as its size `u32`, six domain
+`f32` bit patterns (lower bound's red, green, blue, then the upper bound's) and its entries in stored order,
+each as three `f32` bit patterns.
+
+**Length.** `9 + len(input token) + len(output token)`, plus `28 + 12 * entries` for each table. A 33-point 3D
+table with no encoding gives 431,295 bytes; a 256-point one gives 201,326,643. The bytes are built in one `Vec`
+of exactly that length, so a caller hashing the largest tables holds a second copy of the table for a moment.
+
+**Zero and NaN.** Every entry and domain bound is kept bit for bit, so `-0.0` differs from `0.0` (although
+`PartialEq` calls them equal): a table whose zero entries are `-0.0` gives `apply_f32` outputs that differ in
+their sign bit (up to about 5% of outputs at strength 1), so the two are not the same look. NaN and infinity
+cannot occur, because every entry and domain bound is finite by construction.
+
+**Change policy.** The bytes for a given content never change while `CANONICAL_VERSION` is 1, in any release.
+Changing the layout, the content split or a rule needs a new version, a decision that supersedes DEC-016 and a
+release note that says hashes change (a minor version before 1.0, a major one after). A new DEC-015 token is
+not a change: it only gives bytes no earlier cube could produce. `canonical_bytes` always writes the current
+version; a caller that stores hashes can read byte 4 to tell which version made them.
+
+**Not provided.** A decoder, a streaming form that does not allocate, and a hash.
