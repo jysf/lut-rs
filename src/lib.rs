@@ -102,6 +102,7 @@ extern crate std;
 #[macro_use]
 mod doc_kinds;
 mod apply;
+mod canonical;
 mod compose;
 mod encoding;
 mod error;
