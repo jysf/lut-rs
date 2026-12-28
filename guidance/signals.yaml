@@ -486,7 +486,7 @@ signals:
     first_flagged: 2026-12-09
     last_touched: 2026-12-27
     raised_by: claude
-    notes: "Candidate addition to the spec template's design-probe guidance. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-018, SPEC-019). Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: no STAGE-004 spec made a new exactness claim about zeros. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-033's bit-for-bit claim tests -0.0.) Stage-close STAGE-007 2026-12-27: watch at N=2: SPEC-034 and SPEC-035 stated bit identity on the quantised output (STAGE-007 design note), so no -0.0 claim was made; no problem. Carried to the STAGE-008 close (canonical_bytes is the next likely case)."
+    notes: "Candidate addition to the spec template's design-probe guidance. N=2. Stage-close STAGE-003 2026-12-09: watch at N=2 (SPEC-018, SPEC-019). Stage-close STAGE-004 2026-12-16: watch at N=2, to project close: no STAGE-004 spec made a new exactness claim about zeros. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-033's bit-for-bit claim tests -0.0.) Stage-close STAGE-007 2026-12-27: watch at N=2: SPEC-034 and SPEC-035 stated bit identity on the quantised output (STAGE-007 design note), so no -0.0 claim was made; no problem. Carried to the STAGE-008 close (canonical_bytes is the next likely case). (Applied: SPEC-037 probed -0.0 entries at design, found they change apply_f32 output bits, and kept them distinct in canonical bytes; no defect.)"
   - id: disclose-test-edits
     type: process-debt
     summary: "A test changed in the implementation commit is a deviation to list in the handback, even when it was red against the stub in both forms."
@@ -801,3 +801,14 @@ signals:
     last_touched: 2026-12-27
     raised_by: claude
     notes: "N=1. The likely cause is cache size (960 KiB of cell tables beside a 421 KiB cube against the N2's 1 MiB per-core L2), not probed further. Candidate rule (design checklist): a design that routes on a speed result runs its probe's bench paths in a throwaway same-job CI experiment on both CI CPUs before the build. Stage-close STAGE-007 2026-12-27: N=1, decided at this close as its bar allows: proposed for codifying with shared-definition-inlining as design checklist line 14, on the user's approval. Codified 2026-12-27 on the user's approval in AGENTS.md design checklist line 14 (speed routing checked in a same-job CI experiment on both CI CPUs before the build)."
+  - id: outputs-gate-side-files
+    type: lesson
+    summary: "A spec's Outputs named the code, tests and docs but not the files the gates need beside them: SPEC-037 added src/canonical.rs without listing ci/package-files.txt (the package gate failed until the builder added it), and its corpus tests had to run under wasmtime, which reads no files, so the builder embedded the corpus with include_bytes! and added a test to keep the list in step with the directory."
+    evidence: "SPEC-037 HANDOFF-107 handback (deviations 1 and 2); verify round 1 accepted both (cost session 2026-12-27)."
+    bar: "N=2, or a stage close that decides it"
+    status: watch
+    disposition_at: stage-close
+    first_flagged: 2026-12-27
+    last_touched: 2026-12-27
+    raised_by: claude
+    notes: "N=1, no defect: the build caught both and verify accepted them. Candidate addition to the design checklist or spec template: a spec that adds a src/ file lists ci/package-files.txt in its Outputs, and a spec whose tests read files and must run on wasm32 says they embed them (precedent: tests/write.rs, gpu_export.rs, security.rs)."

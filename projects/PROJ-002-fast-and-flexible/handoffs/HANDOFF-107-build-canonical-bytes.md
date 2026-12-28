@@ -56,7 +56,7 @@ handback:
   duration_minutes: 32
   branch: feat/spec-037-canonical-bytes
   pr: null
-  completed_at: 2026-12-28               # YYYY-MM-DD
+  completed_at: 2026-12-27               # YYYY-MM-DD
   notes: "tokens_total re-summed by the orchestrator from the subagent transcript (55 messages). No STOP rule fired. Two files outside the spec outputs changed, ci/package-files.txt and the timeline: see Handback deviations."                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: 2026-12-27
 ---
