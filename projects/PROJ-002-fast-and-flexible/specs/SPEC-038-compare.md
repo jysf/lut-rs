@@ -89,10 +89,19 @@ cost:
       duration_minutes: 25
       recorded_at: 2026-12-28
       notes: "No STOP rule fired; T1 to T7 passed first run with the spec's counts and digest, M1 to M13 each failed the tests their row names. The build prompt limits files to the spec's Outputs, the timeline and this handoff, so the spec's task.cycle is left for the orchestrator's advance-cycle."
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: 45
+      recorded_at: 2026-12-28
+      notes: "orchestrator re-sums from transcript. Verify of 2f53bf2..36c4438, verdict approved at 36c4438: just gates exit 0 (12 gates, 2,984 passed, 0 failed, 34 ignored; compare doctest ran); tests/compare.rs printed COMPARE oracle=400, symmetric=316, digest = 0x313D070725260EE3 in debug, release, wasm32 debug and wasm32 release (wasmtime 51.0.0); tests/canonical.rs printed the same three lines and digest 0xD956A0C26BDDB988 at 2f53bf2 and at 36c4438; M1 to M13 re-run, each failing exactly the tests the handback lists, plus own mutants (blue-fastest sample order, worst starting at the upper corner) caught and one accepted residue (NaN-to-inf arm dropped: unreachable with today's evaluation; paired with M3 it hides a NaN from max but T6 fails on the NaN p99); fuzz compose 60 s with LUT_RS_FUZZ_FAULT=compare exit 1 (C2), 60 s clean; peak RSS on one 950-file corpus 463 MB branch vs 446 MB main, from empty 449 MB branch vs 457 MB main (noise; limit 2,048 MB)."
   totals:
     tokens_total: 7434906
     estimated_usd: null
-    session_count: 2
+    session_count: 3
 ---
 
 # SPEC-038: `compare`
