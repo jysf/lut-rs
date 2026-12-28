@@ -7,19 +7,19 @@
 task:
   id: SPEC-038
   type: story                      # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -85,7 +85,7 @@ cost:
       interface: other
       basis: transcript
       tokens_total: 7434906
-      estimated_usd: null
+      estimated_usd: 1.69
       duration_minutes: 25
       recorded_at: 2026-12-28
       notes: "No STOP rule fired; T1 to T7 passed first run with the spec's counts and digest, M1 to M13 each failed the tests their row names. The build prompt limits files to the spec's Outputs, the timeline and this handoff, so the spec's task.cycle is left for the orchestrator's advance-cycle."
@@ -98,10 +98,20 @@ cost:
       duration_minutes: 19
       recorded_at: 2026-12-28
       notes: "re-summed by the orchestrator from the subagent transcript (48 messages). Verify of 2f53bf2..36c4438, verdict approved at 36c4438: just gates exit 0 (12 gates, 2,984 passed, 0 failed, 34 ignored; compare doctest ran); tests/compare.rs printed COMPARE oracle=400, symmetric=316, digest = 0x313D070725260EE3 in debug, release, wasm32 debug and wasm32 release (wasmtime 51.0.0); tests/canonical.rs printed the same three lines and digest 0xD956A0C26BDDB988 at 2f53bf2 and at 36c4438; M1 to M13 re-run, each failing exactly the tests the handback lists, plus own mutants (blue-fastest sample order, worst starting at the upper corner) caught and one accepted residue (NaN-to-inf arm dropped: unreachable with today's evaluation; paired with M3 it hides a NaN from max but T6 fails on the NaN p99); fuzz compose 60 s with LUT_RS_FUZZ_FAULT=compare exit 1 (C2), 60 s clean; peak RSS on one 950-file corpus 463 MB branch vs 446 MB main, from empty 449 MB branch vs 457 MB main (noise; limit 2,048 MB)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-28
+      notes: "orchestrator ship session, main-loop, not separately metered: the CompareError wording fixed in the spec (core::error::Error), the build PR opened, reflection, signals, archive."
   totals:
-    tokens_total: 7434906
-    estimated_usd: null
-    session_count: 3
+    tokens_total: 14076251
+    estimated_usd: 4.31
+    session_count: 4
+shipped_at: 2026-12-28
 ---
 
 # SPEC-038: `compare`
@@ -446,35 +456,41 @@ criterion; the times in finding 4 are information.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Little. The design prototyped `compare` and ran all thirteen mutants against it (checklist
+   line 13), so every printed count, the digest and every mutant row matched at build and verify
+   on the first try. One wording slip: the spec said `CompareError` implements `std::error::Error`
+   under `std`, copied from memory rather than from `src/error.rs`, where every error implements
+   `core::error::Error` unconditionally. The code followed the crate; the spec was fixed at ship.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Not changed now; recorded in `guidance/signals.yaml`:
+   - `spec-error-trait-pattern` (lesson, N=1, new): a spec that adds an error type should name
+     the crate's actual pattern (`Display` and `core::error::Error`, no feature gate).
+   - `outputs-gate-side-files`: applied, not a new case. This spec listed
+     `ci/package-files.txt` and the `wasm-test` line in its Outputs, and the build needed no
+     deviation for either.
+
+   No new DEC.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Two small fuzz tidies, for a later patch rather than a spec: in
+   `fuzz/fuzz_targets/compose.rs`, C3 is skipped when the union of the two domains is a `Domain`
+   error, though it could run on each cube alone; and one `figures.clone()` there is unneeded.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — none
+   *(The build reported no surprise and verify found no defect; one of verify's own mutants, the
+   dropped NaN-to-infinity step, survives because evaluation never returns NaN today, and is
+   accepted as residue. The spec's error-trait wording was a doc slip, fixed at ship.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — A pipeline that resamples, combines or re-exports a LUT can now check, in one call, how far
+   the result drifted from the original, and get the same answer on every platform.
+     Technical: `compare(a, b, &CompareOptions) -> Result<Comparison, CompareError>` evaluates
+     both cubes over a `samples`³ grid (2 to 129, default 68) of the per-channel union of their
+     input domains, and reports max and p99 per channel and combined, the first worst point and
+     the sample count. p99 is nearest rank under `total_cmp`; NaN counts as infinity. 68 avoids
+     node coincidences (a 17- and a 33-point bake of one look show 0 over 17, 33, 65 or 129
+     samples, 0.0445 over 68). 68 samples take about 6 ms on an Apple M4 Pro; memory is 16 bytes
+     a sample. Digest `0x313D070725260EE3` pinned on x86_64, aarch64 and wasm32; fuzz C1 to C5
+     in `compose`.
