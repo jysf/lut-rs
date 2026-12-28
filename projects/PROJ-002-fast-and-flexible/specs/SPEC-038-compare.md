@@ -7,7 +7,7 @@
 task:
   id: SPEC-038
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -79,10 +79,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-27
       notes: "orchestrator design session, main-loop, not separately metered (a compare prototype and T1 to T7 in a scratch copy: the corpus domain probe, the node-coincidence probe, the NaN-from-eval probe, size and time, the wasm32 digest, thirteen mutants run against it; the design and HANDOFF-108)."
+    - cycle: build
+      handoff: HANDOFF-108
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 7434906
+      estimated_usd: null
+      duration_minutes: 25
+      recorded_at: 2026-12-28
+      notes: "No STOP rule fired; T1 to T7 passed first run with the spec's counts and digest, M1 to M13 each failed the tests their row names. The build prompt limits files to the spec's Outputs, the timeline and this handoff, so the spec's task.cycle is left for the orchestrator's advance-cycle."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 7434906
+    estimated_usd: null
+    session_count: 2
 ---
 
 # SPEC-038: `compare`

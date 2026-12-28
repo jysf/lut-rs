@@ -50,14 +50,14 @@ handback:
   agent: claude-sonnet-5-5         # the model that ACTUALLY ran (message.model)
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # left for the orchestrator to re-sum from the transcript
+  tokens_total: 7434906            # left for the orchestrator to re-sum from the transcript
   estimated_usd: null
-  duration_minutes: null
+  duration_minutes: 25
   branch: feat/spec-038-compare
   pr: null
   completed_at: 2026-12-28
   notes: "No STOP rule fired; T1 to T7 passed first run with the spec's counts and digest, M1 to M13 each failed the tests their row names. The build prompt limits files to the spec's Outputs, the timeline and this handoff, so the spec's task.cycle is left for the orchestrator's advance-cycle."
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  synced_at: 2026-12-28
 ---
 
 # HANDOFF-108: `compare` (build)
@@ -223,10 +223,10 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Cost self-report
 
-- **Tokens (total):** null; the orchestrator re-sums it from the transcript.
-- **Estimated USD:** null
-- **Duration (minutes):** not measured; about 70 minutes, most of it the fuzz runs (about 8) and `just gates` (9).
-- **Source of the number:** none available to this session.
+- **Tokens (total):** 7,434,906 (re-summed by the orchestrator from the subagent transcript)
+- **Estimated USD:** 1.69 at Sonnet rates
+- **Duration (minutes):** 25 by the harness clock
+- **Source of the number:** the subagent transcript, re-summed by the orchestrator
 
 ### Drift and new artifacts
 
