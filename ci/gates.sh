@@ -94,8 +94,8 @@ gate_wasm_test() {
     export CARGO_TARGET_WASM32_WASIP1_RUNNER
     printf 'runner: wasmtime %s\n' "$(wasmtime --version)"
     run cargo test --locked --target wasm32-wasip1
-    # The apply digests and the resample tests also cover optimised wasm code (SPEC-019, SPEC-020, SPEC-031).
-    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int --test apply_strided --test resample --test compose --test hald
+    # The apply digests and the resample tests also cover optimised wasm code (SPEC-019, SPEC-020, SPEC-031), and so does the canonical-bytes digest (SPEC-037).
+    run cargo test --locked --release --target wasm32-wasip1 --test apply_f32 --test apply_int --test apply_strided --test resample --test compose --test hald --test canonical
 }
 
 # The fuzz targets (DEC-010, DEC-014): `parse`, `parse_structured`, `parse_write_parse` (SPEC-011),

@@ -97,7 +97,8 @@ table, the written file and the GPU export.
 ## Schema Evolution
 
 Public enums and error kinds are `#[non_exhaustive]`. The encoding comment carries a
-version (`# lut-rs v1:`) and canonical bytes (v0.2) are versioned for hashing.
+version (`# lut-rs v1:`) and canonical bytes (v0.2, `Cube::canonical_bytes`) carry a version in
+byte 4; DEC-016 records the layout, what counts as content and the change policy.
 
 ## Data Lifecycle
 

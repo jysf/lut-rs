@@ -7,19 +7,19 @@
 task:
   id: SPEC-037
   type: story                      # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: high                   # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: approved  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [approved]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -79,10 +79,39 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-27
       notes: "orchestrator design session, main-loop, not separately metered (a canonical_bytes prototype and T1 to T5 in a scratch copy: the corpus probe, the -0.0 apply_f32 probe, the round trip, size and time, twelve mutants run against it; DEC-016, the design and HANDOFF-107)."
+    - cycle: build
+      handoff: HANDOFF-107
+      agent: claude-sonnet-5-5
+      interface: other
+      basis: transcript
+      tokens_total: 8229816
+      estimated_usd: 1.65
+      duration_minutes: 32
+      recorded_at: 2026-12-27
+      notes: "tokens_total re-summed by the orchestrator from the subagent transcript (55 messages). No STOP rule fired. Two files outside the spec outputs changed, ci/package-files.txt and the timeline: see Handback deviations."
+    - cycle: verify
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 4892208
+      estimated_usd: 2.16
+      duration_minutes: 14
+      recorded_at: 2026-12-27
+      notes: "re-summed by the orchestrator from the subagent transcript (38 messages). Verify of 1fc0475..44b4fea, verdict approved at 44b4fea: just gates exit 0 (test 1,819 passed, msrv 542, wasm-test 576; canonical 5 of 5 on the wasm32 release line); T1 to T5 printed lines and digest reproduced in debug and release; M1 to M12 re-run, each failing at least its named tests, plus four own mutants (flag bits swapped, domain hi before lo, Shaped kind 2, token length byte dropped) caught; fuzz parse_write_parse 60 s with LUT_RS_FUZZ_FAULT=canonical exit 1 (K3), 60 s clean (424,925 runs), 20 s with a real title-bytes fault and no hook exit 1 (K3)."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-27
+      notes: "orchestrator ship session, main-loop, not separately metered: the build and verify costs re-summed, verify's two doc gaps fixed, the build PR opened, reflection, signals, archive."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 13122024
+    estimated_usd: 3.81
+    session_count: 4
+shipped_at: 2026-12-27
 ---
 
 # SPEC-037: `Cube::canonical_bytes` and its DEC
@@ -323,35 +352,39 @@ is from the probe). Line 14 does not apply: there is no speed criterion.
 *Appended during **ship**. Three questions, short answers.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — List every file the gates touch in the Outputs, not only the code, tests and docs.
+   `ci/package-files.txt` was missing, and so was how the wasm32 run gets the corpus (wasmtime reads
+   no files). The builder solved both correctly, but the design should have named them. Otherwise,
+   the design's prototype and mutant runs (checklist line 13) meant every pinned figure and every
+   mutant matched at build and verify on the first try.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — Not changed now; recorded in `guidance/signals.yaml`:
+   - `outputs-gate-side-files` (lesson, N=1, new): a spec that adds a `src/` file should list
+     `ci/package-files.txt`, and a spec whose tests read files on wasm32 should say they embed them.
+   - `signed-zero-in-exactness-claims`: applied, not a new case. The design probed `-0.0` first,
+     and DEC-016 keeps it distinct because it changes `apply_f32` output bits.
+
+   DEC-016 is new with this spec, and nothing else needs changing.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — Possibly, at the stage close: destructure `Cube` exhaustively in `src/canonical.rs`, so a new
+   `Cube` field fails to compile there until someone decides whether it is content (DEC-016's change
+   policy names that case). Not urgent: `Cube` gains fields only by a spec, which would read DEC-016.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?**
+   — none
+   *(No defect at build or verify. The build's two deviations, the package list and the embedded
+   corpus, were gaps in the spec's Outputs, and verify accepted both. Verify found two small doc
+   gaps (unknown keywords in the README, the release rule in the rustdoc), fixed at ship.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — A cache or asset pipeline can key LUTs by what they do, not by their file text: two files with
+   the same table, encoding and video-range flags get the same key, even if their title, comments or
+   dialect differ, on every platform.
+     Technical: `Cube::canonical_bytes() -> Vec<u8>` and `Cube::CANONICAL_VERSION = 1`, format v1
+     in DEC-016. It is little-endian: magic `LRCB`, the version, the body kind, the DEC-015 tokens,
+     the flags, then each table's size, domain and entry bit patterns, with `-0.0` kept. A 33-point
+     table gives 431,295 bytes in about 38 µs on an Apple M4 Pro. The corpus digest
+     `0xD956A0C26BDDB988` is pinned on x86_64, aarch64 and wasm32, and `parse_write_parse` checks
+     K1 to K4 on every fuzz cube.
