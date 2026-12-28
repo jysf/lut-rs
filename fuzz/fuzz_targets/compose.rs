@@ -9,21 +9,38 @@
 //! (size 2 to 5) or a `Shaped` body (shaper 2 to 9, table 2 to 5), with any finite value and a
 //! decoded or unit domain. Then one byte picks the target size (0, 1, 257, or 2 to 17) and one bit
 //! the interpolation. An input the constructors refuse is skipped.
+//!
+//! `compare` (SPEC-038) runs on the same two cubes, with one more byte for `samples` (0, 1, 130, or
+//! 2 to 9) and one bit for the interpolation, default domain. The properties: C1 a `samples`
+//! outside 2 to 129 gives exactly `CompareError::Samples`, otherwise both orders give the same
+//! `CompareError::Domain` or both give `Ok`; C2 on `Ok`, `compare(a, b)` and `compare(b, a)` agree
+//! in every field's bits; C3 `compare(a, a)` and `compare(b, b)` are all zeros; C4 on `Ok`,
+//! `samples` is `samples^3`, every figure is at least 0 (or `+inf`), each p99 is at most its
+//! maximum, `max_combined` is the largest maximum and `p99_combined` is at least each p99; C5 two
+//! calls give the same bits. A failed property panics with `compare property failed:`.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use lut_rs::{Body, Cube, Domain, Interp, Lut1d, Lut3d, SizeError, TableError, compose};
+use lut_rs::{
+    Body, CompareError, CompareOptions, Comparison, Cube, Domain, Interp, Lut1d, Lut3d, SizeError,
+    TableError, compare, compose,
+};
 use std::sync::OnceLock;
 
-/// The gate's test-only hook (`ci/gates-selftest.sh`), read once from
-/// `LUT_RS_FUZZ_FAULT`: `panic` panics, `alloc` allocates and keeps 4 MiB, anything else
-/// does nothing. It exists only in the targets.
-fn fault() {
+/// The value of `LUT_RS_FUZZ_FAULT`, read once.
+fn fault_name() -> &'static str {
     static FAULT: OnceLock<String> = OnceLock::new();
-    match FAULT
+    FAULT
         .get_or_init(|| std::env::var("LUT_RS_FUZZ_FAULT").unwrap_or_default())
         .as_str()
-    {
+}
+
+/// The gate's test-only hook (`ci/gates-selftest.sh`), read once from
+/// `LUT_RS_FUZZ_FAULT`: `panic` panics, `alloc` allocates and keeps 4 MiB, `compare` is read
+/// by `check_compare` (it flips one bit of one figure, so C2 must fire), anything else
+/// does nothing. It exists only in the targets.
+fn fault() {
+    match fault_name() {
         "panic" => panic!("LUT_RS_FUZZ_FAULT=panic"),
         "alloc" => {
             // Kept (leaked), so the allocation is not optimised away.
@@ -113,8 +130,12 @@ impl Reader<'_> {
     }
 }
 
-/// The two cubes, the target size and the interpolation, from the bytes.
-fn decode(data: &[u8]) -> Option<(Cube, Cube, u16, Interp)> {
+/// What `compare` is asked: samples per axis and the interpolation.
+type CompareArgs = (u16, Interp);
+
+/// The two cubes, the target size and the interpolation, and what `compare` is asked, from the
+/// bytes.
+fn decode(data: &[u8]) -> Option<(Cube, Cube, u16, Interp, CompareArgs)> {
     let mut r = Reader { data, at: 0 };
     let first = r.cube()?;
     let then = r.cube()?;
@@ -130,7 +151,19 @@ fn decode(data: &[u8]) -> Option<(Cube, Cube, u16, Interp)> {
     } else {
         Interp::Tetrahedral
     };
-    Some((first, then, target, interp))
+    // 0, 1 and 130 are out of range; the other 8 values are 2 to 9.
+    let samples = match r.byte() % 11 {
+        0 => 0,
+        1 => 1,
+        2 => 130,
+        k => u16::from(k) - 1,
+    };
+    let compare_interp = if r.byte() & 1 == 0 {
+        Interp::Trilinear
+    } else {
+        Interp::Tetrahedral
+    };
+    Some((first, then, target, interp, (samples, compare_interp)))
 }
 
 /// `first`'s input domain: the table's, or the shaper's for a shaped body.
@@ -230,9 +263,114 @@ fn check(first: &Cube, then: &Cube, target: u16, interp: Interp) {
     }
 }
 
+fn fail(what: &str) -> ! {
+    panic!("compare property failed: {what}");
+}
+
+/// Every field of a `Comparison` as bits.
+fn comparison_bits(c: &Comparison) -> Vec<u32> {
+    let mut out = Vec::new();
+    out.extend(c.max.map(f32::to_bits));
+    out.extend(c.p99.map(f32::to_bits));
+    out.push(c.max_combined.to_bits());
+    out.push(c.p99_combined.to_bits());
+    out.extend(c.worst.map(f32::to_bits));
+    out.push(c.samples);
+    out
+}
+
+/// C1 to C5 for `compare` (SPEC-038) on the two decoded cubes.
+fn check_compare(a: &Cube, b: &Cube, (samples, interp): CompareArgs) {
+    let opts = CompareOptions {
+        samples,
+        interp,
+        domain: None,
+    };
+    let forward = compare(a, b, &opts);
+    let backward = compare(b, a, &opts);
+
+    // C1.
+    if !(2..=129).contains(&samples) {
+        let want = Err(CompareError::Samples {
+            samples,
+            min: 2,
+            max: 129,
+        });
+        if forward != want || backward != want {
+            fail("C1 an out-of-range samples must give exactly the Samples error");
+        }
+        return;
+    }
+    let (forward, backward) = match (forward, backward) {
+        (Ok(f), Ok(b)) => (f, b),
+        (Err(CompareError::Domain(x)), Err(CompareError::Domain(y))) if x == y => return,
+        _ => fail("C1 the two orders must both give Ok or the same Domain error"),
+    };
+
+    // C2. The hook flips one bit of `max[0]` of the second, so this must fire.
+    let mut backward_bits = comparison_bits(&backward);
+    if fault_name() == "compare" {
+        backward_bits[0] ^= 1;
+    }
+    if comparison_bits(&forward) != backward_bits {
+        fail("C2 compare(a, b) and compare(b, a) differ in bits");
+    }
+
+    // C3.
+    for cube in [a, b] {
+        match compare(cube, cube, &opts) {
+            Ok(c) => {
+                let zero = c.max.iter().chain(&c.p99).all(|v| v.to_bits() == 0)
+                    && c.max_combined.to_bits() == 0
+                    && c.p99_combined.to_bits() == 0;
+                if !zero {
+                    fail("C3 a cube against itself is not all zeros");
+                }
+            }
+            Err(_) => fail("C3 a cube against itself must be Ok"),
+        }
+    }
+
+    // C4.
+    let n = u32::from(samples);
+    if forward.samples != n * n * n {
+        fail("C4 samples is not samples^3");
+    }
+    let figures = forward
+        .max
+        .iter()
+        .chain(&forward.p99)
+        .chain([&forward.max_combined, &forward.p99_combined]);
+    if !figures.clone().all(|v| *v >= 0.0) {
+        fail("C4 a figure is below 0 or NaN");
+    }
+    for (p, m) in forward.p99.iter().zip(&forward.max) {
+        if p.total_cmp(m).is_gt() {
+            fail("C4 a p99 is above its maximum");
+        }
+        if p.total_cmp(&forward.p99_combined).is_gt() {
+            fail("C4 p99_combined is below a channel's p99");
+        }
+    }
+    let largest = forward
+        .max
+        .iter()
+        .fold(0.0_f32, |m, v| if v > &m { *v } else { m });
+    if largest.to_bits() != forward.max_combined.to_bits() {
+        fail("C4 max_combined is not the largest maximum");
+    }
+
+    // C5.
+    match compare(a, b, &opts) {
+        Ok(again) if comparison_bits(&again) == comparison_bits(&forward) => {}
+        _ => fail("C5 two calls gave different bits"),
+    }
+}
+
 fuzz_target!(|data: &[u8]| {
     fault();
-    if let Some((first, then, target, interp)) = decode(data) {
+    if let Some((first, then, target, interp, compare_args)) = decode(data) {
         check(&first, &then, target, interp);
+        check_compare(&first, &then, compare_args);
     }
 });
