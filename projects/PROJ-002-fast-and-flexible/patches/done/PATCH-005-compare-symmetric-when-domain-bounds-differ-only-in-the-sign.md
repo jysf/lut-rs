@@ -11,10 +11,10 @@
 task:
   id: PATCH-005
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: ship  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
-  verify_verdict: approved
-  verify_rounds: [approved]
+  verify_verdict: approved  # two line-wrap nits, fixed at ship, no second round
+  verify_rounds: [approved, approved]
   priority: medium
   complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
 
@@ -56,10 +56,19 @@ cost:
       duration_minutes: 15
       recorded_at: 2026-12-28
       notes: "re-summed by the orchestrator from the verifier transcript (43 message ids: input 86, cache creation 139,707 (all 5m), cache read 4,705,742, output 25,121) at claude-opus-5-5 list rates; duration from the harness (923,801 ms). The handback's 4,449,960 was a floor taken before its commit. Verdict APPROVED at b27bc96 (code at 678d164); 11 mutants, one equivalent residue (total_cmp is_le/is_ge); two line-wrap nits, no rework."
+    - cycle: ship
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-28
+      notes: "orchestrator ship session, main-loop, not separately metered. Includes the HANDOFF-111 nits (rule 1 rewrapped in the compare rustdoc and docs/api-contract.md), no second round."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 7114651
+    estimated_usd: 2.73
+    session_count: 3
 ---
 
 # PATCH-005: compare symmetric when domain bounds differ only in the sign of zero

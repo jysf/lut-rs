@@ -108,8 +108,9 @@ impl core::error::Error for CompareError {
 /// The rule (DEC-006, SPEC-038); it adds no numeric rule, the evaluation is [`Cube::eval`]:
 /// 1. `samples` outside 2 to 129 returns [`CompareError::Samples`]. Then the domain:
 ///    `opts.domain` if given, otherwise the union of the two input domains (per channel the
-///    smaller lower bound and the larger upper bound, with `-0.0` below `0.0`), through [`Domain::new`]; an error there
-///    returns [`CompareError::Domain`] (only a span that overflows, and only for built domains).
+///    smaller lower bound and the larger upper bound, with `-0.0` below `0.0`), through
+///    [`Domain::new`]; an error there returns [`CompareError::Domain`] (only a span that
+///    overflows, and only for built domains).
 ///    The input domain is the table's for a `D1` or `D3` body and the shaper's for a `Shaped`
 ///    one. Both checks run before anything is allocated or evaluated.
 /// 2. The sample is `samples` values along each channel: the lower bound, the upper bound, and

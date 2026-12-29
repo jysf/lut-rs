@@ -995,10 +995,10 @@ The rule (DEC-006; it adds no numeric rule):
 
 1. `samples` outside 2 to 129 returns `CompareError::Samples { samples, min: 2, max: 129 }`. Then the domain:
    `opts.domain` if given, otherwise the union of the two input domains (per channel the smaller lower bound
-   and the larger upper bound, with `-0.0` below `0.0`) through `Domain::new`; an error there returns `CompareError::Domain` (only
-   `SpanNotFinite` can occur, and only for built domains: parsed bounds are at most 1e37). The input domain is
-   the table's for a `D1` or `D3` and the shaper's for a `Shaped` body, as for `compose`. Both checks come
-   before anything is allocated or evaluated.
+   and the larger upper bound, with `-0.0` below `0.0`) through `Domain::new`; an error there returns
+   `CompareError::Domain` (only `SpanNotFinite` can occur, and only for built domains: parsed bounds are at
+   most 1e37). The input domain is the table's for a `D1` or `D3` and the shaper's for a `Shaped` body, as
+   for `compose`. Both checks come before anything is allocated or evaluated.
 2. The sample is `samples` values along each channel: the lower bound, the upper bound, and between them
    `lo + (hi - lo) * (k / (samples - 1))` (the bake-node formula), every combination, red fastest, then green,
    then blue.
