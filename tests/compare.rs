@@ -156,12 +156,14 @@ fn oracle(a: &Cube, b: &Cube, n: u16, interp: Interp, domain: Option<Domain>) ->
             let mut lo = [0.0_f32; 3];
             let mut hi = [0.0_f32; 3];
             for c in 0..3 {
-                lo[c] = if db.lo()[c] < da.lo()[c] {
+                // PATCH-005: `-0.0` is below `0.0`, so `total_cmp` and not `<` and `>`; those
+                // call the two a tie and the union would take its zero from the argument order.
+                lo[c] = if db.lo()[c].total_cmp(&da.lo()[c]).is_lt() {
                     db.lo()[c]
                 } else {
                     da.lo()[c]
                 };
-                hi[c] = if db.hi()[c] > da.hi()[c] {
+                hi[c] = if db.hi()[c].total_cmp(&da.hi()[c]).is_gt() {
                     db.hi()[c]
                 } else {
                     da.hi()[c]
@@ -530,4 +532,57 @@ fn compare_digest() {
     assert_eq!(pairs, 57);
     println!("COMPARE digest = {hash:#018X}");
     assert_eq!(hash, DIGEST);
+}
+
+// ---- T8 (PATCH-005) -------------------------------------------------------------------------
+
+/// A cube whose lower bound on green is `-0.0` against one whose bound is `0.0`, and the same
+/// for an upper bound. `-0.0 < 0.0` is false, so a union written with `<` and `>` keeps the
+/// first cube's zero and the two orders disagree. Found by the 24-hour fuzz run of `compose`
+/// (run 52396250210, chunk 1).
+#[test]
+fn compare_signed_zero_bounds() {
+    let neg = -0.0_f32;
+    // Lower bound: every difference is 0, so `worst` is the union's lower corner.
+    let a = identity_over([0.0, neg, 0.0], [1.0; 3]);
+    let b = identity_over([0.0; 3], [1.0; 3]);
+    // Upper bound: the top corner differs, so `worst` is the union's upper corner.
+    let lut = Lut3d::bake(2, Domain::new([-1.0; 3], [0.0, neg, 0.0]).unwrap(), |c| c).unwrap();
+    let c = d3(lut);
+    let top = Lut3d::bake(2, Domain::new([-1.0; 3], [0.0; 3]).unwrap(), |c| c).unwrap();
+    let d = d3(edited(&top, |i, e| if i == 7 { [0.5; 3] } else { e }));
+    // A parsed table reaches it too: `-0` keeps its sign.
+    let text = "LUT_3D_SIZE 2\nDOMAIN_MIN 0 -0 0\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+    let parsed = lut_rs::parse(text.as_bytes(), &lut_rs::ParseOptions::default())
+        .unwrap()
+        .cube;
+    assert_eq!(input_domain(&parsed).lo()[1].to_bits(), neg.to_bits());
+
+    let mut cases = 0;
+    for (x, y, want) in [
+        (&a, &b, [0.0, neg, 0.0]),
+        (&parsed, &b, [0.0, neg, 0.0]),
+        (&c, &d, [0.0; 3]),
+    ] {
+        for interp in INTERPS {
+            for samples in [2_u16, 9] {
+                let forward = compare(x, y, &opts(samples, interp)).unwrap();
+                let backward = compare(y, x, &opts(samples, interp)).unwrap();
+                assert_eq!(bits(&forward), bits(&backward), "{interp:?} {samples}");
+                assert_eq!(
+                    forward.worst.map(f32::to_bits),
+                    want.map(f32::to_bits),
+                    "{interp:?}"
+                );
+                assert_eq!(
+                    bits(&forward),
+                    oracle(x, y, samples, interp, None),
+                    "{interp:?}"
+                );
+                cases += 1;
+            }
+        }
+    }
+    println!("COMPARE signed_zero={cases}");
+    assert_eq!(cases, 12);
 }
