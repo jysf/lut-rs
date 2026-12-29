@@ -6,8 +6,8 @@
 
 task:
   id: SPEC-039
-  type: story                      # epic | story | task | bug | chore
-  cycle: frame                     # frame | design | build | verify | ship
+  type: release                    # epic | story | task | bug | chore
+  cycle: build  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -32,14 +32,14 @@ repo:
   id: lut-rs
 
 handoff:
-  from_agent: claude-opus-4-7  # from .repo-context tier_map.design (DEC-005)
-  to_agent: null                   # filled when HANDOFF is created (any agent — see docs/porting.md)
-  created_at: null
+  from_agent: claude-opus-5-5  # from .repo-context tier_map.design (DEC-005)
+  to_agent: claude-sonnet-5-5      # filled when HANDOFF is created (any agent — see docs/porting.md)
+  created_at: 2026-12-28
 
 references:
-  decisions: []                    # [DEC-NNN, DEC-MMM]
-  constraints: []                  # [constraint-id-1, constraint-id-2]
-  related_specs: []                # [SPEC-NNN]
+  decisions: [DEC-001, DEC-002, DEC-006, DEC-010, DEC-011, DEC-014, DEC-015, DEC-016]
+  constraints: [test-before-implementation, zero-runtime-dependencies, license-policy, public-friendly-content, no-secrets-in-code]
+  related_specs: [SPEC-025, SPEC-026, SPEC-028, SPEC-029, SPEC-031, SPEC-032, SPEC-033, SPEC-034, SPEC-035, SPEC-036, SPEC-037, SPEC-038]
 
 # Blocking dependencies: specs that must SHIP before this one can start.
 # Distinct from references.related_specs (informational). Feeds the ready-set
@@ -53,7 +53,7 @@ claimed_by: null
 # One sentence on what this spec contributes to its stage's
 # value_contribution. For plumbing: "infrastructure enabling
 # STAGE-008's <capability>". Optional; null is acceptable.
-value_link: null
+value_link: "Puts v0.2 in users' hands: every new function documented and checked with evidence, all eight fuzz targets run 24 hours clean on the released code, and a package ready for the user to publish as 0.2.0."
 
 # Self-reported AI cost per cycle. Each cycle (design, build, verify,
 # ship) appends one entry to sessions[]. Totals are computed at ship.
@@ -68,91 +68,411 @@ cost:
   # design. Never a gate — its only job is to be compared with the actual
   # below (`just calibration`), so you learn whether you systematically
   # under- or over-estimate. null = didn't predict.
-  tokens_estimate: null
-  sessions: []
+  tokens_estimate: 25000000
+  sessions:
+    - cycle: design
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-28
+      notes: "orchestrator design session, main-loop, not separately metered (probes on a scratch copy of main at 98b747c: cargo-semver-checks against v0.1.0 green and shown red on a planted removal, the 0.2.0 bump of the three lockfiles, the package list and the dry run, the crate docs and README read for every v0.2 function and stale line)."
   totals:
     tokens_total: 0
     estimated_usd: 0
-    session_count: 0
+    session_count: 1
 ---
 
 # SPEC-039: v0.2 release
 
-> **OUTLINE — `cycle: frame`.** This spec exists so its ID is stable and
-> siblings can declare `depends_on: [SPEC-039]`. Capture **scope** (Context /
-> Goal / Non-Goals) and **dependencies** only — the *approach* is designed
-> just-in-time when this moves to `design`. Do not pre-design it here.
-
 ## Context
 
-STAGE-008 (PROJ-002), last backlog spec, after SPEC-037 and SPEC-038. v0.1 shipped through
-SPEC-025's 24-hour fuzz workflow and SPEC-026's release spec; this spec does the same for 0.2.0.
-SPEC-026's reflection and the signal `release-bumps-sibling-lockfiles` name what a version bump
-misses: the `Cargo.lock` files under `fuzz/` and `bench/`, and the CHANGELOG preamble read as
-published text. By user decision (2026-12-27) the release adds no CI bench paths; each speed
-figure is labelled with where it was measured.
+The last spec of STAGE-008 and of PROJ-002. Every v0.2 feature has shipped (SPEC-028 to SPEC-038,
+PATCH-002 to PATCH-005). `src/` last changed at the PATCH-005 merge, `de70479` (2026-12-28), and
+the fuzz targets at the SPEC-038 merge, `98b747c`, so a 24-hour run on `de70479` or a later commit
+with the same `src/` and `fuzz/` tests the code being released. The first full run (52396250210,
+on `98b747c`) found the `compare` symmetry bug PATCH-005 fixed, so it is not the evidence. The
+crate is `0.1.0` on crates.io (tag `v0.1.0` at `73375c9`). The `[Unreleased]` CHANGELOG section
+holds the v0.2 entries as each spec wrote them, with spec ids and one contributor-process entry.
+
+This is a release spec, shipped in two phases like SPEC-026:
+- **Phase 1, reversible (this spec's build PR):** the version, docs, changelog, evidence and one
+  small check that keeps the stated version in step.
+- **Phase 2, irreversible (the user):** `cargo publish` and the tag (user decision 2026-12-09,
+  unchanged). No agent runs `cargo publish` or pushes a tag.
+
+The spec ships after the cut, so the ship cycle can check the published crate.
 
 ## Goal
 
-lut-rs is ready to publish as 0.2.0: every fuzz target, old and new, has run 24 hours clean;
-every PROJ-002 success criterion is checked with evidence; metadata, package contents, a 0.2.0
-CHANGELOG and every `Cargo.lock` that pins the crate are updated; `cargo publish --dry-run` is clean;
-and the spec ends with the commands for the user to publish and tag.
+lut-rs is ready to publish as 0.2.0:
+- all eight fuzz targets have run 24 hours clean on the released code, recorded in `docs/fuzzing.md`;
+- the crate docs and the README describe every v0.2 function, and the numeric contract states
+  the derived-table rules;
+- a 0.2.0 changelog, outward-facing;
+- every `Cargo.lock` that pins the crate says 0.2.0, and a check fails when one does not;
+- every PROJ-002 success criterion is checked with evidence;
+- `cargo semver-checks` against 0.1.0 and `cargo publish --dry-run` are clean.
+
+It ends with the commands for the user to publish and tag.
+
+## Release Scope
+
+- **Version / tag:** `0.2.0`, tag `v0.2.0`, as the PROJ-002 brief names it. `cargo semver-checks`
+  finds no breaking change against 0.1.0 (below), so a `0.1.1` would also be valid semver; the
+  brief's `0.2.0` is kept because the release adds a large surface and a new compatibility
+  promise (DEC-016's canonical format), and a user opts in by writing `lut-rs = "0.2"`.
+- **What's included:** the shipped specs and patches of STAGE-005 to STAGE-008. `just
+  release-notes` gave 11 notes from 11 specs at design (three are "none": CI gates and contributor
+  process only).
+- **Delivery shape:** a source crate on crates.io, docs built by docs.rs. No binary, no signing,
+  no service.
+
+## Verified at design time
+
+Probed on a scratch copy of `origin/main` at `98b747c`:
+- **Semver against 0.1.0 is clean.** `cargo semver-checks --baseline-rev v0.1.0` (cargo-semver-checks
+  installed on the host): "202 checks: 202 pass, 58 skip", "no semver update required". Shown red:
+  with `pub use eval::Interp` made `pub(crate)`, against a `git archive v0.1.0` copy as
+  `--baseline-root`, it reported "1 major and 0 minor checks failed" naming `enum lut_rs::Interp`.
+  `git diff --stat v0.1.0 HEAD -- src/`: 13 files, 2,168 insertions, 72 deletions.
+- **The version bump touches four files.** `version = "0.2.0"` in `Cargo.toml`, then `cargo update
+  -p lut-rs --offline` in the root, `bench/` and `fuzz/` rewrote one line in each `Cargo.lock`
+  (`Cargo.lock`, `bench/Cargo.lock`, `fuzz/Cargo.lock`). No other `Cargo.lock` exists outside
+  `target/`.
+- **The package list is unchanged.** At 0.2.0, `cargo package --list --locked` equals
+  `ci/package-files.txt` (36 paths). `cargo publish --dry-run --locked` on the committed scratch
+  tree: "Packaged 36 files, 392.1KiB (104.3KiB compressed)", "Verifying", "Compiling lut-rs
+  v0.2.0", "Uploading", "warning: aborting upload due to dry run".
+- **Stale or missing in the docs:**
+  - `README.md` lines 94, 101 and 102 say `"0.1"` in the install lines.
+  - The README's Features list has no entry for `resample`, `compose` or `lut_from_hald`, and its
+    "Checked" entry says "Each of the five fuzz targets ran 24 hours clean".
+  - The README does not say `apply_u8` and `apply_u16` are tabled per call, or link the
+    measurements.
+  - `src/lib.rs` "What the crate does" stops at v0.1: no `resample`, `compose`, `lut_from_hald`,
+    strided apply, `compare` or `canonical_bytes`. Its numeric contract has no line for the derived
+    tables (DEC-006's Resample, Compose and Hald rules) and says "Evaluation, applying and
+    writing" are bit-identical.
+  - `CHANGELOG.md` `[Unreleased]` names SPEC, PATCH and DEC ids, and its `### Changed` holds one
+    contributor-process entry (the per-cycle read files, SPEC-030) that is not about the crate.
+- **The 24-hour workflow already covers all eight targets.** `.github/workflows/fuzz-long.yml`'s
+  five chunk matrices and the summary's `FUZZ_TARGETS` list `parse parse_structured
+  parse_write_parse eval apply resample compose lut_from_hald`. It has run in full once, with the
+  first five (run 49021168841, each chunk 4 h 49 m to 4 h 50 m against the 6-hour cap and the
+  330-minute timeout); the three derived-table targets have never run in it, not even a trial. The
+  10-minute `fuzz-derived` job's compose peak RSS is 446 to 463 MB (SPEC-038 verify), against the
+  2,048 MB limit.
+
+- **The version check, prototyped** (a standalone `sh` script with the function below, run from the
+  repository root):
+  - on `main` (0.1.0): `package: version 0.1.0 stated in 3 lockfiles, 3 README lines and the
+    CHANGELOG`, exit 0;
+  - on the scratch copy at 0.2.0 with the lockfiles bumped and nothing else: red with
+    `README.md:94`, `:101` and `:102 says lut-rs 0.1, Cargo.toml says 0.2` and `CHANGELOG.md has no
+    heading for 0.2.0`;
+  - with the README and a `## [0.2.0] - 2026-12-29` heading fixed (the control): green, then each
+    case red for its own line: `fuzz/Cargo.lock pins lut-rs 0.0.9, Cargo.toml says 0.2.0`,
+    `README.md:102 says lut-rs 0.0, Cargo.toml says 0.2`, `CHANGELOG.md has no heading for 0.2.0`;
+  - two mutants of the check: reading only the first README match passes the line-102 case
+    ("1 README lines", exit 0), so that case is red against it; taking the first `version =` line
+    of each lockfile fails the control (`version = 4` read as the pin).
+
+## The check
+
+Transcribe this into `ci/gates.sh` as `package_version_check`, called at the start of
+`gate_package_in` with its temporary directory as `$1` (the prototype wrote its scratch file in the
+repository root; the gate writes it under `$1`). It reads `Cargo.toml`, the three lockfiles,
+`README.md` and `CHANGELOG.md` from the current directory, as `gate_package_in` does.
+
+```sh
+package_version_check() {
+    v=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | sed -n '1p')
+    [ -n "$v" ] || { printf 'package: no version in Cargo.toml\n' >&2; return 1; }
+    m=$(printf '%s\n' "$v" | sed 's/^\([0-9]*\.[0-9]*\).*/\1/')
+    bad=0
+    for lock in Cargo.lock bench/Cargo.lock fuzz/Cargo.lock; do
+        found=$(awk 'p { if ($0 ~ /^version = /) { gsub(/^version = "|"$/, ""); print; exit } } $0 == "name = \"lut-rs\"" { p = 1 }' "$lock")
+        if [ "$found" != "$v" ]; then
+            printf 'package: %s pins lut-rs %s, Cargo.toml says %s\n' "$lock" "${found:-nothing}" "$v" >&2
+            bad=1
+        fi
+    done
+    readme_lines=0
+    grep -n -E '^lut-rs = (\{ version = )?"' README.md >"$1/readme-versions" || true
+    while IFS= read -r line; do
+        n=${line%%:*}
+        found=$(printf '%s\n' "$line" | sed 's/^[0-9]*:lut-rs = \({ version = \)\{0,1\}"\([^"]*\)".*/\2/')
+        readme_lines=$((readme_lines + 1))
+        if [ "$found" != "$m" ]; then
+            printf 'package: README.md:%s says lut-rs %s, Cargo.toml says %s\n' "$n" "$found" "$m" >&2
+            bad=1
+        fi
+    done <"$1/readme-versions"
+    if [ "$readme_lines" -eq 0 ]; then
+        printf 'package: README.md has no lut-rs install line\n' >&2
+        bad=1
+    fi
+    if ! grep -q -E "^## \[$(printf '%s' "$v" | sed 's/\./\\./g')\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md; then
+        printf 'package: CHANGELOG.md has no heading for %s\n' "$v" >&2
+        bad=1
+    fi
+    [ "$bad" -eq 0 ] || return 1
+    printf 'package: version %s stated in 3 lockfiles, %s README lines and the CHANGELOG\n' "$v" "$readme_lines"
+}
+```
+
+## The 24-hour run (before the build)
+
+The run tests the released code, so it runs on `main` before the build, and the build records it.
+In order:
+1. **Trial.** Push a branch `fuzz-long/trial-v020` from `main` (60-second chunks, about 15 minutes):
+   all 40 chunk jobs and the summary green, with eight `fuzz-summary:` lines. Never merge it; delete
+   it after.
+2. **Full run.** `gh workflow run fuzz-long.yml --ref main` (default `chunk_seconds` 17280). About 25
+   hours. Each target needs five chunk records, no crash, the corpus chain unbroken and at least
+   86,400 fuzzed seconds.
+3. **If a chunk job nears the cap** (a derived-table chunk over 5 h 30 m, setup included; signal
+   `hosted-job-cap-includes-setup`), stop and report: the chunk size is re-planned, not raised.
+4. **A crash** is a defect in released code: it becomes its own patch before the cut, and the run
+   is repeated after it.
+
+The orchestrator dispatches 1 and 2 on the user's word; the build starts after the summary job is
+green. The commit the run tested and the build's head must have the same `src/`, `fuzz/fuzz_targets/`
+and `fuzz/src/` except comment lines (an acceptance criterion).
 
 ## Inputs
 
-What the implementer will read or consume.
-
-- **Files to read:** `path/to/file.ext` — why
-- **External APIs:** <name, docs link, auth requirements>
-- **Related code paths:** `src/some/module/`
+- **Project and stage:** the PROJ-002 brief "Success Criteria"; STAGE-008 "Success Criteria" and
+  "Design Notes" (bench paths: none new, every figure labelled with where it was measured).
+- **Decisions:** DEC-006 (the contract the docs state, its Resample, Compose and Hald rules),
+  DEC-015 (encoding), DEC-016 (canonical bytes), DEC-010 (fuzz and bench evidence), DEC-014 (fuzz
+  toolchain), DEC-002 (MSRV, versioning), DEC-001 (licences), DEC-011 (public content).
+- **Evidence:** `docs/fuzzing.md`, `docs/benchmarks.md`, `docs/api-contract.md` "v0.2 additions",
+  `oracle/`, each shipped spec's Reflection Q5.
+- **Template:** SPEC-026 (this spec follows its sections), `projects/_templates/release-spec.md`.
 
 ## Outputs
 
-What the implementer will produce.
-
-- **Files created:** `path/to/new.ext` — purpose
-- **Files modified:** `path/to/existing.ext` — what changes
-- **New endpoints / functions / components:** <names and signatures>
-- **New flags / options:** each flag's accepted values **and its default** — an
-  unstated default makes the implementer guess.
-- **Database changes:** <migrations, if any>
+- **Version:** `Cargo.toml` `version = "0.2.0"`, and the `lut-rs` line in `Cargo.lock`,
+  `bench/Cargo.lock` and `fuzz/Cargo.lock` (by `cargo update -p lut-rs --offline` in each). Nothing
+  else in `Cargo.toml` changes.
+- **A version check in the `package` gate** (`ci/gates.sh`, `package_version_check` as "The check"
+  gives it, called first in `gate_package_in`): with `V` the `Cargo.toml` version and `M` its `X.Y`,
+  - each of the three lockfiles has `name = "lut-rs"` followed by `version = "V"`; otherwise
+    `package: <file> pins lut-rs <found>, Cargo.toml says V`;
+  - every README line matching `lut-rs = "` or `lut-rs = { version = "` says `M`; otherwise
+    `package: README.md:<line> says lut-rs <found>, Cargo.toml says M`;
+  - `CHANGELOG.md` has a heading `## [V] - YYYY-MM-DD`; otherwise
+    `package: CHANGELOG.md has no heading for V`;
+  - on success it prints `package: version V stated in 3 lockfiles, N README lines and the CHANGELOG`.
+  POSIX sh, no new tool. It reads the files, never edits them.
+- **Self-test cases** in `ci/gates-selftest.sh`, each red for its own cause in a scratch copy:
+  - `package-lock-version`: `fuzz/Cargo.lock`'s `lut-rs` line set to `0.0.9`; expects
+    `package: fuzz/Cargo.lock pins lut-rs 0\.0\.9`;
+  - `package-readme-version`: the last README install line (`features = ["std"]`, line 102 at
+    design) set to `"0.0"`; expects `package: README\.md:102 says lut-rs 0\.0`;
+  - `package-changelog-version`: the `## [V]` heading renamed `## [V-rc]`; expects
+    `package: CHANGELOG\.md has no heading for`.
+  The existing `package-include-control` stays the control; its expected line is unchanged.
+- **`src/lib.rs` crate docs (doc comments only):**
+  - **Numeric contract:** "Same bits everywhere" names evaluation, applying, writing, the derived
+    tables, `compare` and `canonical_bytes`. Add one bullet, **Derived tables**: `resample` and
+    `compose` are a bake of evaluation at the new nodes (each entry equals evaluation at its node,
+    bit for bit), and `lut_from_hald` keeps every pixel's bits; link DEC-006.
+  - **What the crate does:** add, with intra-doc links, **Derive** (`Lut3d::resample`, `compose`,
+    `lut_from_hald`, `HaldError`), the strided forms and `Rows` under Apply, the fast integer paths
+    in one clause (same bits, tabled per call), **Compare** (`compare`, `CompareOptions`,
+    `Comparison`, `CompareError`) and **Hash a look** (`Cube::canonical_bytes`,
+    `Cube::CANONICAL_VERSION`, DEC-016 by absolute URL).
+  - The example and the other sections stay.
+- **`README.md`:** the install lines say `"0.2"`; Features gains **Derive tables** (`resample`,
+  `compose`, `lut_from_hald`, one line each with the figure its CHANGELOG entry states) and a
+  sentence on the faster integer paths with `docs/benchmarks.md`; "Checked" says all eight fuzz
+  targets ran 24 hours clean (after the run) and links `docs/fuzzing.md`. Every speed figure names
+  the CPU it was measured on.
+- **`docs/fuzzing.md`:** a section "The run that serves as v0.2 evidence", in the shape of the v0.1
+  one: run id, commit, dates, and the eight `fuzz-summary:` lines copied from the summary job. The
+  v0.1 section stays. Update "Each chunk took ..." if the derived targets' chunk times fall outside
+  4 h 49 m to 4 h 50 m.
+- **`CHANGELOG.md`:** `[Unreleased]` becomes `## [0.2.0] - <the date the build PR opens>`, with a
+  fresh empty `[Unreleased]` above it. A two-sentence preamble in the 0.1.0 style. Outward-facing:
+  no SPEC, PATCH or DEC ids in the text (links to a DEC by URL may stay), and the contributor-process
+  entry removed. Grouped under `Added` (Derived tables, Apply, Compare, Canonical bytes), `Changed`
+  (faster integer paths) and `Fixed`, keeping every figure and the CPU it was measured on. A
+  `### Breaking / action required` saying: none in the API (semver checks against 0.1.0 clean);
+  depend on `"0.2"` to get it.
+- **This spec's "Success Criteria Evidence" and "Release Pre-Flight",** filled at build.
 
 ## Acceptance Criteria
 
-Testable outcomes. Each must map to at least one test. Cover happy
-path, error cases, edge cases.
-
-- [ ] Criterion 1 (testable)
-- [ ] Criterion 2 (testable)
-- [ ] Criterion 3 (testable)
+- [ ] **24-hour run:** `docs/fuzzing.md` names a `fuzz-long` run on `main` with every one of the eight
+  targets clean at 86,400 s or more, and its summary lines. `git diff <run sha> HEAD -- src/
+  fuzz/fuzz_targets/ fuzz/src/` changes only `//!` and `///` lines.
+- [ ] **Version check:** `./ci/gates.sh package` passes and prints the version line with 3 lockfiles.
+  The three new self-test cases are red for their own causes (run singly, see Notes) and the CI
+  `gates self-test` job passes.
+- [ ] **Semver:** `cargo semver-checks --baseline-rev v0.1.0` on the build head: no major check
+  fails. Its summary line goes in the handback.
+- [ ] **Docs:** `./ci/gates.sh docs` passes. The crate docs and README name every v0.2 public item
+  listed in Outputs; grep each stale line under "Verified at design time" and record the grep
+  (none left). Every speed figure in `README.md` and `CHANGELOG.md` names a CPU.
+- [ ] **Only comment changes in `src/`:** `git diff origin/main HEAD -- src/` changes only `//!` and
+  `///` lines.
+- [ ] **Dry run:** `cargo publish --dry-run --locked` on a clean checkout of the build head, without
+  `--allow-dirty`; the file count, size and "aborting upload due to dry run" in the handback.
+- [ ] **Clean consumer** `[now]`: a fresh `cargo new` crate outside the repository, path dependency on
+  the unpacked `target/package/lut-rs-0.2.0`, runs the README example and a `main.rs` that calls
+  `compare` on a cube and its `resample` and prints `canonical_bytes().len()`; with `default-features
+  = false` a `#![no_std]` lib calling `compare` and `canonical_bytes` builds for
+  `thumbv7m-none-eabi` and `wasm32-unknown-unknown`.
+- [ ] **Evidence table:** every PROJ-002 success criterion has a row with evidence that resolves (a CI
+  run and job id on the build head, a doc section, a gate). "Published on crates.io" is `[cut]`.
+- [ ] **Pre-flight:** every item `[now]` with evidence, `[cut]` with the command for ship, or `N/A`
+  with the reason.
+- [ ] **Checks:** `just gates`, `just validate`, `just decisions-index --check` pass; CI green on the
+  build PR, with the run ids of the test (x86_64, aarch64), wasm, nostd, msrv, deny, zero-deps,
+  package, docs, fuzz, fuzz-derived, bench and oracle jobs recorded.
 
 ## Failing Tests
 
-Written during the **design** cycle, BEFORE handoff. The implementer's
-job in **build** is to make these pass.
+Written first:
+- **`package_version_check`** lands with its three self-test cases, green on `main` (0.1.0, README
+  `"0.1"`, a `## [0.1.0]` heading).
+- **Then the bump alone is red:** commit `Cargo.toml` at 0.2.0 with the root `Cargo.lock` only;
+  `./ci/gates.sh package` fails naming `bench/Cargo.lock` and `fuzz/Cargo.lock`, the README lines
+  and the CHANGELOG (record the lines). The next commits bump the two lockfiles, the README and the
+  CHANGELOG, and it passes.
+- The three self-test cases each red for their own cause, each next to the passing control.
 
-- **`path/to/test.file`**
-  - `"test description 1"` — asserts: ...
-  - `"test description 2"` — asserts: ...
+## Nearest wrong behaviour
 
-Before the handoff, walk the design checklist in AGENTS.md §15 ("During
-design"). In this section that means: each rule's nearest wrong behaviour has
-a test that tells them apart; a token rule names its start, end delimiter and
-owning layer; a new checker or gate lists its own red cases, each with its own
-named cause; and each case says whether only the container, CI or the network
-can show it.
+1. **A version stated in one place only.** A lockfile, a README install line or the CHANGELOG
+   heading left behind: the three self-test cases.
+2. **The check passing on the wrong lines.** A check that reads only the first README match, or
+   the first `version =` line of a lockfile, passes while a later one is stale: the README case
+   edits the last of the three install lines, and the lockfile case the `lut-rs` entry, which is
+   not the first package in `fuzz/Cargo.lock` (line 73 at design).
+3. **A breaking change shipped as minor.** `cargo semver-checks` against `v0.1.0`, shown red at
+   design.
+4. **Code change in a release PR.** A non-comment `src/` or fuzz edit would make the 24-hour run
+   describe other code: the comment-only criteria.
+5. **A stale or overreaching claim.** "five fuzz targets", `"0.1"`, a derived-table promise
+   stronger than DEC-006 (for example "`compose` equals sequential application" without "at the
+   nodes"), a speed figure with no CPU: the greps, and the verifier reads each contract sentence
+   against DEC-006.
+6. **A changelog that reads as internal notes.** SPEC ids or the contributor-process entry in the
+   published CHANGELOG: grep `SPEC-\|PATCH-` in the 0.2.0 section (none).
+7. **Publishing from a dirty tree:** the cut runs on a clean checkout without `--allow-dirty`, and
+   ship reads `.cargo_vcs_info.json`.
+
+## Release Notes
+
+*Seed for `CHANGELOG.md` and the PR body; outward-facing, no SPEC ids.*
+
+**Headline:** lut-rs 0.2.0 adds derived tables, faster integer paths, padded-row buffers, a numeric
+comparison of two LUTs and a content hash form, with the same bits on every supported platform.
+
+- Resample a 3D table to a new size, compose two cubes into one 3D table, and build a 3D table from
+  a decoded Hald CLUT image; each entry follows a stated rule, checked against OpenColorIO or ffmpeg.
+- `apply_u8` and `apply_u16` (large buffers) are faster, with the same output bits.
+- Apply to buffers whose rows are padded, in one call.
+- `compare` reports the maximum and p99 difference of two LUTs, the same on every platform.
+- `Cube::canonical_bytes` gives one versioned byte string per look, for hashing and cache keys.
+- **Checked:** all eight fuzz targets ran 24 hours clean; output bit-identical on x86_64, aarch64
+  and wasm32; zero runtime dependencies, `no_std + alloc`, no `unsafe`, MSRV 1.90.
+
+**Breaking / action required:** none in the API (`cargo semver-checks` against 0.1.0: no major
+check fails). Depend on `lut-rs = "0.2"`.
+
+## Release Pre-Flight
+
+Filled at build; `[now]` is verified in the build with evidence, `[cut]` by the ship cycle after the
+user publishes.
+
+- [ ] **1. Version / tag integrity and build provenance:** `[now]` `Cargo.toml` and the three
+  lockfiles say 0.2.0 (the `package` gate); on a clean checkout of the build head, `cargo package
+  --locked` writes `.cargo_vcs_info.json` with `sha1` equal to `HEAD` and no `"dirty"`. `[cut]`:
+  exactly one tag `v0.2.0`, pointing at the published commit on `main`; the published
+  `.cargo_vcs_info.json` `sha1` equals it; crates.io shows 0.2.0.
+- [ ] **2. Artifact trust on a clean host:** N/A, a source crate.
+- [ ] **3. Distribution-channel trust:** `[cut]` `cargo new smoke && cargo add lut-rs@0.2.0` resolves
+  from crates.io and the README example runs; docs.rs builds 0.2.0 and its front page opens with the
+  numeric contract, which has the Derived tables bullet.
+- [ ] **4. Data isolation:** N/A, a library.
+- [ ] **5. Runtime smoke on a clean host:** `[now]` the clean-consumer criterion; `[cut]` the same from
+  crates.io.
+- [ ] **6. Rollback:** a publish cannot be undone; `cargo yank --version 0.2.0` stops new resolution
+  and leaves 0.1.0 in place. Documented, not exercised.
+
+## Success Criteria Evidence
+
+Filled at build, one row per PROJ-002 success criterion:
+
+| Criterion (PROJ-002 brief) | Evidence | Timing |
+|---|---|---|
+| Fast paths equal the general path, speed-up per CPU, same-job gate passes | | `[now]` |
+| Derived tables: DEC-006 rule, fuzz target, oracle shown red with a control | | `[now]` |
+| Compare and canonical bytes bit-identical on three targets; canonical format in a DEC | | `[now]` |
+| Safety held: every target 10 minutes in CI and 24 hours before release; typed errors; no `unsafe`, panic path or dependency | | `[now]` |
+| Release: 0.2.0 on crates.io, `MIT OR Apache-2.0`, empty `[dependencies]`, MSRV 1.90, `no_std` and wasm32 green, docs for every new function | | `[now]` + `[cut]` |
+| Carry-over closed: `bench-bit-moved` count, `package` and `docs` gaps, deny on dev-dependencies | | `[now]` |
+
+## The cut (for the user, after the build PR merges and verify approves)
+
+Run on a clean checkout of `main` at the commit to publish:
+
+```bash
+git switch main && git pull --ff-only
+git status --porcelain          # must print nothing
+cargo publish --dry-run --locked
+cargo publish --locked
+git tag -a v0.2.0 -m "lut-rs 0.2.0"
+git push origin v0.2.0
+```
+
+If the publish date differs from the changelog's, the ship PR corrects the heading. Then tell the
+orchestrator, and ship runs the `[cut]` checks.
 
 ## Non-Goals
 
-- Publishing or tagging: the user does both.
-- New CI bench paths for the `D1`/`Shaped` `u16` tables or the strided forms (discussed after the release).
-- Any feature or numeric change; a defect found here gets its own spec or patch.
+- Running `cargo publish` or pushing a tag (the user does).
+- Any behaviour, API or performance change; a defect found here becomes its own patch before the
+  cut, and the 24-hour run repeats after it.
+- New CI bench paths (user decision 2026-12-27; discussed at PROJ-002's close).
+- A `semver` gate in CI, a GitHub Release page or release automation.
+- The fuzz tidies SPEC-038 left (C3 per cube, one `clone`): they would change a fuzz target after
+  the 24-hour run.
+- v0.3 work.
 
 ## Notes for the Implementer
 
-Gotchas, style preferences, reuse opportunities. Keep short — the full
-context graph lives in the handoff file.
+- Read SPEC-026 whole: this spec follows it, and its evidence table and pre-flight are the shape to
+  copy.
+- **Self-test cases singly.** Never run or source `ci/gates-selftest.sh` whole (about an hour). Run a
+  new case with a scratch driver that copies the script's helper functions (everything above the
+  first `run_case` line) and then only the new `run_case`/`run_control` lines, and quote its output.
+  The CI `gates self-test` job runs them all.
+- **CI on the build head.** `ci.yml` runs on pull requests and `main`, `oracle.yml` on pull requests
+  that touch its paths; both take `workflow_dispatch`. The build dispatches both on its branch head
+  (`gh workflow run <file> --ref release/v0.2.0`) for the evidence table's run ids, and the PR's own
+  runs confirm them later.
+- `cargo publish --dry-run` needs the crates.io index; if the network is down, say so, record
+  `cargo package --locked` and leave the dry run to the verifier.
+- Commit before the dry run you record; never `--allow-dirty`.
+- Public-friendly (DEC-011): no host paths, user names or emails in docs, changelog or evidence.
+- **STOP and report** if:
+  - the 24-hour summary is not green, or no run on `main` with the released `src/` exists;
+  - a doc fix needs a non-comment change in `src/`;
+  - `cargo semver-checks` reports a major failure;
+  - the package list changes, or the dry run fails for a reason metadata cannot fix;
+  - an evidence row cannot be filled from a CI run, a doc or a gate.
+
+## Cut Record
+
+*One line, appended at ship after the user's publish.*
 
 ---
 
