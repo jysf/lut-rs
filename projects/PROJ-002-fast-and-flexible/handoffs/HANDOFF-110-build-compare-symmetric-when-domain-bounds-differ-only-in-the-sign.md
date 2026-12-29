@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-28
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: PATCH-005
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed
+  agent: claude-sonnet-5-5          # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  basis: estimate                  # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 35
+  branch: patch/patch-005
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-28               # YYYY-MM-DD
+  notes: "No token counter readable from inside the session: tokens_total and estimated_usd are null; the orchestrator re-sums from the transcript. Edited existing test helper: oracle (None arm) in tests/compare.rs." # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -147,49 +147,37 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `patch/patch-005`; no PR (ship opens it)
+- **Completed at:** 2026-12-28
+- **All acceptance criteria met?** yes
+- **T8:** red before the fix (Trilinear 2: forward `worst[1]` bits 0x80000000, backward 0), green after. COMPARE signed_zero=12, symmetric=316, oracle=400, digest 0x313D070725260EE3 in debug, release and wasm32.
+- **Mutants:** upper-only fix caught by the upper-bound pair; lower-only fix by the lower-bound pairs; `+= 0.0` normalisation by the `worst` assertion; ties to the second cube (plain `<=`/`>=`) by forward against backward.
+- **Checks:** `just gates` exit 0; `cargo test --all-features` ok; crash input runs clean through `compose`; `just validate` run before commit.
+- **Existing test edits (disclose-test-edits):** `oracle` in `tests/compare.rs`, `None` arm: `<`/`>` replaced by `total_cmp` (patch Fix item 3). No other existing test or helper edited.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null (no counter readable in session)
+- **Estimated USD:** null
+- **Duration (minutes):** 35
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none
+- **Deviations from spec:** the patch's fourth mutant ("`<=` and `>=`") is equivalent when written with `total_cmp` (no tie but identical bits), so it was run with plain `<=`/`>=`; caught.
+- **Follow-up work identified:** none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Only that mutant 4 is ambiguous about which comparison it mutates.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start gates earlier in the background while running the mutants.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — none

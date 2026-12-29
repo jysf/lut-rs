@@ -108,7 +108,7 @@ impl core::error::Error for CompareError {
 /// The rule (DEC-006, SPEC-038); it adds no numeric rule, the evaluation is [`Cube::eval`]:
 /// 1. `samples` outside 2 to 129 returns [`CompareError::Samples`]. Then the domain:
 ///    `opts.domain` if given, otherwise the union of the two input domains (per channel the
-///    smaller lower bound and the larger upper bound), through [`Domain::new`]; an error there
+///    smaller lower bound and the larger upper bound, with `-0.0` below `0.0`), through [`Domain::new`]; an error there
 ///    returns [`CompareError::Domain`] (only a span that overflows, and only for built domains).
 ///    The input domain is the table's for a `D1` or `D3` body and the shaper's for a `Shaped`
 ///    one. Both checks run before anything is allocated or evaluated.
@@ -236,8 +236,11 @@ fn input_domain(cube: &Cube) -> Domain {
     }
 }
 
-/// Per channel the smaller lower bound and the larger upper bound. The comparisons are written
-/// out; every bound is finite, so there is no NaN rule to pick.
+/// Per channel the smaller lower bound and the larger upper bound, with `-0.0` below `0.0`. The
+/// comparisons are `total_cmp`, which is numeric order for finite values (there is no NaN rule
+/// to pick) and puts `-0.0` first. `<` and `>` call `-0.0` and `0.0` a tie and keep the first
+/// cube's zero, so the union's corner, and `worst` with it, would take its sign from the
+/// argument order (PATCH-005).
 fn union(a: Domain, b: Domain) -> Result<Domain, DomainError> {
     let mut lo = a.lo();
     let mut hi = a.hi();
@@ -246,10 +249,10 @@ fn union(a: Domain, b: Domain) -> Result<Domain, DomainError> {
         .zip(hi.iter_mut())
         .zip(b.lo().iter().zip(b.hi().iter()))
     {
-        if other_lo < *lo {
+        if other_lo.total_cmp(lo).is_lt() {
             *lo = other_lo;
         }
-        if other_hi > *hi {
+        if other_hi.total_cmp(hi).is_gt() {
             *hi = other_hi;
         }
     }

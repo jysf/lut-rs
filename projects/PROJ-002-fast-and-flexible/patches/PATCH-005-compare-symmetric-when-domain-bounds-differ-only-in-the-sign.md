@@ -11,7 +11,7 @@
 task:
   id: PATCH-005
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: patch                     # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
   priority: medium
   complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
@@ -178,10 +178,10 @@ Run in a separate session from the patch pass.
 
 *Filled at the end of the patch pass, before verify.*
 
-- **Branch / PR:**
-- **Fix summary:**
-- **New decision emitted:** none expected
-- **Reflection (1 line):**
+- **Branch / PR:** `patch/patch-005` (PR not opened; ship opens it)
+- **Fix summary:** `union` in `src/compare.rs` orders bounds with `f32::total_cmp`, so `-0.0` is below `0.0` in either argument order. Rule 1 says so in the rustdoc and in `docs/api-contract.md`; the test oracle uses the same comparisons. T8 `compare_signed_zero_bounds` (12 cases) was red before the fix (Trilinear 2, forward `worst[1]` bits `0x80000000`, backward `0`) and is green after. The crash input of run 52396250210 runs clean through `compose`. Margin mutants all caught by T8.
+- **New decision emitted:** none
+- **Reflection (1 line):** The prototype transcribed cleanly; the fourth mutant is only a real mutant with plain `<=`/`>=`, since `total_cmp` leaves no tie but identical bits.
 - **Defect-catch-stage:** ship (the pre-release 24-hour fuzz run, after SPEC-038's build and verify passed it)
 
 ## Ship
