@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-28
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                  # pending | accepted | completed | rejected
 
 task:
   spec_id: PATCH-005
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                      # completed | blocked | rejected
+  agent: claude-opus-5-5                       # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  verdict: approved                     # verify handoffs: approved | punch-list | rejected
+  basis: transcript                       # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 4449960                # REAL combined count — what cost-audit reads
+  estimated_usd: 1.98               # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 16
+  branch: patch/patch-005
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-28                # YYYY-MM-DD
+  notes: "APPROVED at 678d164 with two advisory line-wrap nits (src/compare.rs:111, docs/api-contract.md:998) and a DEC-006 affected_scope observation. tokens_total is a floor from this verify subagent's own transcript, taken just before the commit (each message.id once at its largest output_tokens; 40 message ids; input 80, output 22,149, cache write 5m 136,661 / 1h 0, cache read 4,291,070); priced at claude-opus-5-5 list rates."                       # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -138,49 +138,92 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `patch/patch-005`; no PR (ship opens it). Code verified at `678d164`; branch head at the start of verify `917b78a` (handoff-only commits after the fix).
+- **Completed at:** 2026-12-28
+- **All acceptance criteria met?** yes
+- **For `verify`:** ✅ APPROVED at `678d164`, with two advisory nits (below) that need no rework.
+
+**Checks (patch `## Verification`), each run in this session on aarch64 (Apple silicon), logs in the session scratch directory:**
+
+| Check | Result |
+|---|---|
+| `just gates` (fmt, clippy, test, msrv, nostd, wasm-build, wasm-test, deny, zero-deps, package, docs, agents) | exit 0; `compare_signed_zero_bounds ... ok` in all six test runs of the gate, wasm-test included |
+| `cargo test --all-features` | exit 0, 551 passed, 0 failed |
+| `cargo test --test compare -- --nocapture`, debug | 8 passed; `signed_zero=12`, `symmetric=316`, `oracle=400`, `digest = 0x313D070725260EE3` |
+| the same, `--release` | 8 passed; the same four lines |
+| the same, `--target wasm32-wasip1` under wasmtime | 8 passed; the same four lines |
+| crash input of run 52396250210 (`crash-compose-1`, downloaded into a new empty directory; one file, 97 bytes) through `cargo +nightly-2026-07-11 fuzz run compose <file>` | exit 0, executed in 2 ms |
+| the same input against a scratch copy with `union` reverted to `<` / `>` | exit 1, `C2 compare(a, b) and compare(b, a) differ in bits` (the crash reproduces on the old code, so the input exercises the fix) |
+| `compose` 60 s from an empty corpus (`-max_len=65536 -malloc_limit_mb=2 -rss_limit_mb=2048`) | exit 0, 187,923 runs in 61 s, cov 750, 452 corpus inputs |
+| `LUT_RS_FUZZ_FAULT=compare`, same flags, empty corpus | exit 1, `C2 ... differ in bits` (the hook still fires) |
+| `just decisions-audit --changed main` | no active decision's `affected_scope` matches (see observation 3) |
+| `just validate` | ok |
+
+**Mutants** (scratch copy of `HEAD` outside the working tree; each run as `cargo test --test compare`):
+
+| # | Mutant | Result | Caught by |
+|---|---|---|---|
+| M1 | lower bound fixed, upper left `>` | killed | T8 forward vs backward, upper-bound pair (`worst[1]` bits `0x80000000` vs `0`) |
+| M2 | upper bound fixed, lower left `<` | killed | T8 forward vs backward, lower-bound pairs |
+| M3 | zeros normalised after the union (`*v += 0.0`) | killed | T8 `worst` assertion (`[0, 0, 0]` vs `[0, 0x80000000, 0]`) |
+| M4 | ties to the second cube, plain `<=` / `>=` | killed | T8 forward vs backward |
+| M5 | full revert to `<` / `>` (test-first: T8 red on the old `union`) | killed | T8 forward vs backward, first case Trilinear 2 (`worst[1]` `0x80000000` vs `0`), as the patch says |
+| M6 | `total_cmp(..).is_le()` / `.is_ge()` | survives: accepted residue | equivalent by construction: `total_cmp` is `Equal` only for identical bits, so the extra assignment writes the same bits; no state differs, so no second fault can tell it apart |
+| M7 | lower bound picks the larger (`is_gt`) | killed | T8, oracle T5, T6 options, digest |
+| M8 | `worst` starts at `input_domain(a).lo()` instead of the union's | killed | T8 forward vs backward, oracle T5 |
+| M9 | harness: oracle alone reverted to `<` / `>`, code fixed | killed | T8 oracle assertion, upper-bound pair (oracle keeps the first cube's `-0.0` upper bound) |
+| M10 | harness pair: code and oracle both reverted (the oracle shares the bug, as before the patch) | killed | T8 forward vs backward: T8 does not depend on the oracle to see the bug |
+| M11 | `worst` tie rule `>=` | killed | T2, T5, T6, digest, T8 and the non-finite test |
+
+**Order dependence in `compare` with `opts.domain` unset** (candidates, and whether each can occur):
+
+1. Union bound ties other than signed zeros: cannot occur. Bounds are finite (`Domain`'s fields are private; `Domain::new` rejects non-finite values and `UNIT` is finite), and the only distinct finite `f32` bit patterns that compare equal are `0.0` and `-0.0`. `total_cmp` is a total order, so `union(a, b)` and `union(b, a)` give the same bits.
+2. `Domain::new` on the union (an inverted or overflowing span): cannot differ, it sees the same bits in both orders. The union cannot be `[-0.0, 0.0]` on a channel, because `lo <= a.lo < a.hi <= hi` numerically.
+3. `difference(x, y)`: cannot occur. Equal bits give 0 in both orders; otherwise `x - y` is the exact negation of `y - x` under round to nearest, so `abs` is equal; NaN either way becomes `+inf`; `0.0` against `-0.0` gives `+0.0` both ways.
+4. The `max`, `largest` and `worst` updates: cannot occur. They read only the per-channel differences, which are symmetric (3), and the sample order, which comes from the shared domain.
+5. p99: cannot occur. The lists hold the same multiset in both orders and the `total_cmp` selection's value at a rank does not depend on the order of the list.
+6. Evaluation: both cubes are evaluated at the same points in both orders; nothing about `a` versus `b` reaches `eval`.
+
+**Text against code.** Rule 1 in the `compare` rustdoc (`src/compare.rs:109-111`) and in `docs/api-contract.md:997-998` both say "the smaller lower bound and the larger upper bound, with `-0.0` below `0.0`"; the `union` doc comment (`src/compare.rs:239-243`) says the same and why; the oracle (`tests/compare.rs:159-170`) uses the same `total_cmp` comparisons as `union`. They agree. The CHANGELOG `[Unreleased]` claim "`compare(a, b)` equals `compare(b, a)` bit for bit" now holds for this case.
+
+**What only CI can show:** the x86_64 bits (T8, `symmetric=316`, `oracle=400` and the digest `0x313D070725260EE3` on an x86_64 runner), the Linux `fuzz` job, and the `cost-data` job. Every run above was on aarch64 (native and wasm32 under wasmtime).
+
+**Findings (all advisory, no rework needed):**
+
+1. Nit, `src/compare.rs:111`: the edited rustdoc line is 120 columns; the rest of the paragraph wraps near 95 (lines 109 to 116 are 92, 85, 92, **120**, 97, 94, 70, 95). Reproduce: `awk 'NR>=106 && NR<=116 {print NR": "length}' src/compare.rs`. `cargo fmt` does not wrap comments, so no gate sees it.
+2. Nit, `docs/api-contract.md:998`: the edited line is 130 columns against about 106 to 110 for its neighbours. Reproduce: `awk 'NR>=995 && NR<=1000 {print NR": "length}' docs/api-contract.md`.
+3. Observation, not this patch's: `DEC-006`'s `affected_scope` lists `src/eval/**` and `src/apply/**` but not `src/compare.rs`, so `just decisions-audit --changed main` reports no governing decision for a change the patch says DEC-006 governs. Reproduce: `just decisions-audit --changed main`. A scope edit is the architect's call.
+4. Observation on the cost record: HANDOFF-110's handback says 35 minutes; the orchestrator's re-sum already records 13 from the harness. No action.
+
+**Process checks (verify rules):** 1 criteria met and tested, yes; 2 T8 shown red on the old `union` (M5) and green now; 3 no drift from DEC-006 (no evaluation, sample, difference or p99 code changed; only the union's ordering; T2, T5 and the digest counts unchanged); 4 no constraint violation (`no-unsafe-no-panics`: `total_cmp` does not panic; clippy clean); 5 no non-trivial choice needing a DEC; 6 the patch reflection is short but substantive (it records the mutant-4 ambiguity); 7 `cost.sessions` has the patch entry; 8 the runtime claim (the crash input runs clean) was exercised through the fuzz binary, on both the fixed and the reverted code. The one existing test edit is the oracle's `None` arm, disclosed in HANDOFF-110.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** 4,449,960 (a floor, measured just before the commit)
+- **Estimated USD:** 1.98
+- **Duration (minutes):** 16
+- **Source of the number:** this session's own subagent transcript, each `message.id` once at its largest `output_tokens` (basis: transcript): 40 message ids; input 80, output 22,149, cache write 5m 136,661 / 1h 0, cache read 4,291,070. Priced at claude-opus-5-5 list rates ($4 in / $20 out / $5 5m-write / $0.20 cache-read per MTok).
 
 ### Drift and new artifacts
 
 - **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+  - none
 - **Deviations from spec:**
-  - [list]
+  - none. Mutant 4 was run as plain `<=` / `>=` (as the patch pass did); its `total_cmp` form is M6, recorded as equivalent residue.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - optional: rewrap the two long lines (findings 1 and 2) at ship or in the next change to those files.
+  - optional: add `src/compare.rs` to DEC-006's `affected_scope` (finding 3).
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — Nothing material. Mutant 4's wording ("`<=` and `>=`") still reads two ways; I ran both forms and recorded the `total_cmp` one as equivalent.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No. DEC-006 was listed; only its `affected_scope` misses `src/compare.rs`, so the audit tool cannot find it on its own.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Wait on background jobs with a single until-loop from the start instead of fixed sleeps.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — none
