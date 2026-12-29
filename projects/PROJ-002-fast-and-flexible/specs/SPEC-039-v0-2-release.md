@@ -90,11 +90,12 @@ cost:
 ## Context
 
 The last spec of STAGE-008 and of PROJ-002. Every v0.2 feature has shipped (SPEC-028 to SPEC-038,
-PATCH-002 to PATCH-004). `src/` and the fuzz targets last changed at the SPEC-038 merge,
-`98b747c` (2026-12-28), so a 24-hour run on that commit or a later one with the same `src/` and
-`fuzz/` tests the code being released. The crate is `0.1.0` on crates.io (tag `v0.1.0` at
-`73375c9`). The `[Unreleased]` CHANGELOG section holds the v0.2 entries as each spec wrote them,
-with spec ids and one contributor-process entry.
+PATCH-002 to PATCH-005). `src/` last changed at the PATCH-005 merge, `de70479` (2026-12-28), and
+the fuzz targets at the SPEC-038 merge, `98b747c`, so a 24-hour run on `de70479` or a later commit
+with the same `src/` and `fuzz/` tests the code being released. The first full run (52396250210,
+on `98b747c`) found the `compare` symmetry bug PATCH-005 fixed, so it is not the evidence. The
+crate is `0.1.0` on crates.io (tag `v0.1.0` at `73375c9`). The `[Unreleased]` CHANGELOG section
+holds the v0.2 entries as each spec wrote them, with spec ids and one contributor-process entry.
 
 This is a release spec, shipped in two phases like SPEC-026:
 - **Phase 1, reversible (this spec's build PR):** the version, docs, changelog, evidence and one
