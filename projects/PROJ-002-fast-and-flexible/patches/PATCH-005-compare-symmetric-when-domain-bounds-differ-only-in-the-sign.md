@@ -13,6 +13,8 @@ task:
   type: patch                      # epic | story | task | bug | chore | patch
   cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
+  verify_verdict: approved
+  verify_rounds: [approved]
   priority: medium
   complexity: S                    # S | M  (an L fix is probably a spec, not a patch)
 
@@ -44,6 +46,16 @@ cost:
       duration_minutes: 13
       recorded_at: 2026-12-28
       notes: "re-summed by the orchestrator from the builder transcript (24 message ids, largest output_tokens each: input 50, cache creation 106,275 (all 5m), cache read 2,126,915, output 10,755) at claude-sonnet-5-5 list rates; duration from the harness (753,526 ms; the handback said about 35). Pushed at 678d164."
+    - cycle: verify
+      handoff: HANDOFF-111
+      agent: claude-opus-5-5
+      interface: claude-code
+      basis: transcript
+      tokens_total: 4870656
+      estimated_usd: 2.14
+      duration_minutes: 15
+      recorded_at: 2026-12-28
+      notes: "re-summed by the orchestrator from the verifier transcript (43 message ids: input 86, cache creation 139,707 (all 5m), cache read 4,705,742, output 25,121) at claude-opus-5-5 list rates; duration from the harness (923,801 ms). The handback's 4,449,960 was a floor taken before its commit. Verdict APPROVED at b27bc96 (code at 678d164); 11 mutants, one equivalent residue (total_cmp is_le/is_ge); two line-wrap nits, no rework."
   totals:
     tokens_total: 0
     estimated_usd: 0
