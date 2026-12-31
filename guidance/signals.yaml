@@ -572,9 +572,9 @@ signals:
     status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-16
-    last_touched: 2026-12-27
+    last_touched: 2026-12-31
     raised_by: claude
-    notes: "N=1. Candidate addition to the release spec template: list every Cargo.lock in the repository under the version bump, and read the CHANGELOG preamble as published text. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (No release in STAGE-006; STAGE-008 has the release.) Stage-close STAGE-007 2026-12-27: watch at N=1: STAGE-008's release spec is the next case; carry it into that spec's design. Carried to the STAGE-008 close."
+    notes: "N=1. Candidate addition to the release spec template: list every Cargo.lock in the repository under the version bump, and read the CHANGELOG preamble as published text. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (No release in STAGE-006; STAGE-008 has the release.) Stage-close STAGE-007 2026-12-27: watch at N=1: STAGE-008's release spec is the next case; carry it into that spec's design. Carried to the STAGE-008 close. (Applied: SPEC-039 listed all three lockfiles and added package_version_check to the package gate, which fails when one is behind; no defect, still N=1.)"
 
   # --- SPEC-028 ship (PROJ-002, STAGE-005) ------------------------------------
   - id: general-claim-one-member-test
@@ -823,3 +823,25 @@ signals:
     last_touched: 2026-12-28
     raised_by: claude
     notes: "N=1, no defect in code. Candidate: the spec template's API section, or the design checklist, says a new error type follows src/error.rs (Display and core::error::Error, with source where it wraps another error)."
+  - id: release-template-cut-gaps
+    type: process-debt
+    summary: "The release spec's steps for the user do not check that the build PR is merged and that main carries the new version, so running them early pushes the release tag on the old code; its semver command also skips every check once the version is bumped, unless --release-type minor is given."
+    evidence: "SPEC-039: the cut steps were run while PR #185 was open; the publish had nothing new to send and v0.2.0 was pushed on 6620b27 (version 0.1.0). The release tags ruleset blocks moving a v* tag, so the user had to turn it off to replace the tag. cargo semver-checks --baseline-rev v0.1.0 at 0.2.0 reported 0 checks, 260 skip (HANDOFF-109, HANDOFF-112)."
+    bar: null
+    status: open
+    disposition_at: project-close
+    first_flagged: 2026-12-31
+    last_touched: 2026-12-31
+    raised_by: claude
+    notes: "Candidate edit to projects/_templates/release-spec.md: the cut stops unless Cargo.toml on main says the new version, publishes before tagging, and tags the published commit by its full id; the semver line carries --release-type minor for a 0.x minor bump."
+  - id: apply-fuzz-tiled-share
+    type: process-debt
+    summary: "The apply fuzz target's tiled inputs are 26% to 32% of its runs and 97% of its time, so 24 hours of apply is far less search than it was for v0.1."
+    evidence: "SPEC-039 verify (HANDOFF-112): 3,517,356 runs in the v0.2 24-hour run against about 1.2 billion in v0.1; with the tiled mode off the target runs about 14 times faster; coverage was still rising in the last chunk. Stated in docs/fuzzing.md."
+    bar: null
+    status: open
+    disposition_at: project-close
+    first_flagged: 2026-12-31
+    last_touched: 2026-12-31
+    raised_by: claude
+    notes: "Make tiled inputs rarer or give them their own target before the next 24-hour run. The integer paths are also checked on every u8 input and every u16 value for 58 tables, so this did not block 0.2.0."
