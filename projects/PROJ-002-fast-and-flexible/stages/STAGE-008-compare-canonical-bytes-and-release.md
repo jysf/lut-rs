@@ -5,7 +5,7 @@
 
 stage:
   id: STAGE-008                     # stable, zero-padded, continuous across the repo
-  status: active                    # proposed | active | shipped | cancelled | on_hold
+  status: shipped                   # proposed | active | shipped | cancelled | on_hold
   priority: high                    # critical | high | medium | low
   target_complete: null             # optional: YYYY-MM-DD
 
@@ -15,7 +15,7 @@ repo:
   id: lut-rs
 
 created_at: 2026-12-27
-shipped_at: null
+shipped_at: 2026-12-31
 
 # What part of the project's value thesis this stage advances.
 # If you can't articulate value_contribution, the stage may be
@@ -48,7 +48,12 @@ value_contribution:
 # that is a division you cannot observe, so any per-spec number is invented.
 # Warn-only, never a gate. A null here is honest; a guess is not. (DEC-013 §5)
 orchestration_cost:
-  sessions: []                      # - tokens_total: N
+  sessions:
+    - tokens_total: 100469582
+      estimated_usd: 49.24
+      recorded_at: 2026-12-31
+      notes: "Orchestrator session, 2026-12-27 to 2026-12-31: the main transcript after the STAGE-007 close commit (505 message ids, each once at its largest output), claude-opus-5-5 (427 ids, 86,225,761 tokens, $34.05) then claude-opus-5-6 (78 ids, 14,243,821 tokens, $15.19), each at its own list rates (the two are the same). Input 1,134, 1h cache write 2,806,426, cache read 97,295,825, output 366,197. Covers the STAGE-008 frame, the designs of SPEC-037 to SPEC-039 with their prototypes, PATCH-005's design and ship, the handoffs and ships, both 24-hour runs, the release checks and this close. A floor: taken during the close."
+                                    # - tokens_total: N
                                     #   estimated_usd: N
                                     #   recorded_at: YYYY-MM-DD
                                     #   notes: "framing + spec breakdown"
@@ -141,13 +146,37 @@ does not depend on it and can run in parallel. The release depends on both.
 *Filled in when status moves to shipped. Run Prompt 1d (Stage Ship) in
 FIRST_SESSION_PROMPTS.md to draft this.*
 
-- **Did we deliver the outcome in "What This Stage Is"?** <yes/no + notes>
-- **How many specs did it actually take?** <number vs. plan>
-- **How many outlines survived unchanged?** <n of m>
-- **What changed between starting and shipping?** <one sentence>
-- **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
-- **Signals dispositioned at this close?** (Prompt 1d step 7) Carried from the STAGE-007 close: the N=2 and N=1 watch signals listed there.
-  - <note what codified / what's still watch + its N>
+- **Did we deliver the outcome in "What This Stage Is"?** Yes. Each success criterion:
+  - **`compare`:** met (SPEC-038, corrected by PATCH-005). Maximum and p99 per channel and combined for any two bodies, zero on itself, every figure shown red on a doctored pair. `compare(a, b)` equals `compare(b, a)` bit for bit only since PATCH-005: two domain bounds that differed in the sign of zero broke it.
+  - **`canonical_bytes`:** met (SPEC-037). Format v1, its version byte and change policy are in DEC-016; `-0.0` is kept because it changes output bits; fuzz properties K1 to K4 hold.
+  - **Bit identity:** met. Both functions' digests are pinned on x86_64, aarch64 and wasm32.
+  - **Safety held:** met. No new `unsafe`, panic path or dependency; `CompareError` is typed. All eight fuzz targets ran 24 hours clean on the released code (run 52653359955). `apply` met the time but did far fewer runs than in v0.1 (signal `apply-fuzz-tiled-share`).
+  - **Release:** met. 0.2.0 was published on 2026-12-31 from `bcbaf0c`, and the checks on the published crate pass (SPEC-039, Cut Record).
+- **How many specs did it actually take?** Three, as planned, and one patch (PATCH-005).
+  - **Cost:** 43.7M tokens and $20.47 across the specs: SPEC-037 13.1M, SPEC-038 14.1M, SPEC-039 16.5M, against 85M estimated. PATCH-005 added 7.1M ($2.73). Orchestration added about 100.5M ($49.24).
+  - **Size:** all three were sized M and took M.
+  - **Verify:** SPEC-037 and SPEC-038 were approved in their first round. SPEC-039 got a punch list, text only, fixed without a second round. PATCH-005 took two rounds, both approved.
+- **How many outlines survived unchanged?** 3 of 3.
+- **What changed between starting and shipping?** The first 24-hour run found a `compare` bug that build and verify had missed, so the stage gained a patch and a second 24-hour run.
+- **Lessons that should update AGENTS.md, templates, or constraints?** Landed on the user's approval, 2026-12-31:
+  - **Design checklist line 15, "Zero has a sign":** a claim that a float result is exact, symmetric or bit for bit is probed on inputs with `-0.0`. Wherever a rule says smaller or larger, the property test includes a pair that differs only in a zero's sign, and its oracle is not written with the same comparison. [`signed-zero-in-exactness-claims`]
+  - **AGENTS.md section 6, "Long text goes through a file":** text a session must read or reuse whole goes to a file, read with the file tool; a shell output filter can shorten what a command prints. [`output-filter-truncates-reads`]
+  - **Release template, `projects/_templates/release-spec.md`:** the cut stops unless `Cargo.toml` on `main` has the new version, publishes before tagging, and tags the published commit by its full id; a semver check runs at the new version and must report a non-zero number of checks. [`release-template-cut-gaps`, a project-close signal, now done]
+- **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-31 (18).
+  - **Codified (N=3):** `signed-zero-in-exactness-claims` and `output-filter-truncates-reads`.
+  - **Dropped:** `release-bumps-sibling-lockfiles` (the `package` gate now checks it), `outputs-gate-side-files` and `spec-error-trait-pattern` (no defect; the gate or the builder caught each).
+  - **Watch, carried to the PROJ-002 close:**
+    - N=2: `order-mutants-first-round`, `red-case-both-sides`, `runner-cpu-not-pinned`, `nan-bits-differ-by-platform` and `identity-table-misses-layout-mutant`.
+    - N=1: `spec-test-names-mode`, `fuzz-limits-by-arithmetic`, `char-class-complement`, `grep-tab-bsd-vs-gnu`, `sampled-max-is-lower-bound`, `hosted-job-cap-includes-setup` and `single-target-selftest-misses-cross-target`.
+  - **Deferred with its trigger:** `compose-oracle-pairs`.
 - **Should any spec-level reflections be promoted to stage-level lessons?**
-  - <one-line items>
+  - The 24-hour run earned its place: it found the one code defect of the stage, after build, verify and the 10-minute CI runs had passed. A test oracle written from the same rule as the code shares its mistakes.
+  - Prototyping a design and running its mutants first (checklist line 13) gave SPEC-037 and SPEC-038 clean first rounds at about half their estimates.
+
+### Carried to the PROJ-002 close
+
+- `apply-fuzz-tiled-share`: make the tiled inputs rarer or give them their own target before the next 24-hour run.
+- Small tidies: C3 per cube and one unneeded `clone` in `fuzz/fuzz_targets/compose.rs` (SPEC-038); an exhaustive `Cube` destructure in `src/canonical.rs` (SPEC-037); `src/compare.rs` in DEC-006's `affected_scope`; the old model names in `.repo-context.yaml`'s `tier_map`.
+- CI bench paths for the `D1` and `Shaped` `u16` tables and the strided forms: to be discussed after the release (user decision 2026-12-27).
+- Apple bench runs on the user's two other Macs; not blocking.
+- The user adds two checks to the `main` ruleset's required checks: `gate fuzz (derived tables, 10 minutes each, then the memory bound)` (open since SPEC-031) and `gate agents (build and verify cold reads)` (open since SPEC-030). Neither was on the list on 2026-12-31.
