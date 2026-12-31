@@ -12,9 +12,10 @@ small, safe and exact rather than broad.
 The rules below are the whole promise; the crate does not claim more. The decision record is
 [DEC-006](https://github.com/jysf/lut-rs/blob/main/decisions/DEC-006-numeric-contract-and-determinism.md).
 
-- **Same bits everywhere.** Evaluation, applying and writing use only IEEE-754 basic operations
-  (`+ - * /`), comparisons and conversions. Output is bit-identical on x86_64, aarch64 and
-  wasm32, except the bits of a NaN result, which arises only from non-finite input.
+- **Same bits everywhere.** Evaluation, applying, writing, the derived tables, `compare` and
+  `canonical_bytes` use only IEEE-754 basic operations (`+ - * /`), comparisons and
+  conversions. Output is bit-identical on x86_64, aarch64 and wasm32, except the bits of a NaN
+  result, which arises only from non-finite input.
 - **Domain mapping.** An input is mapped to the table's domain and clamped to [0, 1]; NaN maps to 0.
 - **Grid nodes.** The result at a grid node is exact only where the scaled coordinate
   `s = t * (N - 1)` computes to an integer; otherwise it is within a bound that the crate's
@@ -23,6 +24,10 @@ The rules below are the whole promise; the crate does not claim more. The decisi
   half up and saturating, bit for bit.
 - **Strength.** A strength of 0 leaves the pixel untouched, and a strength of 1 writes the LUT's
   output as it is, bit for bit. Strength is clamped to [0, 1], and NaN counts as 0.
+- **Derived tables.** `resample` to another size and `compose` are a bake of evaluation at the
+  new nodes: each entry equals evaluation at its node, bit for bit (for `compose`, of the two
+  cubes in turn). At the table's own size `resample` returns a copy. `lut_from_hald` keeps every
+  pixel's bits.
 
 ## Encoding note
 
@@ -55,11 +60,24 @@ numeric range the table covers, and the encoding says what those numbers mean.
 - **Build tables** with `Lut1d` / `Lut3d`: `identity`, `bake` (sample a closure over a
   `Domain`) and `from_table` (take ownership of an existing table). Construction validates
   size, length and finiteness.
+- **Derive tables** from what you have:
+  - `Lut3d::resample` gives the same look at a new size; at `size = k (N - 1) + 1` with `k` from
+    2 to 4, up to 129, the result matches the source within `128 * f32::EPSILON * max|entry|`.
+  - `compose` bakes two cubes in sequence into one 3D table; OpenColorIO's chained bake agrees
+    at the nodes within 1e-6 on 11 pairs, and between nodes the difference depends on the looks
+    (measured from under 4e-7 for affine pairs to 0.97 for a wide-range shaper).
+  - `lut_from_hald` builds a table from a decoded Hald CLUT image (errors: `HaldError`); on
+    16-bit images, results agree with ffmpeg's `haldclut` within one code at the levels tested.
 - **Evaluate** a 1D table, a 3D table with `Interp::Trilinear` or `Interp::Tetrahedral`, or
   a whole `Cube` (shaper, then 3D table).
 - **Apply** a cube to an interleaved pixel buffer in place with `Cube::apply_f32`, `apply_u16`
   and `apply_u8` (RGB, RGBA or BGRA, alpha untouched), or a buffer with padded rows with the
-  `_strided` forms, with a uniform or per-pixel `Strength` blend. The integer paths equal the `f32` path, then rounding.
+  `_strided` forms (with `Rows`), with a uniform or per-pixel `Strength` blend. The integer paths
+  equal the `f32` path, then rounding.
+- **Faster integer paths.** `apply_u8` reads tables built once per call, and `apply_u16` does the
+  same for some tables on large buffers, with the same output bits. `apply_u16` with a 1D table
+  measured 1.8 to 7.0 times faster on an Apple M4 Pro, an AMD EPYC and a Neoverse-N2
+  ([`docs/benchmarks.md`](docs/benchmarks.md)).
 - **Export for the GPU** with `Lut3d::to_rgba_f32`, `to_rgba_f16_bits` and
   `to_rgba_f16_bits_saturating`, with the addressing formulas and the parity tolerance
   documented.
@@ -69,14 +87,15 @@ numeric range the table covers, and the encoding says what those numbers mean.
   converts between colour encodings.
 - **Hash a look** with `Cube::canonical_bytes`: one versioned byte string per look (the table,
   the encoding and the video-range flags; not the title, comments, unknown keywords or dialect),
-  so a cache or asset pipeline can key LUTs by content. The caller hashes the bytes; the format
-  is fixed by [DEC-016](decisions/DEC-016-canonical-bytes-format-v1.md).
-- **Compare two LUTs** with `compare`: the maximum and p99 difference, per channel and combined, over
-  a dense grid (68 samples per axis by default, chosen so the grid does not land on the nodes of
-  common table sizes), in the tables' own encoding, the same bits on every target. It is zero for a
-  cube against itself and the same in either order, so a resampled, composed or re-exported table
-  can be gated on it.
-- **Checked.** Each of the five fuzz targets ran 24 hours clean
+  so a cache or asset pipeline can key LUTs by content. The caller hashes the bytes; the format is
+  versioned (`Cube::CANONICAL_VERSION`) and fixed by
+  [DEC-016](decisions/DEC-016-canonical-bytes-format-v1.md).
+- **Compare two LUTs** with `compare` (`CompareOptions`, `Comparison`, `CompareError`): the
+  maximum and p99 difference, per channel and combined, over a dense grid (68 samples per axis by
+  default, chosen so the grid does not land on the nodes of common table sizes), in the tables'
+  own encoding, the same bits on every target. It is zero for a cube against itself and the same
+  in either order, so a resampled, composed or re-exported table can be gated on it.
+- **Checked.** All eight fuzz targets ran 24 hours clean
   ([`docs/fuzzing.md`](docs/fuzzing.md)); results agree with OpenColorIO and ffmpeg on the test
   corpus; benchmarks run in CI, with throughput recorded per CPU
   ([`docs/benchmarks.md`](docs/benchmarks.md)).

@@ -6,10 +6,10 @@
 //! The rules below are the whole promise; the crate does not claim more. The decision record is
 //! [DEC-006](https://github.com/jysf/lut-rs/blob/main/decisions/DEC-006-numeric-contract-and-determinism.md).
 //!
-//! - **Same bits everywhere.** Evaluation, applying and writing use only IEEE-754 basic
-//!   operations (`+ - * /`), comparisons and conversions. Output is bit-identical on x86_64,
-//!   aarch64 and wasm32, except the bits of a NaN result, which arises only from non-finite
-//!   input.
+//! - **Same bits everywhere.** Evaluation, applying, writing, the derived tables, [`compare()`]
+//!   and [`Cube::canonical_bytes`] use only IEEE-754 basic operations (`+ - * /`), comparisons
+//!   and conversions. Output is bit-identical on x86_64, aarch64 and wasm32, except the bits of
+//!   a NaN result, which arises only from non-finite input.
 //! - **Domain mapping.** An input is mapped to the table's domain and clamped to \[0, 1\]; NaN
 //!   maps to 0.
 //! - **Grid nodes.** The result at a grid node is exact only where the scaled coordinate
@@ -19,6 +19,10 @@
 //!   `v / max`, then rounding half up and saturating, bit for bit.
 //! - **Strength.** A [`Strength`] of 0 leaves the pixel untouched, and a strength of 1 writes
 //!   the LUT's output as it is, bit for bit. Strength is clamped to \[0, 1\], and NaN counts as 0.
+//! - **Derived tables.** [`Lut3d::resample`] to another size and [`compose()`] are a bake of
+//!   evaluation at the new nodes: each entry equals evaluation at its node, bit for bit (for
+//!   `compose`, of the two cubes in turn). At the table's own size `resample` returns a copy.
+//!   [`lut_from_hald`] keeps every pixel's bits.
 //!
 //! # Encoding note
 //!
@@ -47,9 +51,20 @@
 //! - **Evaluate** a 1D table ([`Lut1d::eval`]), a 3D table trilinearly or tetrahedrally
 //!   ([`Lut3d::eval`] with [`Interp::Trilinear`] or [`Interp::Tetrahedral`]), or a whole [`Cube`],
 //!   its shaper and then its 3D table ([`Cube::eval`]).
+//! - **Derive** a 3D table: the same look at a new size ([`Lut3d::resample`]), two cubes in
+//!   sequence as one table ([`compose()`]), or a table from a decoded Hald CLUT image
+//!   ([`lut_from_hald`], [`HaldError`]).
 //! - **Apply** a cube to an interleaved buffer in place, with RGB, RGBA or BGRA layouts, alpha
 //!   untouched, and a uniform or per-pixel [`Strength`]: [`Cube::apply_f32`], [`Cube::apply_u16`]
-//!   and [`Cube::apply_u8`].
+//!   and [`Cube::apply_u8`]. A buffer with padded rows takes the strided forms
+//!   ([`Cube::apply_f32_strided`], [`Cube::apply_u16_strided`], [`Cube::apply_u8_strided`], with
+//!   [`Rows`]). `apply_u8` reads tables built once per call, and `apply_u16` does the same for
+//!   some tables on large buffers, with the same output bits.
+//! - **Compare** two cubes with [`compare()`] ([`CompareOptions`], [`Comparison`],
+//!   [`CompareError`]): the maximum and p99 difference over a grid of sample points.
+//! - **Hash a look** with [`Cube::canonical_bytes`]: one byte string per look, versioned by
+//!   [`Cube::CANONICAL_VERSION`], in the format fixed by
+//!   [DEC-016](https://github.com/jysf/lut-rs/blob/main/decisions/DEC-016-canonical-bytes-format-v1.md).
 //! - **Export for the GPU.** A 3D table exports as RGBA `f32` or binary16 bits
 //!   ([`Lut3d::to_rgba_f32`], [`Lut3d::to_rgba_f16_bits`] with its [`F16Overflow`] error, and
 //!   [`Lut3d::to_rgba_f16_bits_saturating`]), with the addressing and the parity tolerance
