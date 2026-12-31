@@ -293,7 +293,8 @@ and `fuzz/src/` except comment lines (an acceptance criterion).
   - `package-lock-version`: `fuzz/Cargo.lock`'s `lut-rs` line set to `0.0.9`; expects
     `package: fuzz/Cargo.lock pins lut-rs 0\.0\.9`;
   - `package-readme-version`: the last README install line (`features = ["std"]`, line 102 at
-    design) set to `"0.0"`; expects `package: README\.md:102 says lut-rs 0\.0`;
+    design) set to `"0.0"`; expects `package: README\.md:[0-9]+ says lut-rs 0\.0` (any line number,
+    so an edit above the install lines does not break it);
   - `package-changelog-version`: the `## [V]` heading renamed `## [V-rc]`; expects
     `package: CHANGELOG\.md has no heading for`.
   The existing `package-include-control` stays the control; its expected line is unchanged.
@@ -334,7 +335,8 @@ and `fuzz/src/` except comment lines (an acceptance criterion).
 - [ ] **Version check:** `./ci/gates.sh package` passes and prints the version line with 3 lockfiles.
   The three new self-test cases are red for their own causes (run singly, see Notes) and the CI
   `gates self-test` job passes.
-- [ ] **Semver:** `cargo semver-checks --baseline-rev v0.1.0` on the build head: no major check
+- [ ] **Semver:** `cargo semver-checks --baseline-rev v0.1.0 --release-type minor` on the build head
+  (without the flag, 0.1 to 0.2 counts as major and every check is skipped): no major check
   fails. Its summary line goes in the handback.
 - [ ] **Docs:** `./ci/gates.sh docs` passes. The crate docs and README name every v0.2 public item
   listed in Outputs; grep each stale line under "Verified at design time" and record the grep
@@ -472,8 +474,9 @@ git tag -a v0.2.0 -m "lut-rs 0.2.0"
 git push origin v0.2.0
 ```
 
-If the publish date differs from the changelog's, the ship PR corrects the heading. Then tell the
-orchestrator, and ship runs the `[cut]` checks.
+The CHANGELOG is in the package, so its heading must carry the publish date before the publish. If
+the date has changed, correct it in a commit on `main` first and publish that commit. After the
+publish, tell the orchestrator, and ship runs the `[cut]` checks.
 
 ## Non-Goals
 

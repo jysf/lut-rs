@@ -14,7 +14,7 @@ licences); `guidance/toolchain-brief.md` has the toolchain facts for a cold buil
 | `parse_structured` | files from a hand-written generator into the parser |
 | `parse_write_parse` | parse, write, parse again; the written text and the second parse must agree |
 | `eval` | a parsed LUT evaluated at generated points |
-| `apply` | a parsed 3D LUT applied to generated pixels, checked against a reference path |
+| `apply` | a parsed LUT, or a built 1D, 3D or shaped table, applied to generated pixels and checked against a reference path; some inputs also run a tiled mode (262,144 pixels, to reach the `u16` table path) or a strided mode (padded rows) |
 | `resample` | a built 3D table (size 2 to 5) resampled to a size the target picks from 0, 1, 257 or 2 to 17; every entry must be `eval` at its node, errors exact, the own size a copy (SPEC-031) |
 | `compose` | two built cubes (each a 1D, 3D or shaped body), composed to a size the target picks from 0, 1, 257 or 2 to 17; every entry must be sequential evaluation at its node, errors exact (SPEC-032) |
 | `lut_from_hald` | a level (0 to 17, 255, 256 or 65535), a pixel count (exact `level^6` up to level 7, one fewer or more, 0, or 0 to 4,096) and little-endian `f32` pixel values; errors must be exact, and on `Ok` every entry must be its pixel's bits. Levels 8 to 16 appear with wrong counts only, under `-malloc_limit_mb=2`, so an implementation that allocates before the count check crashes (SPEC-033) |
@@ -130,6 +130,11 @@ GitHub keeps a run's logs and artifacts for a limited time (90 days by default),
 - **Commit:** `6620b27` (main; since this commit `src/` changed only in doc comments, and the fuzz targets not at all).
 - **When:** 2026-12-30 01:18 UTC to 2026-12-31 01:33 UTC. All 40 chunk jobs and the summary passed.
 - An earlier run found a symmetry bug in `compare`, which was fixed before this run.
+- **`apply` did far fewer runs than in the v0.1 run:** 3,517,356 against 1,227,478,164, in the same time.
+  The tiled mode added for the faster `u16` path applies a table to 262,144 pixels, and the fuzzer favours
+  those inputs: measured on an Apple M4 Pro, they are 26% to 32% of runs and 97% of the time. The 24 hours
+  are met, but they cover much less search for this target than in v0.1. The integer paths are also checked
+  exhaustively in CI: every `u8` RGB input and every `u16` value, for all 58 corpus tables.
 - **Summary**, copied from the `summary` job:
 
 ```text
