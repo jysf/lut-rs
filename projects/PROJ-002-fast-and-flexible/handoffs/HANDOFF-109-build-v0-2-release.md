@@ -50,13 +50,13 @@ handback:
   agent: claude-sonnet-5-6
   verdict: null
   basis: transcript
-  tokens_total: null
-  estimated_usd: null
-  duration_minutes: 260
+  tokens_total: 9539177
+  estimated_usd: 3.63
+  duration_minutes: 254
   branch: release/v0.2.0
   pr: null
   completed_at: 2026-12-30
-  notes: "tokens_total left null for the orchestrator to re-sum from the transcript; duration is wall clock including CI waits. PR not opened. Deviations are listed in the Handback section; the main one is that cargo semver-checks needs --release-type minor at 0.2.0, or it skips every check."
+  notes: "re-summed by the orchestrator from the builder transcript (51 message ids: input 108, cache creation 895,423 (all 5m), cache read 8,590,206, output 53,440), priced at claude-sonnet-5-5 list rates (claude-sonnet-5-6 ran; its own rates were not checked); duration from the harness (15,240,783 ms), wall clock including CI waits. PR not opened. Deviations are listed in the Handback section; the main one is that cargo semver-checks needs --release-type minor at 0.2.0, or it skips every check."
 ---
 
 # HANDOFF-109: v0.2 release (build)

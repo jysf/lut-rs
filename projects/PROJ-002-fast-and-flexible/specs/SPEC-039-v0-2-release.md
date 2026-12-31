@@ -79,10 +79,20 @@ cost:
       duration_minutes: null
       recorded_at: 2026-12-28
       notes: "orchestrator design session, main-loop, not separately metered (probes on a scratch copy of main at 98b747c: cargo-semver-checks against v0.1.0 green and shown red on a planted removal, the 0.2.0 bump of the three lockfiles, the package list and the dry run, the crate docs and README read for every v0.2 function and stale line)."
+    - cycle: build
+      handoff: HANDOFF-109
+      agent: claude-sonnet-5-6
+      interface: claude-code
+      basis: transcript
+      tokens_total: 9539177
+      estimated_usd: 3.63
+      duration_minutes: 254
+      recorded_at: 2026-12-30
+      notes: "re-summed by the orchestrator from the builder transcript (51 message ids: input 108, cache creation 895,423 (all 5m), cache read 8,590,206, output 53,440), priced at claude-sonnet-5-5 list rates (claude-sonnet-5-6 ran; its own rates were not checked); duration from the harness (15,240,783 ms), wall clock including CI waits. PR not opened. Deviations are listed in the Handback section; the main one is that cargo semver-checks needs --release-type minor at 0.2.0, or it skips every check."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 1
+    tokens_total: 9539177
+    estimated_usd: 3.63
+    session_count: 2
 ---
 
 # SPEC-039: v0.2 release
