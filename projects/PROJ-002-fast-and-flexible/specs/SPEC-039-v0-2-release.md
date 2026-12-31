@@ -445,7 +445,10 @@ user publishes.
 
 `cargo publish --dry-run --locked` on the clean tree at `c41590e` (no `--allow-dirty`): "Packaged 36
 files, 395.1KiB (105.2KiB compressed)", "Verifying", "Compiling lut-rs v0.2.0", "Uploading",
-"warning: aborting upload due to dry run".
+"warning: aborting upload due to dry run". Repeated on a clean clone at `eb9c85f`, after the verify's
+CHANGELOG fixes: "Packaged 36 files, 394.0KiB (104.7KiB compressed)", the same last line. The files
+changed since `c41590e` are the CHANGELOG, `docs/fuzzing.md`, one self-test pattern and project files;
+the pull request's CI runs cover them.
 
 ## Success Criteria Evidence
 
