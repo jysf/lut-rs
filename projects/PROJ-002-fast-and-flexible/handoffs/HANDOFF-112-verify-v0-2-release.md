@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: verifier             # implementer | verifier
   created_at: 2026-12-30
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-039
@@ -46,18 +46,18 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
+  status: completed                # completed | blocked | rejected
+  agent: claude-opus-5-6           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
+  verdict: punch-list              # verify handoffs: approved | punch-list | rejected
+  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 50
+  branch: release/v0.2.0
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-30         # YYYY-MM-DD
+  notes: "tokens_total left null for the orchestrator to re-sum from the transcript, as the handoff asks. Judged at be548ad (packaged files, gates and docs as at c41590e). The punch list is text only; no code finding."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -157,54 +157,152 @@ If you cannot complete the task:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
-
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `release/v0.2.0`, no PR.
+- **Completed at:** 2026-12-30
+- **Verdict:** ⚠ PUNCH LIST at `be548ad`. The code, version, package and evidence are sound. Two text
+  changes to `CHANGELOG.md` should land before the publish, because the file is in the package and
+  cannot be changed afterwards. Nothing found needs a change in `src/` or `fuzz/`, or another 24-hour run.
+- **All acceptance criteria met?** Yes for what can be checked before the pull request, with the
+  qualifications in the table.
+
+### Punch list
+
+| # | Where | Finding | Before the publish? |
+|---|---|---|---|
+| 1 | `CHANGELOG.md:39` | "shaped tables 1.4x to 1.6x on the M4 Pro and the EPYC" is not what was recorded. `docs/benchmarks.md:292` has 1.305 for `Shaped`, trilinear, on the EPYC (1.41 on the M4 Pro), so the range is 1.3x to 1.6x. Reproduce: `sed -n 288,294p docs/benchmarks.md`. (The Neoverse-N2 row is 0.800 and 0.865, so "0.8x" is better as "0.8x to 0.9x".) | **Yes**, packaged |
+| 2 | `CHANGELOG.md:45-49` | Five of the six `Fixed` entries (oracle lists, licence check, release checks, two on the benchmark gate) are about this repository's checks. A crate user reads `Fixed` as defects in the crate, and none of these was in it. Remove them. Keep line 44 (finite output up to `1e37`), without its clause on the `eval` fuzz target. | **Yes**, packaged |
+| 3 | `docs/fuzzing.md:127-144` | The v0.2 section does not say that `apply` did 349 times fewer runs than in v0.1, or why. Add two sentences (figures below). | No, not packaged; best in the same change, since the README and CHANGELOG claim rests on it |
+| 4 | `ci/gates-selftest.sh:638` | `package-readme-version` expects `README\.md:121`, so any line added above the install lines fails CI. Shown: three lines added at the top of the README fail the case with the check correct. `README\.md:[0-9]+ says lut-rs 0\.0` passes there and still fails against a check that reads only the first match. | No; needed first if the README is edited above line 121 |
+| 5 | `docs/fuzzing.md:17` | The `apply` row says "a parsed 3D LUT applied to generated pixels". The target also builds 1D, 3D and shaped tables and has a tiled and a strided mode. | No |
+| 6 | `CHANGELOG.md:7` | The date is 2026-12-30. The spec corrects a different publish date at ship, but the packaged copy would keep the old one. If the publish is on another day, change the date in the commit that is published. | Only if the day differs |
+
+### Acceptance criteria
+
+| Criterion | Result |
+|---|---|
+| 24-hour run | Pass. Run 52653359955 on `main` at `6620b27`, 41 of 41 jobs green; the eight lines in `docs/fuzzing.md` equal those in job 163704534133. `git diff 6620b27 HEAD -- src/ fuzz/fuzz_targets/ fuzz/src/` has only `//!` lines. Chunk jobs took 4 h 49 m to 4 h 55 m |
+| Version check | Pass. The gate prints the version line with 3 lockfiles; the control and the three cases pass singly, each for its own cause; CI self-test job 163773232364: 91 passed, 0 failed, 0 skipped |
+| Semver | Pass with `--release-type minor`: "202 checks: 202 pass, 58 skip". As written in the spec: "0 checks: 0 pass, 260 skip" |
+| Docs | Pass. The `docs` gate is green; no stale string left; every v0.2 item in Outputs is named in the crate docs, and in the README (the strided forms there as "`_strided` forms"); every speed figure names a CPU; one figure is wrong (item 1) |
+| Only comment changes in `src/` | Pass against `origin/main` (`6620b27`) |
+| Dry run | Pass on a clean clone of `be548ad`, no `--allow-dirty`: "Packaged 36 files, 395.1KiB (105.2KiB compressed)", "aborting upload due to dry run". `sha1` equals `HEAD`, no `dirty` key, and the list equals `ci/package-files.txt` |
+| Clean consumer | Pass from the package built at `be548ad`: the README example; `compare` of a cube and its `resample`, `canonical_bytes` 59,007 bytes; the `no_std` lib on `thumbv7m-none-eabi` and `wasm32-unknown-unknown` |
+| Evidence table | Pass. Every cited job was opened and shows what its row says. One limit: the `bench` jobs compare with the parent commit, whose `src/` is the same, so they show the gate passing and not the speed-up; the row says so |
+| Pre-flight | Pass. The `[now]` items hold at `be548ad`; the `[cut]` items have commands |
+| Checks | `just gates` on a clean clone: exit 0, 2,990 passed, 0 failed, 34 ignored, tree clean. `just validate`, `just decisions-index --check` and `just cost-audit` pass. CI on a pull request is not checked, because there is none |
+
+### Semver
+
+Confirmed: at 0.2.0 the command as written skips every check, and it stays green with `Interp` made
+`pub(crate)`. With `--release-type minor` that removal is red (`enum_missing`), and so is
+`Lut3d::to_rgba_f16_bits_saturating` made `pub(crate)` (`inherent_method_missing`). It is also clean
+against the 0.1.0 published on crates.io. `git diff v0.1.0 HEAD -- src/` removes no public item, and
+the two new `ApplyError` variants are on a `#[non_exhaustive]` enum. The CHANGELOG sentence is fair:
+it is true of the run that checks something. Someone repeating it needs `--release-type minor`.
+
+### The version check: mutants
+
+Twenty mutants of `package_version_check`, run on the control, the three cases and 21 more inputs. The
+check itself gave the right answer on every stale lockfile (each of three), each of the three README
+lines, a missing `lut-rs` entry, a README with no install line, and headings with no date, "Unreleased"
+or trailing text.
+
+- **Killed by the control or the three cases (10):** `fuzz/Cargo.lock` dropped; first `version =` line
+  of a lockfile; first README match only; plain README form only; major version only compared; each
+  of the three `bad=1` removed; final return removed; `X.Y` replaced by the full version.
+- **Survive the self-test (10), accepted:** root or `bench/` lockfile dropped (`--locked` in the
+  `package` and `bench` gates fails on each, shown); last README match only; table README form only;
+  no-install-line test removed; lockfile name matched by prefix; heading date, end anchor, start
+  anchor or escaped dots removed. The shipped check has none of these faults; the self-test would not
+  notice one introduced later.
+- **Forms the check does not read, none in the README today:** `lut-rs="0.1"`, an indented line,
+  `version` not the first key, `[dependencies.lut-rs]`, `cargo add lut-rs@0.1`. It also accepts an
+  impossible date and a heading below an older one. Accepted.
+
+### Text against contract
+
+Each sentence of the "Derived tables" bullet holds, by reading `resample`, `compose` and
+`lut_from_hald` against DEC-006 and by running it from the packaged crate: `resample` 17 to 33 equals
+`eval` at every node; at its own size (14) it is a copy, where a re-bake would change 378 of 2,744
+entries; `compose` at the first table's size equals the two cubes in turn at every node; a level 2 Hald
+keeps every bit, `-0.0` included. "Same bits everywhere" and the README's copy match DEC-006. The other
+figures agree with `docs/benchmarks.md`, `docs/api-contract.md` or the oracle logs (39 `resample` files,
+11 `compose` pairs, 120 Hald comparisons). "92 to 137 MP/s" for `apply_u8` is the builder's
+run; the table in `docs/benchmarks.md` has 133.8 and 134.9 from the independent one. Accepted as "about".
+
+### The `apply` fuzz target
+
+**Measured in CI (x86_64, 10-minute job, same flags):** 3,262,547 runs at `d5e47ba`, the merge just
+before the tiled mode; 17,001 to 23,649 in six runs since (23,649 on `c41590e`).
+
+**Measured on an Apple M4 Pro, 600 s each, gate flags, other work running:**
+
+| Build | Runs | Runs a second |
+|---|---|---|
+| as released, two seeds | 53,060 and 46,013 | 88 and 77 |
+| tiled mode off, two seeds | 683,610 and 739,230 | 1,137 and 1,230 |
+| tiled and strided modes off | 9,675,400 | 16,099 |
+
+So the tiled mode is the cause, and the strided mode costs a further factor of about 14. A copy with
+counters, two seeds, 2,220 s each, gives the mix. It is not one input in 16: libFuzzer keeps and mutates
+the inputs that reach new code, so tiled inputs are 26% to 32% of runs and 97% of the time.
+
+| Mode | Share of runs | Of the 3,517,356 runs in 24 hours (inferred) |
+|---|---|---|
+| no cube built, returns at once | 42% to 44% | about 1.5 million |
+| ordinary only | 12% to 16% | 0.4 to 0.55 million |
+| tiled | 26% to 32% | 0.9 to 1.1 million, about 0.4 million on 1D tables |
+| strided | 14% to 15% | about 0.5 million |
+
+The last column assumes the CI mix equals the local one. The CI corpus was not downloaded, so that is
+not checked. Off Apple targets only 1D tables take the `u16` table path, so on the CI runner only those
+0.4 million tiled runs reached it. The ordinary checks also run on every tiled and strided input, so they ran about 2 million times.
+
+**Coverage:** in v0.1 `apply` coverage was flat (1,861) from the end of chunk 1. In v0.2 it still
+rose in chunk 5 (2,489 to 2,490, features 11,356 to 11,438), so the run had not levelled off.
+
+**Judgement.** "24 hours clean" is true, and it meets DEC-010, which asks for time. It is much less
+search than the same words meant for v0.1: about one 10-minute job at the old speed. It does not
+block the release: the integer paths are also checked on all 2^24 `u8` inputs and all 65,536 `u16`
+values for 58 tables. This verify also ran the released `src/` with the tiled mode off
+(9.5 million runs, six seeds) and with both off (46.1 million, three seeds), all clean, on Apple
+aarch64 only. `docs/fuzzing.md` should state the difference (item 3); the README and CHANGELOG
+sentences can stay. After the release, make tiled inputs rarer or give them their own target.
+
+### Not checked
+
+- CI on a pull request, crates.io and docs.rs for 0.2.0: they do not exist yet.
+- The 24-hour run's own mix of modes, and any fuzz rate on x86_64 beyond the CI logs.
+- The speed figures were compared with their records, not measured again.
+- `cargo semver-checks --baseline-rev` failed in a scratch clone because of this session's
+  `GIT_CEILING_DIRECTORIES`; it ran in the worktree, and against an archive of `v0.1.0` in the clone.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator re-sums it from the transcript.
+- **Estimated USD:** null
+- **Duration (minutes):** 50, wall clock, mostly fuzz runs
+- **Source of the number:** none available in the session
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
-- **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+- **New decisions emitted:** none.
+- **Deviations from spec:** none in verify. The builder's deviations are recorded in HANDOFF-109 and hold.
+- **Follow-up work identified:** a cheaper tiled mode for `apply`; `--release-type minor` in the release
+  template; self-test cases for the root and `bench/` lockfiles and for the first README line.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — "About one input in 16" for the tiled mode describes the bytes, not what the fuzzer runs.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Start the fuzz measurements first; they set the length of the session.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — fidelity
