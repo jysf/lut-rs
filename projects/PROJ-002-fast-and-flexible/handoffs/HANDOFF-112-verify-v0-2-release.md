@@ -51,14 +51,14 @@ handback:
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list              # verify handoffs: approved | punch-list | rejected
   basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 50
+  tokens_total: 6987548               # REAL combined count — what cost-audit reads
+  estimated_usd: 8.72              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 48
   branch: release/v0.2.0
   pr: null
   completed_at: 2026-12-30         # YYYY-MM-DD
-  notes: "tokens_total left null for the orchestrator to re-sum from the transcript, as the handoff asks. Judged at be548ad (packaged files, gates and docs as at c41590e). The punch list is text only; no code finding."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
-  synced_at: null                  # stamped by `just handback-sync` — do not edit
+  notes: "re-summed by the orchestrator from the verifier transcript (32 message ids: input 64, cache creation 1,321,549 (all 5m), cache read 5,616,643, output 49,292), priced at claude-opus-5-5 list rates (claude-opus-5-6 ran; its own rates were not checked); duration from the harness (2,904,071 ms). Judged at be548ad (packaged files, gates and docs as at c41590e). The punch list is text only; no code finding."  # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  synced_at: 2026-12-30
 ---
 
 # HANDOFF-112: <Task Title — same as the spec's title>
