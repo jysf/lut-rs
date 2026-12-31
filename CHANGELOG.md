@@ -4,7 +4,7 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-30
+## [0.2.0] - 2026-12-31
 
 The second release adds derived tables, strided buffers, a numeric comparison of two LUTs and a
 content hash form, and makes `apply_u8` and `apply_u16` faster with the same output bits. The new
