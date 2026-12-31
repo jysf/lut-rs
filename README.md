@@ -91,15 +91,15 @@ numeric range the table covers, and the encoding says what those numbers mean.
 
 ```toml
 [dependencies]
-lut-rs = "0.1"
+lut-rs = "0.2"
 ```
 
 The crate is `no_std + alloc` and has no dependencies. `default-features` is empty; the optional
 `std` feature only adds `extern crate std`:
 
 ```toml
-lut-rs = { version = "0.1", default-features = false }  # no_std + alloc, the default
-lut-rs = { version = "0.1", features = ["std"] }        # also links std
+lut-rs = { version = "0.2", default-features = false }  # no_std + alloc, the default
+lut-rs = { version = "0.2", features = ["std"] }        # also links std
 ```
 
 ## Usage
