@@ -1,6 +1,6 @@
 [package]
 name = "lut-rs"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 description = "A small, pure-Rust library for .cube colour lookup tables with documented, bit-identical numerics."
