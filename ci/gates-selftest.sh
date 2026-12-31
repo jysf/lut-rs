@@ -635,7 +635,7 @@ run_case package-readme-not-included package 'package: published but not named b
 run_case package-readme-key-removed package 'package: published but not named by include: README\.md' v_package_readme_key_removed
 run_control package-include-control package '^package: every published path is named by include$'
 run_case package-lock-version package 'package: fuzz/Cargo\.lock pins lut-rs 0\.0\.9' v_package_lock_version
-run_case package-readme-version package 'package: README\.md:102 says lut-rs 0\.0' v_package_readme_version
+run_case package-readme-version package 'package: README\.md:121 says lut-rs 0\.0' v_package_readme_version
 run_case package-changelog-version package 'package: CHANGELOG\.md has no heading for' v_package_changelog_version
 run_package_checkout_untouched
 run_case docs-relative-link docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: docs/benchmarks\.md' v_docs_relative_link
