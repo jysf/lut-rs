@@ -1,7 +1,7 @@
 ---
 project:
   id: PROJ-002
-  status: active
+  status: shipped
   activity: design
   priority: high
   target_ship: null
@@ -10,8 +10,8 @@ repo:
   id: lut-rs
 
 created_at: 2026-12-16
-shipped_at: null
-closed_reason: null
+shipped_at: 2026-12-31
+closed_reason: shipped
 
 value:
   thesis: >-
@@ -38,16 +38,25 @@ value:
     - "The canonical byte format becomes a compatibility promise the moment it is published; getting the versioning wrong is expensive to undo"
 
 value_realized:
-  thesis_held: null
-  signals_observed: []
-  evidence: null
-  notes: null
+  thesis_held: yes
+  signals_observed:
+    - "Fast paths: apply_u8 equals the general path on all 2^24 RGB inputs for the 58 accepted corpus tables, both interpolations; apply_u16 on every table entry and 580 whole-pixel cases. u8 is 1.05 to 1.74 times faster by CPU and interpolation; u16 with a 1D table 5.9 to 7.0 times in CI"
+    - "Derived tables: resample, compose and lut_from_hald each have a DEC-006 rule, a fuzz target and an independent oracle (ociobakelut for the first two, ffmpeg haldclut for the third), each shown red against a deliberate fault with a passing control"
+    - "compare and canonical_bytes digests bit-identical on x86_64, aarch64 and wasm32; canonical format v1 and its change policy in DEC-016"
+    - "Safety: all eight fuzz targets 24 hours clean on the released code (run 52653359955 at 6620b27; src/ changed only in doc comments after it); no new unsafe, panic path or runtime dependency"
+    - "lut-rs 0.2.0 published 2026-12-31, tag v0.2.0 at bcbaf0c, zero dependencies, no_std + alloc, MSRV 1.90, no breaking change against 0.1.0"
+  evidence: "SPEC-039's Success Criteria Evidence table and Cut Record (specs/done/), docs/fuzzing.md, docs/benchmarks.md, DEC-006, DEC-016, and the STAGE-005 to STAGE-008 reflections"
+  notes: "Held with recorded limits: the 3D and shaped u16 tables run on Apple only, because they were slower or mixed on the CI CPUs (user decision 2026-12-26); two kinds of compose pair have no oracle check; the apply fuzz target did far fewer runs than in v0.1 (docs/fuzzing.md)."
 
 roadmap:
+  - item: "First patch of the next project: CI bench paths for u16 apply with a 1D table and for the strided forms; the apply fuzz target's tiled inputs made rarer or given their own target; the small tidies listed in the Project-Level Reflection"
+    kind: goal
+    horizon: next
+    resume_when: "the next project is framed, or a patch touches the apply loops first"
   - item: "v0.3: reference WGSL shader with CPU/GPU parity tests, inversion, CLF and .3dl"
     kind: goal
     horizon: later
-    resume_when: "after v0.2 ships, and only if there is demand for CLF and .3dl"
+    resume_when: "after downstream feedback on 0.2.0 and a look at the demo, which decide the next scope (user decision 2026-12-31); CLF and .3dl only if there is demand"
   - item: "Opt-in linear extrapolation beyond the domain (question extrapolation-setting)"
     kind: goal
     horizon: later
@@ -148,12 +157,34 @@ new numerics without a direct oracle.
 
 ## Project-Level Reflection
 
-*Filled in when status moves to shipped.*
+*Written at the project close, 2026-12-31.*
 
-- **Did we deliver the outcome in "What This Project Is"?** <yes/no + notes>
-- **How many stages did it actually take?** <number, compare to plan>
-- **What changed between starting and shipping?** <one or two sentences>
-- **Lessons that should update AGENTS.md, templates, or constraints?**
-  - <one-line updates>
+- **Did the project deliver its success criteria?** Yes, all six. `lut-rs` 0.2.0 is on crates.io with everything the brief scoped: `resample`, `compose`, `lut_from_hald`, `compare`, `canonical_bytes`, the fast integer paths and strided `apply_*`. The carry-over from v0.1 is closed.
+- **Did the thesis hold?** Yes: v0.2 added features and speed without giving up a v0.1 guarantee. How the brief's four risks turned out:
+  - **Fast `u16` limited:** came true in part. With a 1D table it is 5.9 to 7.0 times faster in CI; the 3D and shaped tables helped only on Apple, so they run only there.
+  - **Precision lost in `compose` and `resample`:** true, measured and stated per case rather than as one bound.
+  - **No independent oracle:** did not happen. `ociobakelut` covers both, except two kinds of `compose` pair.
+  - **Canonical format:** versioned from the first byte, with a change policy (DEC-016). Only time will test it.
+- **How many stages did it actually take?** Four, as planned, with 12 specs and four patches, in 15 days (2026-12-16 to 2026-12-31).
+- **What changed between starting and shipping?** The scope held. The 3D `u16` tables became Apple-only, and the first 24-hour fuzz run found a `compare` bug that build and verify had missed, which added PATCH-005 and a second run.
+- **Summary.**
+  - **Smooth:** STAGE-008's features. SPEC-037 and SPEC-038 were each approved in one round at about half their estimates, after their designs were prototyped and their mutants run first.
+  - **Painful:** the figures, not the code. STAGE-006's rework was about bounds and oracle figures stated beyond what was measured, and STAGE-007's was about speed measured on too few CPUs. Both became design checklist lines (12 and 14).
+  - **Decisions:** DEC-016 is new and DEC-013 was accepted. DEC-006 gained the derived-table rules, and DEC-001 and DEC-010 were amended. None was superseded.
+- **Cost.** 12 specs, 338.9M tokens and $108.97; the ten with an estimate took 298.7M against 286M. Four patches, 66.5M and $19.17. Orchestration, 393.4M and $182.39. In all about 798.8M tokens and $310.53, this close not counted.
 - **What did we defer to the next project?**
-  - <one-line items>
+  - **Its first patch (user decision 2026-12-31):**
+    - CI bench paths for `u16` apply with a 1D table and for the strided forms, so the gate notices a slowdown. The Apple-only tables cannot be measured on the Linux runners.
+    - `apply-fuzz-tiled-share`: tiled inputs made rarer or given their own target, before the next 24-hour run.
+    - Tidies: C3 per cube and one unneeded `clone` in `fuzz/fuzz_targets/compose.rs`; an exhaustive `Cube` destructure in `src/canonical.rs`; `src/compare.rs` in DEC-006's `affected_scope`; the old model names in `.repo-context.yaml`'s `tier_map`.
+  - **v0.3 stays on the roadmap:** the reference WGSL shader, inversion, CLF and `.3dl`.
+  - **Open questions:** six in `guidance/questions.yaml` stay open: the Resolve, Adobe and IEEE 754 documents, the CLF terms, tier-3 authorship, and `compose-chosen-domain`. None blocked v0.2.
+  - **For the user, not blocking:** `gate fuzz (derived tables, 10 minutes each, then the memory bound)` and `gate agents (build and verify cold reads)` in the `main` ruleset's required checks (neither was there on 2026-12-31); Apple bench runs on two more Macs.
+- **Recommendation.** Mark PROJ-002 shipped, and explore before framing the next project (user decision 2026-12-31): ask downstream users for feedback on 0.2.0, look at how the demo could improve, and choose the next scope from the roadmap on what they say.
+- **Signals dispositioned at this close.** All 18 still open were walked on 2026-12-31.
+  - **Accepted:** `apply-fuzz-tiled-share`.
+  - **Rejected:** `disclose-test-edits` (the handoff already asks); `patch-ids-in-handback-sync-pr-body` and `template-per-cycle-read-files` (template-level, sent as feedback).
+  - **Dropped, covered elsewhere or never repeated:** `runner-cpu-not-pinned`, `fuzz-limits-by-arithmetic`, `sampled-max-is-lower-bound`, `hosted-job-cap-includes-setup`, `single-target-selftest-misses-cross-target` and `grep-tab-bsd-vs-gnu`.
+  - **Deferred with a trigger:** `order-mutants-first-round`, `spec-test-names-mode` and `char-class-complement` (the next parser spec); `nan-bits-differ-by-platform` (the first CPU/GPU parity spec); `compose-oracle-pairs` (the next change to that oracle).
+  - **Watch:** `red-case-both-sides` and `identity-table-misses-layout-mutant` (the next project's first stage close); `solo-discipline-erosion` (its close).
+- **Lessons that should update AGENTS.md, templates, or constraints?** Nothing new at this close. Five design checklist lines (11 to 15), the per-cycle read files and the release template's cut steps landed during the project. Template feedback is in `feedback/2026-12-31-template-feedback-proj-002.md`.
