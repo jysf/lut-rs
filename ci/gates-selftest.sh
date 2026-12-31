@@ -564,6 +564,30 @@ run_package_checkout_untouched() {
 # No source change: the violation is the environment (see VIOLATION_ENV below).
 v_none() { :; }
 
+# SPEC-039: the stated version. A lockfile, a README install line or the CHANGELOG heading left
+# behind. The lockfile case edits the lut-rs entry (not the first package in the file) and the
+# README case the last of the install lines, so a check that reads only the first of either passes.
+v_package_lock_version() {
+    awk 'p && /^version = / { print "version = \"0.0.9\""; p = 0; next }
+        $0 == "name = \"lut-rs\"" { p = 1 }
+        { print }' fuzz/Cargo.lock >fuzz/Cargo.lock.new
+    mv fuzz/Cargo.lock.new fuzz/Cargo.lock
+    test "$(grep -c '^version = "0\.0\.9"$' fuzz/Cargo.lock)" -eq 1
+}
+
+v_package_readme_version() {
+    sed 's/^\(lut-rs = { version = \)"[^"]*"\(, features = \["std"\] }\)/\1"0.0"\2/' README.md >README.md.new
+    mv README.md.new README.md
+    test "$(grep -c '^lut-rs = { version = "0\.0", features' README.md)" -eq 1
+}
+
+v_package_changelog_version() {
+    v=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | sed -n '1p')
+    sed "s/^## \[$v\] - /## [$v-rc] - /" CHANGELOG.md >CHANGELOG.md.new
+    mv CHANGELOG.md.new CHANGELOG.md
+    grep -q "^## \[$v-rc\] - " CHANGELOG.md
+}
+
 run_case lint-unsafe clippy 'unsafe.code' v_lint_unsafe
 run_case lint-unwrap clippy 'unwrap.used' v_lint_unwrap
 run_case lint-expect clippy 'expect.used' v_lint_expect
@@ -610,6 +634,9 @@ run_case docs-broken-link docs 'unresolved link to .no_such_item_anywhere.' v_do
 run_case package-readme-not-included package 'package: published but not named by include: README\.md' v_package_readme_not_included
 run_case package-readme-key-removed package 'package: published but not named by include: README\.md' v_package_readme_key_removed
 run_control package-include-control package '^package: every published path is named by include$'
+run_case package-lock-version package 'package: fuzz/Cargo\.lock pins lut-rs 0\.0\.9' v_package_lock_version
+run_case package-readme-version package 'package: README\.md:102 says lut-rs 0\.0' v_package_readme_version
+run_case package-changelog-version package 'package: CHANGELOG\.md has no heading for' v_package_changelog_version
 run_package_checkout_untouched
 run_case docs-relative-link docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: docs/benchmarks\.md' v_docs_relative_link
 run_case docs-relative-no-slash docs 'docs: link target is neither http\(s\) nor a rustdoc path: src/lib\.rs:[0-9]+: CHANGELOG\.md#unreleased' v_docs_relative_no_slash
