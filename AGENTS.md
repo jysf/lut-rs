@@ -183,6 +183,10 @@ self-test all call it. `wasm-test` needs `wasmtime` and the `wasm32-wasip1` targ
 needs `cargo-deny`; the self-test prints `SKIP <case>` for a missing one unless
 `REQUIRE_ALL=1`. Put the rustup toolchain's `bin` before Homebrew's in `PATH`.
 
+**Long text goes through a file.** Text a session must read or reuse whole (a long log, a
+generated PR body) is written to a file and read with the file tool: a shell output filter can
+shorten what a command prints. [`output-filter-truncates-reads`]
+
 ---
 
 ## 7. Directory Structure
@@ -666,7 +670,7 @@ expected size *actually* landed in — at which point the size you assign double
 as a token estimate, measured from this repo rather than guessed. None of this
 gates anything; the feedback loop is the whole value.
 
-**Design checklist** (codified from STAGE-001 to STAGE-003 and STAGE-005 to STAGE-007; the signal id
+**Design checklist** (codified from STAGE-001 to STAGE-003 and STAGE-005 to STAGE-008; the signal id
 that raised each line is in brackets, see `/guidance/signals.yaml`). Before
 writing the handoff:
 
@@ -729,6 +733,11 @@ writing the handoff:
    criterion states its method: at least 10 runs that alternate which call goes
    first, reported as a range. [`host-only-speed-claim`, `shared-definition-inlining`,
    `single-run-speed-figure`]
+15. **Zero has a sign.** A claim that a float result is exact, symmetric or bit for bit
+   is probed on inputs with `-0.0`. Wherever a rule says smaller or larger, the
+   property test includes a pair that differs only in a zero's sign, and its oracle
+   is not written with the same comparison as the code.
+   [`signed-zero-in-exactness-claims`]
 
 ### During **build** (implementer reads this)
 

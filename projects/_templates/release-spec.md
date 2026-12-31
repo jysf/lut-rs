@@ -104,6 +104,18 @@ gated by a human/coordinator. Structure it so the reversible work lands first:
   publish to each channel, only after Phase 1 merges. The spec ships
   **"prep-complete, cut-deferred."**
 
+**Each cut step checks the one before it.** Write the commands for whoever runs the cut so that:
+1. the Phase 1 PR is merged, and the version file on the up-to-date default branch says the new
+   version; if it does not, stop;
+2. the publish comes before the tag, and the tag only if the publish succeeded;
+3. the tag names the published commit by its full id
+   (`git tag -a <tag> -m "<message>" <full commit id>`). A tag-protection rule can block moving a
+   wrong tag.
+
+**A compatibility check runs at the new version** and reports how many checks it ran; zero is a
+failure. For example, `cargo semver-checks` skips every check on a 0.x minor bump unless it is
+given `--release-type minor`.
+
 ## Release Pre-Flight
 
 **A behavioral checklist — each item asks "does the released thing actually work

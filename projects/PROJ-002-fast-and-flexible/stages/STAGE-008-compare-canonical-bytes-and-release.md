@@ -158,12 +158,12 @@ FIRST_SESSION_PROMPTS.md to draft this.*
   - **Verify:** SPEC-037 and SPEC-038 were approved in their first round. SPEC-039 got a punch list, text only, fixed without a second round. PATCH-005 took two rounds, both approved.
 - **How many outlines survived unchanged?** 3 of 3.
 - **What changed between starting and shipping?** The first 24-hour run found a `compare` bug that build and verify had missed, so the stage gained a patch and a second 24-hour run.
-- **Lessons that should update AGENTS.md, templates, or constraints?** Proposed, landed only on the user's approval:
+- **Lessons that should update AGENTS.md, templates, or constraints?** Landed on the user's approval, 2026-12-31:
   - **Design checklist line 15, "Zero has a sign":** a claim that a float result is exact, symmetric or bit for bit is probed on inputs with `-0.0`. Wherever a rule says smaller or larger, the property test includes a pair that differs only in a zero's sign, and its oracle is not written with the same comparison. [`signed-zero-in-exactness-claims`]
-  - **AGENTS.md, for every cycle:** text a session must read or reuse whole goes to a file, read with the file tool; a shell output filter can shorten what a command prints. [`output-filter-truncates-reads`]
-  - **Release template, `projects/_templates/release-spec.md`:** the cut stops unless `Cargo.toml` on `main` has the new version, publishes before tagging, and tags the published commit by its full id; a semver check runs at the new version and must report a non-zero number of checks. [`release-template-cut-gaps`, a project-close signal]
+  - **AGENTS.md section 6, "Long text goes through a file":** text a session must read or reuse whole goes to a file, read with the file tool; a shell output filter can shorten what a command prints. [`output-filter-truncates-reads`]
+  - **Release template, `projects/_templates/release-spec.md`:** the cut stops unless `Cargo.toml` on `main` has the new version, publishes before tagging, and tags the published commit by its full id; a semver check runs at the new version and must report a non-zero number of checks. [`release-template-cut-gaps`, a project-close signal, now done]
 - **Signals dispositioned at this close?** Every stage-close signal was walked on 2026-12-31 (18).
-  - **Proposed for codifying (bar met, N=3):** `signed-zero-in-exactness-claims` and `output-filter-truncates-reads`.
+  - **Codified (N=3):** `signed-zero-in-exactness-claims` and `output-filter-truncates-reads`.
   - **Dropped:** `release-bumps-sibling-lockfiles` (the `package` gate now checks it), `outputs-gate-side-files` and `spec-error-trait-pattern` (no defect; the gate or the builder caught each).
   - **Watch, carried to the PROJ-002 close:**
     - N=2: `order-mutants-first-round`, `red-case-both-sides`, `runner-cpu-not-pinned`, `nan-bits-differ-by-platform` and `identity-table-misses-layout-mutant`.
