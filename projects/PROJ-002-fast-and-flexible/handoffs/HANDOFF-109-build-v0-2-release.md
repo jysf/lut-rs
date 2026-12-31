@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-28
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: SPEC-039
@@ -46,17 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model)
-  verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: transcript                # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null
-  estimated_usd: null
-  duration_minutes: null
-  branch: null
+  status: completed
+  agent: claude-sonnet-5-6
+  verdict: null
+  basis: transcript
+  tokens_total: 9539177
+  estimated_usd: 3.63
+  duration_minutes: 254
+  branch: release/v0.2.0
   pr: null
-  completed_at: null
-  notes: null
+  completed_at: 2026-12-30
+  notes: "re-summed by the orchestrator from the builder transcript (51 message ids: input 108, cache creation 895,423 (all 5m), cache read 8,590,206, output 53,440), priced at claude-sonnet-5-5 list rates (claude-sonnet-5-6 ran; its own rates were not checked); duration from the harness (15,240,783 ms), wall clock including CI waits. PR not opened. Deviations are listed in the Handback section; the main one is that cargo semver-checks needs --release-type minor at 0.2.0, or it skips every check."
 ---
 
 # HANDOFF-109: v0.2 release (build)
@@ -174,54 +174,155 @@ If you cannot complete the task:
 
 ## Handback
 
-*Filled in by the receiving agent. The orchestrator does not reconstruct any of
-this — it transcribes it. The reflection questions are part of completion.*
-
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `release/v0.2.0`, pushed; PR not opened.
+- **Completed at:** 2026-12-30
+- **All acceptance criteria met?** Yes for the `[now]` items, with two qualifications: the semver
+  criterion is met with `--release-type minor` (below), and "CI green on the build PR" rests on
+  dispatched runs on the branch head until the PR exists.
+- **For `verify`:** n/a (build).
+
+### Commits
+
+- `6963a06` the version check in the `package` gate and three self-test cases
+- `245ee66` 0.2.0 in `Cargo.toml` and the root lockfile (gate red)
+- `f4a982f` the `bench/` and `fuzz/` lockfiles and the README install lines
+- `826d8b5` CHANGELOG 0.2.0
+- `76fdcbc` crate docs, README and `docs/fuzzing.md`
+- `c41590e` the README self-test case expects line 121
+- one later commit with the spec evidence, timeline and this handoff
+
+### Precondition
+
+`fuzz-long` run 52653359955 on `main` at `6620b27`, success; `origin/main` was that commit. The
+eight `fuzz-summary:` lines were read from summary job 163704534133 and match the orchestrator's.
+Of 40 chunk jobs, 39 took 4 h 49 m to 4 h 50 m and one (chunk 1, `lut_from_hald`) 4 h 55 m.
+
+### The gate
+
+Green on 0.1.0: `package: version 0.1.0 stated in 3 lockfiles, 3 README lines and the CHANGELOG`.
+
+Red at step 2 (the bump alone):
+
+```text
+package: bench/Cargo.lock pins lut-rs 0.1.0, Cargo.toml says 0.2.0
+package: fuzz/Cargo.lock pins lut-rs 0.1.0, Cargo.toml says 0.2.0
+package: README.md:94 says lut-rs 0.1, Cargo.toml says 0.2
+package: README.md:101 says lut-rs 0.1, Cargo.toml says 0.2
+package: README.md:102 says lut-rs 0.1, Cargo.toml says 0.2
+package: CHANGELOG.md has no heading for 0.2.0
+```
+
+After step 3 only `package: CHANGELOG.md has no heading for 0.2.0`. Green at the end:
+`package: version 0.2.0 stated in 3 lockfiles, 3 README lines and the CHANGELOG`,
+`package: 35 paths, as in ci/package-files.txt`, `package: every published path is named by include`.
+
+### Self-test cases
+
+Run singly through a scratch driver, on the final tree:
+
+```text
+PASS package-include-control
+PASS package-lock-version
+PASS package-readme-version
+PASS package-changelog-version
+package: fuzz/Cargo.lock pins lut-rs 0.0.9, Cargo.toml says 0.2.0
+package: README.md:121 says lut-rs 0.0, Cargo.toml says 0.2
+package: CHANGELOG.md has no heading for 0.2.0
+gates-selftest: 4 passed, 0 failed, 0 skipped
+```
+
+With the check edited to read only the first README match, then restored:
+
+```text
+PASS package-include-control
+FAIL package-readme-version: gate 'package' passed on the violation
+package: version 0.2.0 stated in 3 lockfiles, 1 README lines and the CHANGELOG
+gates-selftest: 1 passed, 1 failed, 0 skipped
+```
+
+CI `gates self-test` job 163773232364: `91 passed, 0 failed, 0 skipped`.
+
+### Semver
+
+`cargo semver-checks --baseline-rev v0.1.0` at 0.2.0 exits 0 but checks nothing: "0 checks: 0 pass,
+260 skip", because 0.1 to 0.2 already counts as a major change. With `--release-type minor`:
+"202 checks: 202 pass, 58 skip", "Summary no semver update required". Shown red with `Interp` made
+`pub(crate)` in a scratch copy: "202 checks: 201 pass, 1 fail", `enum_missing`, `enum lut_rs::Interp`.
+
+### Dry run
+
+On the clean tree at `c41590e`, no `--allow-dirty`: "Packaged 36 files, 395.1KiB (105.2KiB
+compressed)", "warning: aborting upload due to dry run". `.cargo_vcs_info.json` `sha1` equals
+`c41590e`, no `"dirty"`. The package list equals `ci/package-files.txt`.
+
+### Clean consumer
+
+From the package built at `76fdcbc` (same packaged files): README example exit 0; `compare` of a cube
+and its `resample` printed `canonical_bytes len=59007`, exit 0; the `#![no_std]` lib with
+`default-features = false` built for `thumbv7m-none-eabi` and `wasm32-unknown-unknown`.
+
+### CI
+
+On `c41590e`: CI run 52900286938 and oracle run 52900290423, all jobs green. The job ids are in the
+spec's evidence table. The first CI run, 52883691693 on `76fdcbc`, failed in `gates self-test` job
+163718443129 (90 passed, 1 failed: `package-readme-version` expected line 102).
+
+### Greps
+
+- `grep -n -E '"0\.1"|five fuzz|Status:|Evaluation, applying and writing' README.md src/lib.rs`: no match.
+- `SPEC-`, `PATCH-` and `DEC-` in the CHANGELOG 0.2.0 text, link targets aside: 0.
+- Non-comment lines in `git diff origin/main -- src/`: none.
+- Every speed figure in `README.md` and the 0.2.0 section names a CPU.
+
+### Gate counts
+
+`just gates` on `76fdcbc`: exit 0; test results summed across its runs, 2990 passed, 0 failed, 34
+ignored. `just validate` and `just decisions-index --check` pass.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the orchestrator re-sums it from the transcript.
+- **Estimated USD:** null
+- **Duration (minutes):** 260, wall clock including CI waits
+- **Source of the number:** none available in the session
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none.
 - **Deviations from spec:**
-  - [list]
+  - Semver was run with `--release-type minor`; the command as written is vacuous at 0.2.0.
+  - The README case expects line 121, not 102: the v0.2 Features text moved the install line. I did
+    not re-run the cases after the docs commit, so CI caught it.
+  - `README.md`'s numeric contract got the same derived-table changes as the crate docs.
+  - The Derived tables bullet says `resample` returns a copy at the table's own size; "each entry
+    equals evaluation at its node" does not hold there (DEC-006).
+  - CHANGELOG: besides the per-cycle read files entry, the agents-check `Fixed` entry and two other
+    contributor-process sentences (the package self-test, the CI toolchain uninstall) are removed; a
+    one-line Quality note from the Release Notes seed is added.
+  - `docs/fuzzing.md`: the intro sentence and the chunk-time sentence are updated too.
+  - The timeline's `fuzz-long` line is marked done.
+  - Commit trailers say Claude Sonnet 5.5 as the prompt says; the session's model is
+    `claude-sonnet-5-6`.
 - **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - `package-readme-version` hardcodes a README line number, so an edit above the install lines
+    breaks it. Matching `README\.md:[0-9]+` would catch the same fault.
+  - A release template should say `--release-type minor` for a 0.x minor bump.
+  - The `apply` target is now slow: 23,649 runs in 10 minutes in CI, and 3.5M in the v0.2 24-hour run
+    against 1.2B in v0.1. Cause not investigated.
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
+   — The semver command was verified at design while the crate still said 0.1.0; at 0.2.0 it skips
+   every check.
 
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
+   — No.
 
 3. **If you did this task again, what would you do differently?**
-   — <answer>
+   — Re-run the new self-test cases on the final tree before dispatching CI.
 
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+4. **Which kind of context problem was the worst one above?**
+   — fidelity

@@ -1,6 +1,6 @@
 # Fuzzing
 
-How lut-rs is fuzzed, how to run it, and where the evidence for v0.1 is. The decisions behind it are
+How lut-rs is fuzzed, how to run it, and where the evidence for each release is. The decisions behind it are
 DEC-010 (what must run, and for how long) and DEC-014 (the toolchain, the targets' flags and
 licences); `guidance/toolchain-brief.md` has the toolchain facts for a cold build.
 
@@ -14,7 +14,7 @@ licences); `guidance/toolchain-brief.md` has the toolchain facts for a cold buil
 | `parse_structured` | files from a hand-written generator into the parser |
 | `parse_write_parse` | parse, write, parse again; the written text and the second parse must agree |
 | `eval` | a parsed LUT evaluated at generated points |
-| `apply` | a parsed 3D LUT applied to generated pixels, checked against a reference path |
+| `apply` | a parsed LUT, or a built 1D, 3D or shaped table, applied to generated pixels and checked against a reference path; some inputs also run a tiled mode (262,144 pixels, to reach the `u16` table path) or a strided mode (padded rows) |
 | `resample` | a built 3D table (size 2 to 5) resampled to a size the target picks from 0, 1, 257 or 2 to 17; every entry must be `eval` at its node, errors exact, the own size a copy (SPEC-031) |
 | `compose` | two built cubes (each a 1D, 3D or shaped body), composed to a size the target picks from 0, 1, 257 or 2 to 17; every entry must be sequential evaluation at its node, errors exact (SPEC-032) |
 | `lut_from_hald` | a level (0 to 17, 255, 256 or 65535), a pixel count (exact `level^6` up to level 7, one fewer or more, 0, or 0 to 4,096) and little-endian `f32` pixel values; errors must be exact, and on `Ok` every entry must be its pixel's bits. Levels 8 to 16 appear with wrong counts only, under `-malloc_limit_mb=2`, so an implementation that allocates before the count check crashes (SPEC-033) |
@@ -42,9 +42,9 @@ The 24-hour run covers all eight targets.
 DEC-010 requires every target to run clean for 24 hours before release. A hosted job is cancelled
 after 6 hours, setup included, so the run is the `fuzz-long` workflow
 (`.github/workflows/fuzz-long.yml`): **five chained jobs of 17,280 s (4.8 hours) per target**, 86,400 s
-of fuzzing in all. In the first full run each chunk job took 4 h 49 m to 4 h 50 m, setup and the memory
-bound included: about 40 minutes inside the jobs' 330-minute timeout and about 70 inside GitHub's
-6-hour limit. Each chunk is the gate above on one
+of fuzzing in all. In the v0.1 and v0.2 runs each chunk job took 4 h 49 m to 4 h 55 m, setup and the
+memory bound included: at least 34 minutes inside the jobs' 330-minute timeout and at least 64 inside
+GitHub's 6-hour limit. Each chunk is the gate above on one
 target with a longer time, so it has the same flags, the same memory bound and the same checks.
 
 - **The corpus is carried.** A chunk uploads `fuzz/corpus/<target>` as the artifact
@@ -120,6 +120,32 @@ fuzz-summary: parse_structured clean, 86405 s in 5 chunks, 761415609 runs, corpu
 fuzz-summary: parse_write_parse clean, 86405 s in 5 chunks, 341761754 runs, corpus 0 -> 3302 files, peak rss 651 MB
 fuzz-summary: eval clean, 86405 s in 5 chunks, 624506903 runs, corpus 0 -> 27144 files, peak rss 686 MB
 fuzz-summary: apply clean, 86405 s in 5 chunks, 1227478164 runs, corpus 0 -> 29332 files, peak rss 724 MB
+```
+
+GitHub keeps a run's logs and artifacts for a limited time (90 days by default), so the lines above are the lasting record.
+
+## The run that serves as v0.2 evidence
+
+- **Run:** [52653359955](https://github.com/jysf/lut-rs/actions/runs/52653359955), `fuzz-long`, dispatched by hand on `main` with the default `chunk_seconds` (17280).
+- **Commit:** `6620b27` (main; since this commit `src/` changed only in doc comments, and the fuzz targets not at all).
+- **When:** 2026-12-30 01:18 UTC to 2026-12-31 01:33 UTC. All 40 chunk jobs and the summary passed.
+- An earlier run found a symmetry bug in `compare`, which was fixed before this run.
+- **`apply` did far fewer runs than in the v0.1 run:** 3,517,356 against 1,227,478,164, in the same time.
+  The tiled mode added for the faster `u16` path applies a table to 262,144 pixels, and the fuzzer favours
+  those inputs: measured on an Apple M4 Pro, they are 26% to 32% of runs and 97% of the time. The 24 hours
+  are met, but they cover much less search for this target than in v0.1. The integer paths are also checked
+  exhaustively in CI: every `u8` RGB input and every `u16` value, for all 58 corpus tables.
+- **Summary**, copied from the `summary` job:
+
+```text
+fuzz-summary: parse clean, 86405 s in 5 chunks, 1247415450 runs, corpus 0 -> 21357 files, peak rss 739 MB
+fuzz-summary: parse_structured clean, 86405 s in 5 chunks, 752006657 runs, corpus 0 -> 3409 files, peak rss 627 MB
+fuzz-summary: parse_write_parse clean, 86405 s in 5 chunks, 196832712 runs, corpus 0 -> 3649 files, peak rss 651 MB
+fuzz-summary: eval clean, 86405 s in 5 chunks, 642769638 runs, corpus 0 -> 24507 files, peak rss 632 MB
+fuzz-summary: apply clean, 86405 s in 5 chunks, 3517356 runs, corpus 0 -> 7641 files, peak rss 445 MB
+fuzz-summary: resample clean, 86405 s in 5 chunks, 147537476 runs, corpus 0 -> 186 files, peak rss 436 MB
+fuzz-summary: compose clean, 86405 s in 5 chunks, 30283028 runs, corpus 0 -> 1500 files, peak rss 440 MB
+fuzz-summary: lut_from_hald clean, 86405 s in 5 chunks, 185997699 runs, corpus 0 -> 162 files, peak rss 391 MB
 ```
 
 GitHub keeps a run's logs and artifacts for a limited time (90 days by default), so the lines above are the lasting record.

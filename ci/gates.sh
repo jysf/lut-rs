@@ -593,7 +593,47 @@ package_include_check() {
     printf 'package: every published path is named by include\n'
 }
 
+# The version is stated in one place per reader (SPEC-039): the three lockfiles that pin the crate,
+# the README install lines and a dated CHANGELOG heading each agree with Cargo.toml. Every matching
+# README line and the lock entry named lut-rs are read, not the first of each. $1 is a scratch
+# directory.
+package_version_check() {
+    v=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | sed -n '1p')
+    [ -n "$v" ] || { printf 'package: no version in Cargo.toml\n' >&2; return 1; }
+    m=$(printf '%s\n' "$v" | sed 's/^\([0-9]*\.[0-9]*\).*/\1/')
+    bad=0
+    for lock in Cargo.lock bench/Cargo.lock fuzz/Cargo.lock; do
+        found=$(awk 'p { if ($0 ~ /^version = /) { gsub(/^version = "|"$/, ""); print; exit } } $0 == "name = \"lut-rs\"" { p = 1 }' "$lock")
+        if [ "$found" != "$v" ]; then
+            printf 'package: %s pins lut-rs %s, Cargo.toml says %s\n' "$lock" "${found:-nothing}" "$v" >&2
+            bad=1
+        fi
+    done
+    readme_lines=0
+    grep -n -E '^lut-rs = (\{ version = )?"' README.md >"$1/readme-versions" || true
+    while IFS= read -r line; do
+        n=${line%%:*}
+        found=$(printf '%s\n' "$line" | sed 's/^[0-9]*:lut-rs = \({ version = \)\{0,1\}"\([^"]*\)".*/\2/')
+        readme_lines=$((readme_lines + 1))
+        if [ "$found" != "$m" ]; then
+            printf 'package: README.md:%s says lut-rs %s, Cargo.toml says %s\n' "$n" "$found" "$m" >&2
+            bad=1
+        fi
+    done <"$1/readme-versions"
+    if [ "$readme_lines" -eq 0 ]; then
+        printf 'package: README.md has no lut-rs install line\n' >&2
+        bad=1
+    fi
+    if ! grep -q -E "^## \[$(printf '%s' "$v" | sed 's/\./\\./g')\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md; then
+        printf 'package: CHANGELOG.md has no heading for %s\n' "$v" >&2
+        bad=1
+    fi
+    [ "$bad" -eq 0 ] || return 1
+    printf 'package: version %s stated in 3 lockfiles, %s README lines and the CHANGELOG\n' "$v" "$readme_lines"
+}
+
 gate_package_in() {
+    package_version_check "$1" || return 1
     printf '+ cargo package --list --locked --allow-dirty\n'
     package_files "$1" || return 1
     comm -13 "$1/expected" "$1/listed" >"$1/unexpected"
