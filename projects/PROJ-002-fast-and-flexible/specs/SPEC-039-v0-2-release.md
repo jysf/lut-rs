@@ -7,7 +7,7 @@
 task:
   id: SPEC-039
   type: release                    # epic | story | task | bug | chore
-  cycle: build  # frame | design | build | verify | ship
+  cycle: verify  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
@@ -397,28 +397,47 @@ user publishes.
   --locked` writes `.cargo_vcs_info.json` with `sha1` equal to `HEAD` and no `"dirty"`. `[cut]`:
   exactly one tag `v0.2.0`, pointing at the published commit on `main`; the published
   `.cargo_vcs_info.json` `sha1` equals it; crates.io shows 0.2.0.
-- [ ] **2. Artifact trust on a clean host:** N/A, a source crate.
+  - `[now]` done: CI run 52900286938 job `package` 163773153966 prints "package: version 0.2.0
+    stated in 3 lockfiles, 3 README lines and the CHANGELOG". On a clean checkout at `c41590e`,
+    `cargo package --locked` wrote `.cargo_vcs_info.json` with `git.sha1`
+    `c41590e86c5561e825d2be2b48dfe8e978c59907`, equal to `HEAD`, and no `"dirty"` key. Later commits
+    on the branch change only the spec, timeline and handoff, none of which is packaged.
+  - `[cut]` command for ship: `git tag --points-at <published sha>`, then the published crate's
+    `.cargo_vcs_info.json` against it.
+- [x] **2. Artifact trust on a clean host:** N/A, a source crate.
 - [ ] **3. Distribution-channel trust:** `[cut]` `cargo new smoke && cargo add lut-rs@0.2.0` resolves
   from crates.io and the README example runs; docs.rs builds 0.2.0 and its front page opens with the
   numeric contract, which has the Derived tables bullet.
-- [ ] **4. Data isolation:** N/A, a library.
+- [x] **4. Data isolation:** N/A, a library.
 - [ ] **5. Runtime smoke on a clean host:** `[now]` the clean-consumer criterion; `[cut]` the same from
   crates.io.
-- [ ] **6. Rollback:** a publish cannot be undone; `cargo yank --version 0.2.0` stops new resolution
+  - `[now]` done: a fresh `cargo new` crate in a scratch directory outside the repository, with a
+    path dependency on the unpacked `target/package/lut-rs-0.2.0` from `76fdcbc` (the packaged files
+    are the same at `c41590e`): the README example ran (exit 0); a second binary calling `compare`
+    on a cube and its `resample` ran and printed `canonical_bytes len=59007` (exit 0); with
+    `default-features = false`, a `#![no_std]` lib calling `compare` and `canonical_bytes` built for
+    `thumbv7m-none-eabi` and `wasm32-unknown-unknown`.
+  - `[cut]` command for ship: item 3, and the same `no_std` build from crates.io.
+- [x] **6. Rollback:** a publish cannot be undone; `cargo yank --version 0.2.0` stops new resolution
   and leaves 0.1.0 in place. Documented, not exercised.
+
+`cargo publish --dry-run --locked` on the clean tree at `c41590e` (no `--allow-dirty`): "Packaged 36
+files, 395.1KiB (105.2KiB compressed)", "Verifying", "Compiling lut-rs v0.2.0", "Uploading",
+"warning: aborting upload due to dry run".
 
 ## Success Criteria Evidence
 
-Filled at build, one row per PROJ-002 success criterion:
+Filled at build, one row per PROJ-002 success criterion. CI run 52900286938 (workflow CI) and run
+52900290423 (workflow oracle) were dispatched on the build head `c41590e`; all jobs are green.
 
 | Criterion (PROJ-002 brief) | Evidence | Timing |
 |---|---|---|
-| Fast paths equal the general path, speed-up per CPU, same-job gate passes | | `[now]` |
-| Derived tables: DEC-006 rule, fuzz target, oracle shown red with a control | | `[now]` |
-| Compare and canonical bytes bit-identical on three targets; canonical format in a DEC | | `[now]` |
-| Safety held: every target 10 minutes in CI and 24 hours before release; typed errors; no `unsafe`, panic path or dependency | | `[now]` |
-| Release: 0.2.0 on crates.io, `MIT OR Apache-2.0`, empty `[dependencies]`, MSRV 1.90, `no_std` and wasm32 green, docs for every new function | | `[now]` + `[cut]` |
-| Carry-over closed: `bench-bit-moved` count, `package` and `docs` gaps, deny on dev-dependencies | | `[now]` |
+| Fast paths equal the general path, speed-up per CPU, same-job gate passes | `test` jobs 163773153915 (x86_64) and 163773153828 (aarch64): `u8_every_input_every_corpus_table` (all 2^24 inputs, 58 tables, both interpolations), `u16_every_value_every_corpus_table` and `corpus_tables_equal_the_general_steps`, in release; the `u16` coverage argument and the per-CPU speed-ups are in `docs/benchmarks.md` "After SPEC-034" and "After SPEC-035"; `bench` jobs 163773232295 (AMD EPYC 7763) and 163773232313 (Neoverse-V3) pass (a dispatched run compares with the parent commit, whose `src/` is the same; the pull request's run compares with `main`) | `[now]` |
+| Derived tables: DEC-006 rule, fuzz target, oracle shown red with a control | DEC-006 "Resample", "Compose" and "Hald"; `fuzz-derived` job 163773232352 (`resample`, `compose`, `lut_from_hald`); oracle run 52900290423 jobs 163773166016 (ubuntu-24.04), 163773166229 (ubuntu-24.04-arm), 163773165618 (macos-15) and 163773166027 (container), each running the self-tests with their faults and controls (`oracle/resample.sh`, `oracle/compose.sh`, `oracle/hald.sh`) | `[now]` |
+| Compare and canonical bytes bit-identical on three targets; canonical format in a DEC | `compare_digest` and `canonical_digest` pass in `test` jobs 163773153915 (x86_64) and 163773153828 (aarch64) and `wasm-test` 163773153896; DEC-016 records the format, version byte and change policy | `[now]` |
+| Safety held: every target 10 minutes in CI and 24 hours before release; typed errors; no `unsafe`, panic path or dependency | `fuzz` job 163773232379 (five targets) and `fuzz-derived` 163773232352 (three); `docs/fuzzing.md` run 52653359955, all eight clean at 86,405 s; `clippy` 163773153918 (deny-level panic lints, with `#![forbid(unsafe_code)]`); `zero-deps` 163773153844; the new errors `HaldError`, `CompareError`, `ApplyError::Stride` and `ApplyError::RowsLength` are typed | `[now]` |
+| Release: 0.2.0 on crates.io, `MIT OR Apache-2.0`, empty `[dependencies]`, MSRV 1.90, `no_std` and wasm32 green, docs for every new function | `Cargo.toml`; `msrv` 163773153974, `nostd` 163773153829, `wasm-build` 163773153786, `wasm-test` 163773153896, `zero-deps` 163773153844, `deny` 163773153585, `package` 163773153966 and `docs` 163773153818 jobs; crate docs (`src/lib.rs`) and `README.md`; the dry run above. `[cut]`: crates.io shows 0.2.0 after `cargo publish --locked` | `[now]` + `[cut]` |
+| Carry-over closed: `bench-bit-moved` count, `package` and `docs` gaps, deny on dev-dependencies | `gates self-test` job 163773232364 (91 passed, 0 failed, 0 skipped), with `bench-bit-moved` (PATCH-002), the `package-*` and `docs-*` cases (SPEC-028) and the `licence-dev*` and `deny-dev-*` cases (SPEC-029) | `[now]` |
 
 ## The cut (for the user, after the build PR merges and verify approves)
 
