@@ -7,19 +7,19 @@
 task:
   id: SPEC-039
   type: release                    # epic | story | task | bug | chore
-  cycle: verify  # frame | design | build | verify | ship
+  cycle: ship  # frame | design | build | verify | ship
   blocked: false
   priority: medium                 # critical | high | medium | low
   complexity: M                    # XS | S | M | L | XL | XXL — the EXPECTED size, set at design
                                    #   (XL/XXL almost certainly means it's a stage, not a spec)
-  complexity_actual: null          # stamped at ship: what it ACTUALLY took, same scale.
+  complexity_actual: M             # stamped at ship: what it ACTUALLY took, same scale.
                                    #   Expected-vs-actual drift is what `just calibration` reads.
-  verify_verdict: null             # approved | punch-list | rejected — the OUTCOME of the verify
+  verify_verdict: punch-list  # approved | punch-list | rejected — the OUTCOME of the verify
                                    #   cycle, stamped by `just advance-cycle` when the spec leaves
                                    #   verify (same three verdicts Prompt 4 already returns).
                                    #   Recorded in front-matter, not just prose, so "verify never
                                    #   rejects anything" stops being a hunch and becomes a number.
-  verify_rounds: []                # every verify outcome, oldest first, appended by
+  verify_rounds: [punch-list]  # every verify outcome, oldest first, appended by
                                    #   `just advance-cycle` each time the spec leaves verify.
                                    #   verify_verdict keeps only the LAST one, so a spec sent
                                    #   back and then approved read as "approved": irradiance's
@@ -99,10 +99,20 @@ cost:
       duration_minutes: 48
       recorded_at: 2026-12-30
       notes: "re-summed by the orchestrator from the verifier transcript (32 message ids: input 64, cache creation 1,321,549 (all 5m), cache read 5,616,643, output 49,292), priced at claude-opus-5-5 list rates (claude-opus-5-6 ran; its own rates were not checked); duration from the harness (2,904,071 ms). Judged at be548ad (packaged files, gates and docs as at c41590e). The punch list is text only; no code finding."
+    - cycle: ship
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-31
+      notes: "orchestrator ship session, main-loop, not separately metered: the verify punch list fixed, the build PR opened, the [cut] checks on the published crate, reflection, signals, archive."
   totals:
     tokens_total: 16526725
     estimated_usd: 12.35
-    session_count: 3
+    session_count: 4
+shipped_at: 2026-12-31
 ---
 
 # SPEC-039: v0.2 release
@@ -329,32 +339,32 @@ and `fuzz/src/` except comment lines (an acceptance criterion).
 
 ## Acceptance Criteria
 
-- [ ] **24-hour run:** `docs/fuzzing.md` names a `fuzz-long` run on `main` with every one of the eight
+- [x] **24-hour run:** `docs/fuzzing.md` names a `fuzz-long` run on `main` with every one of the eight
   targets clean at 86,400 s or more, and its summary lines. `git diff <run sha> HEAD -- src/
   fuzz/fuzz_targets/ fuzz/src/` changes only `//!` and `///` lines.
-- [ ] **Version check:** `./ci/gates.sh package` passes and prints the version line with 3 lockfiles.
+- [x] **Version check:** `./ci/gates.sh package` passes and prints the version line with 3 lockfiles.
   The three new self-test cases are red for their own causes (run singly, see Notes) and the CI
   `gates self-test` job passes.
-- [ ] **Semver:** `cargo semver-checks --baseline-rev v0.1.0 --release-type minor` on the build head
+- [x] **Semver:** `cargo semver-checks --baseline-rev v0.1.0 --release-type minor` on the build head
   (without the flag, 0.1 to 0.2 counts as major and every check is skipped): no major check
   fails. Its summary line goes in the handback.
-- [ ] **Docs:** `./ci/gates.sh docs` passes. The crate docs and README name every v0.2 public item
+- [x] **Docs:** `./ci/gates.sh docs` passes. The crate docs and README name every v0.2 public item
   listed in Outputs; grep each stale line under "Verified at design time" and record the grep
   (none left). Every speed figure in `README.md` and `CHANGELOG.md` names a CPU.
-- [ ] **Only comment changes in `src/`:** `git diff origin/main HEAD -- src/` changes only `//!` and
+- [x] **Only comment changes in `src/`:** `git diff origin/main HEAD -- src/` changes only `//!` and
   `///` lines.
-- [ ] **Dry run:** `cargo publish --dry-run --locked` on a clean checkout of the build head, without
+- [x] **Dry run:** `cargo publish --dry-run --locked` on a clean checkout of the build head, without
   `--allow-dirty`; the file count, size and "aborting upload due to dry run" in the handback.
-- [ ] **Clean consumer** `[now]`: a fresh `cargo new` crate outside the repository, path dependency on
+- [x] **Clean consumer** `[now]`: a fresh `cargo new` crate outside the repository, path dependency on
   the unpacked `target/package/lut-rs-0.2.0`, runs the README example and a `main.rs` that calls
   `compare` on a cube and its `resample` and prints `canonical_bytes().len()`; with `default-features
   = false` a `#![no_std]` lib calling `compare` and `canonical_bytes` builds for
   `thumbv7m-none-eabi` and `wasm32-unknown-unknown`.
-- [ ] **Evidence table:** every PROJ-002 success criterion has a row with evidence that resolves (a CI
+- [x] **Evidence table:** every PROJ-002 success criterion has a row with evidence that resolves (a CI
   run and job id on the build head, a doc section, a gate). "Published on crates.io" is `[cut]`.
-- [ ] **Pre-flight:** every item `[now]` with evidence, `[cut]` with the command for ship, or `N/A`
+- [x] **Pre-flight:** every item `[now]` with evidence, `[cut]` with the command for ship, or `N/A`
   with the reason.
-- [ ] **Checks:** `just gates`, `just validate`, `just decisions-index --check` pass; CI green on the
+- [x] **Checks:** `just gates`, `just validate`, `just decisions-index --check` pass; CI green on the
   build PR, with the run ids of the test (x86_64, aarch64), wasm, nostd, msrv, deny, zero-deps,
   package, docs, fuzz, fuzz-derived, bench and oracle jobs recorded.
 
@@ -414,7 +424,7 @@ check fails). Depend on `lut-rs = "0.2"`.
 Filled at build; `[now]` is verified in the build with evidence, `[cut]` by the ship cycle after the
 user publishes.
 
-- [ ] **1. Version / tag integrity and build provenance:** `[now]` `Cargo.toml` and the three
+- [x] **1. Version / tag integrity and build provenance:** `[now]` `Cargo.toml` and the three
   lockfiles say 0.2.0 (the `package` gate); on a clean checkout of the build head, `cargo package
   --locked` writes `.cargo_vcs_info.json` with `sha1` equal to `HEAD` and no `"dirty"`. `[cut]`:
   exactly one tag `v0.2.0`, pointing at the published commit on `main`; the published
@@ -424,14 +434,21 @@ user publishes.
     `cargo package --locked` wrote `.cargo_vcs_info.json` with `git.sha1`
     `c41590e86c5561e825d2be2b48dfe8e978c59907`, equal to `HEAD`, and no `"dirty"` key. Later commits
     on the branch change only the spec, timeline and handoff, none of which is packaged.
+  - `[cut]` done 2026-12-31: crates.io shows 0.2.0, not yanked; the published `.cargo_vcs_info.json`
+    has `sha1` `bcbaf0c463bb04b0e87db77899eebaed7442fdd9` and no `"dirty"`; the one `v0.2.0` tag on
+    GitHub points at that commit, the merge of the build PR on `main`; the 33 unmodified files and
+    `Cargo.toml.orig` are byte-identical to it.
   - `[cut]` command for ship: `git tag --points-at <published sha>`, then the published crate's
     `.cargo_vcs_info.json` against it.
 - [x] **2. Artifact trust on a clean host:** N/A, a source crate.
-- [ ] **3. Distribution-channel trust:** `[cut]` `cargo new smoke && cargo add lut-rs@0.2.0` resolves
+- [x] **3. Distribution-channel trust:** `[cut]` `cargo new smoke && cargo add lut-rs@0.2.0` resolves
   from crates.io and the README example runs; docs.rs builds 0.2.0 and its front page opens with the
   numeric contract, which has the Derived tables bullet.
+  - `[cut]` done 2026-12-31: a fresh `cargo new` crate resolved `lut-rs@0.2.0` from crates.io and the
+    README example ran (exit 0); docs.rs built 0.2.0, and its front page opens with the numeric
+    contract, Derived tables bullet included.
 - [x] **4. Data isolation:** N/A, a library.
-- [ ] **5. Runtime smoke on a clean host:** `[now]` the clean-consumer criterion; `[cut]` the same from
+- [x] **5. Runtime smoke on a clean host:** `[now]` the clean-consumer criterion; `[cut]` the same from
   crates.io.
   - `[now]` done: a fresh `cargo new` crate in a scratch directory outside the repository, with a
     path dependency on the unpacked `target/package/lut-rs-0.2.0` from `76fdcbc` (the packaged files
@@ -439,6 +456,8 @@ user publishes.
     on a cube and its `resample` ran and printed `canonical_bytes len=59007` (exit 0); with
     `default-features = false`, a `#![no_std]` lib calling `compare` and `canonical_bytes` built for
     `thumbv7m-none-eabi` and `wasm32-unknown-unknown`.
+  - `[cut]` done 2026-12-31: item 3, and a `#![no_std]` lib on `lut-rs@0.2.0` with `default-features =
+    false` built for `thumbv7m-none-eabi` and `wasm32-unknown-unknown`.
   - `[cut]` command for ship: item 3, and the same `no_std` build from crates.io.
 - [x] **6. Rollback:** a publish cannot be undone; `cargo yank --version 0.2.0` stops new resolution
   and leaves 0.1.0 in place. Documented, not exercised.
@@ -461,7 +480,7 @@ Filled at build, one row per PROJ-002 success criterion. CI run 52900286938 (wor
 | Derived tables: DEC-006 rule, fuzz target, oracle shown red with a control | DEC-006 "Resample", "Compose" and "Hald"; `fuzz-derived` job 163773232352 (`resample`, `compose`, `lut_from_hald`); oracle run 52900290423 jobs 163773166016 (ubuntu-24.04), 163773166229 (ubuntu-24.04-arm), 163773165618 (macos-15) and 163773166027 (container), each running the self-tests with their faults and controls (`oracle/resample.sh`, `oracle/compose.sh`, `oracle/hald.sh`) | `[now]` |
 | Compare and canonical bytes bit-identical on three targets; canonical format in a DEC | `compare_digest` and `canonical_digest` pass in `test` jobs 163773153915 (x86_64) and 163773153828 (aarch64) and `wasm-test` 163773153896; DEC-016 records the format, version byte and change policy | `[now]` |
 | Safety held: every target 10 minutes in CI and 24 hours before release; typed errors; no `unsafe`, panic path or dependency | `fuzz` job 163773232379 (five targets) and `fuzz-derived` 163773232352 (three); `docs/fuzzing.md` run 52653359955, all eight clean at 86,405 s; `clippy` 163773153918 (deny-level panic lints, with `#![forbid(unsafe_code)]`); `zero-deps` 163773153844; the new errors `HaldError`, `CompareError`, `ApplyError::Stride` and `ApplyError::RowsLength` are typed | `[now]` |
-| Release: 0.2.0 on crates.io, `MIT OR Apache-2.0`, empty `[dependencies]`, MSRV 1.90, `no_std` and wasm32 green, docs for every new function | `Cargo.toml`; `msrv` 163773153974, `nostd` 163773153829, `wasm-build` 163773153786, `wasm-test` 163773153896, `zero-deps` 163773153844, `deny` 163773153585, `package` 163773153966 and `docs` 163773153818 jobs; crate docs (`src/lib.rs`) and `README.md`; the dry run above. `[cut]`: crates.io shows 0.2.0 after `cargo publish --locked` | `[now]` + `[cut]` |
+| Release: 0.2.0 on crates.io, `MIT OR Apache-2.0`, empty `[dependencies]`, MSRV 1.90, `no_std` and wasm32 green, docs for every new function | `Cargo.toml`; `msrv` 163773153974, `nostd` 163773153829, `wasm-build` 163773153786, `wasm-test` 163773153896, `zero-deps` 163773153844, `deny` 163773153585, `package` 163773153966 and `docs` 163773153818 jobs; crate docs (`src/lib.rs`) and `README.md`; the dry run above. `[cut]` done 2026-12-31: crates.io shows 0.2.0 (Cut Record) | `[now]` + `[cut]` |
 | Carry-over closed: `bench-bit-moved` count, `package` and `docs` gaps, deny on dev-dependencies | `gates self-test` job 163773232364 (91 passed, 0 failed, 0 skipped), with `bench-bit-moved` (PATCH-002), the `package-*` and `docs-*` cases (SPEC-028) and the `licence-dev*` and `deny-dev-*` cases (SPEC-029) | `[now]` |
 
 ## The cut (for the user, after the build PR merges and verify approves)
@@ -519,42 +538,53 @@ publish, tell the orchestrator, and ship runs the `[cut]` checks.
 
 *One line, appended at ship after the user's publish.*
 
+- 2026-12-31: `lut-rs` 0.2.0 live on crates.io (published 09:10 UTC by the user), tag `v0.2.0` at
+  `bcbaf0c` (the merge of PR #185), the published `.cargo_vcs_info.json` `sha1` equal to the tag with
+  no `"dirty"`; 36 files, 107,188 bytes compressed; a fresh crate with `cargo add lut-rs@0.2.0` ran
+  the README example (exit 0) and built `no_std` for thumbv7m and wasm32; docs.rs built 0.2.0,
+  contract first.
+- The tag was first pushed before the build PR merged, on `6620b27` (still version 0.1.0). Nothing
+  was published from it and no workflow runs on tags. The user turned the `release tags` ruleset off,
+  replaced the tag on GitHub, and turned the ruleset back on (active again, checked at ship).
+
 ---
 
 ## Reflection
 
-*Appended during **ship**. Three questions, short answers.*
+*Appended during **ship**. Drafted by the orchestrator from HANDOFF-109 and HANDOFF-112; edit if you disagree.*
 
 1. **What would I do differently next time?**
-   — <answer>
+   — Write "The cut" so each step checks the one before. It assumed the build PR was merged and did
+   not say to check; the steps were run while the PR was open, so the publish had nothing new to
+   send and the tag landed on 0.1.0 code. The steps should stop unless `Cargo.toml` on `main` says
+   the new version, and the tag should name the published commit. Also run the semver command at the
+   new version during design: it was probed at 0.1.0, and at 0.2.0 it skips every check without
+   `--release-type minor`. The estimate was 25M tokens against 16.53M metered.
 
 2. **Does any template, constraint, or decision need updating?**
-   — <answer — if yes but not done this session, record it in
-   `/guidance/signals.yaml`: `type: lesson` (with its N-count) for a recurring
-   coding pattern, `type: process-debt` for tooling/process friction. A close
-   then forces the decision. See `docs/signals.md`.>
+   — No decision. Recorded in `guidance/signals.yaml`:
+   - `release-template-cut-gaps` (process-debt, new): the two gaps above, and that a `v*` tag cannot
+     be moved while the ruleset is on.
+   - `apply-fuzz-tiled-share` (process-debt, new): see 3.
+   - `release-bumps-sibling-lockfiles`: applied, no defect. The spec listed all three lockfiles and
+     the `package` gate now checks them.
 
 3. **Is there a follow-up spec I should write now before I forget?**
-   — <answer>
+   — No spec now; one item for the project close. The `apply` fuzz target's tiled inputs are 26% to
+   32% of its runs and 97% of its time, so 24 hours gave 3.5 million runs against 1.2 billion for
+   v0.1. Make them rarer or give them their own target before the next 24-hour run.
 
-4. **Where was the worst defect caught?** — one word from a fixed vocabulary so
-   the defect-escape distribution is greppable across specs:
-   `design` | `build` | `verify` | `ship` | `escaped` (reached prod/runtime) |
-   `none` (clean first try).
-   — <one word>
-   *(Runtime/operational defects — the escape-prone class — only exist once the
-   artifact meets its real host. `escaped` here is a signal to strengthen the
-   §12 behavioral pre-flight for that surface.)*
+4. **Where was the worst defect caught?** — ship
+   *(The tag on the wrong commit, found when checking the publish; the published crate was not
+   affected. Verify caught the worst one in the package: a wrong speed range in the CHANGELOG, which
+   could not have been changed after the publish.)*
 
-5. **What can a user do now that they couldn't before?** — two lines, one per
-   audience. The first is one plain sentence, before → after, that a
-   non-expert understands: no jargon, and a number only if it reads plainly.
-   Write `none` if this spec has no user-visible outcome — that is a real,
-   greppable result, not a blank. The first line is what release notes and a
-   downstream work-log's `impact` field are transcribed from. The `Technical:`
-   line is for an agent or expert: the confirming figures, tolerances,
-   platforms and caveats; it becomes the work-log's `description`. Both halves
-   are already written above (## Context is the before, ## Goal is the after):
-   confirm the prediction, don't reconstruct it from memory.
-   — <answer | none>
-     Technical: <figures, tolerances, platforms, caveats | none>
+5. **What can a user do now that they couldn't before?**
+   — Before, lut-rs could read, write and apply a colour look; now anyone can add `lut-rs = "0.2"` and
+     also resize looks, combine two into one, build one from a Hald image, measure how far two differ,
+     and apply them to 8-bit and 16-bit images faster.
+     Technical: 0.2.0 on crates.io (tag `v0.2.0` at `bcbaf0c`, `.cargo_vcs_info.json` `sha1` equal), 36
+     files, zero dependencies, `no_std + alloc`, MSRV 1.90; no breaking change against 0.1.0 (`cargo
+     semver-checks --release-type minor`: 202 pass, 58 skip); all eight fuzz targets 24 hours clean on
+     the released code (run 52653359955); output bit-identical on x86_64, aarch64 and wasm32. Speed
+     figures per CPU are in `docs/benchmarks.md`.
