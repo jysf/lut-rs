@@ -11,8 +11,10 @@
 task:
   id: PATCH-006
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: ship  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
+  verify_verdict: punch-list  # text and tests only; fixed by the orchestrator, no third round
+  verify_rounds: [punch-list, punch-list]
   priority: medium
   complexity: M
 
@@ -33,11 +35,50 @@ references:
 # Cost: patch + verify are the metered cycles — `just cost-audit` requires a
 # real tokens_total on both for a shipped patch. ship is main-loop (null-with-note).
 cost:
-  sessions: []
+  sessions:
+    - cycle: patch
+      handoff: HANDOFF-113
+      agent: claude-sonnet-5-6
+      interface: claude-code
+      basis: transcript
+      tokens_total: 3902388
+      estimated_usd: 1.14
+      duration_minutes: 24
+      recorded_at: 2026-12-31
+      notes: "re-summed by the orchestrator from the builder transcript (28 message ids) at claude-sonnet-5-6 list rates. Pushed at 71b587d."
+    - cycle: verify
+      handoff: HANDOFF-114
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: transcript
+      tokens_total: 2418170
+      estimated_usd: 2.15
+      duration_minutes: 12
+      recorded_at: 2026-12-31
+      notes: "re-summed by the orchestrator from the verifier transcript (16 message ids) at claude-opus-5-6 list rates. Punch list at 71b587d: four missing test cases and one doc sentence, no code fault; fixed by the orchestrator in b67661e."
+    - cycle: verify
+      handoff: HANDOFF-115
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: transcript
+      tokens_total: 912599
+      estimated_usd: 1.17
+      duration_minutes: 3
+      recorded_at: 2026-12-31
+      notes: "re-check, re-summed by the orchestrator from the verifier transcript (8 message ids) at claude-opus-5-6 list rates. Punch list at b67661e: F1 to F4 closed, two doc sentences wrong; both corrected by the orchestrator in 11eff04, no third round."
+    - cycle: ship
+      agent: claude-opus-5-6
+      interface: claude-code
+      basis: transcript
+      tokens_total: null
+      estimated_usd: null
+      duration_minutes: null
+      recorded_at: 2026-12-31
+      notes: "orchestrator ship session, main-loop, not separately metered. Includes the punch list fixes (b67661e) and the two doc sentences (11eff04)."
   totals:
-    tokens_total: 0
-    estimated_usd: 0
-    session_count: 0
+    tokens_total: 7233157
+    estimated_usd: 4.46
+    session_count: 4
 ---
 
 # PATCH-006: compare sees every table node
@@ -151,7 +192,7 @@ Run in a separate session from the patch pass.
 
 *Filled at the end of the patch pass, before verify.*
 
-- **Branch / PR:** `patch/patch-006`; no PR (ship opens it).
+- **Branch / PR:** `patch/patch-006`; the PR is opened at ship.
 - **Fix summary:** rule 7 and the order-free rule 5 in `src/compare.rs`, both prototype diffs applied unchanged; rustdoc, `docs/api-contract.md`, `README.md` and `src/lib.rs` rewritten to match. The five named tests were red before the fix; 9 pass after it in debug, release and wasm32 with digest `0x28E6E9505218C3CD`. All 15 mutants are caught.
   - The 17-against-33 look on the new code: maximum 0.0466 at 2, 17, 33, 38, 65, 68, 97 and 129 samples; p99 0 at 17, 0.0445 at 68. The reason given for 68 now rests on the p99 and the sampled maxima.
   - The corpus resample sentence is removed: the only 33-point 3D corpus table is `identity_33`, which shows nothing about the gate.

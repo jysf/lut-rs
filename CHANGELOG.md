@@ -4,6 +4,12 @@ All notable changes to lut-rs, newest first. Versions follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- `compare` could report a maximum of 0 for two tables that differ. It looked only at a grid of at most 129 points per axis, so one wrong entry in a table finer than the grid could fall between samples: in 0.2.0, one wrong entry in a 65,536-entry 1D table went unseen at 98 of 100 places. The maximum now also covers every node of each cube's first table (the 1D table, the 3D table or the shaper), so `max` and `max_combined` can be higher than in 0.2.0 and `worst` can move; a pair that passed a limit on `max` may now fail it. The p99 figures and `samples` are bit for bit as before, and no signature, option or error changed. It costs time on large tables: on an Apple M4 Pro, two 33-point tables take 6.2 to 6.6 ms at the default and two 256-point tables 276 to 282 ms (7.2 to 7.5 ms in 0.2.0). [`docs/api-contract.md`](https://github.com/jysf/lut-rs/blob/main/docs/api-contract.md) says where the maximum is exact and where it is still sampled; to check that two tables are identical, compare `canonical_bytes`.
+- Documentation: the 0.2.0 notes and docs said a look baked at 17 and at 33 points agrees exactly over 17, 33, 65 and 129 samples. In 0.2.0 that held only at 17; the maximum was 0.0466 at 33, 65 and 129. It is now 0.0466 at each of these counts. The default of 68 samples shares interior sample points with tables of `67 k + 1` points (68, 135, 202, 269 and so on), not only 68, 135 and 202.
+- Documentation: a NaN input reads as the domain minimum. The README and crate docs said "NaN maps to 0", which is the position in the domain, not the input value. The behaviour is unchanged.
+
 ## [0.2.0] - 2026-12-31
 
 The second release adds derived tables, strided buffers, a numeric comparison of two LUTs and a

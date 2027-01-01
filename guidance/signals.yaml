@@ -468,14 +468,14 @@ signals:
   - id: sampled-max-is-lower-bound
     type: lesson
     summary: "A worst case measured over a finite set of sample points is a lower bound on the true worst case; docs and specs should state it as \"at least\" and name the sampling, not as the table's figure."
-    evidence: "SPEC-022: the excluded table's binary16 error was documented as 'reaches 1.26e-2', the maximum over the test's own points; the verifier's 150,000 random points reached 1.77e-2; fixed at ship in docs/api-contract.md and the to_rgba_f16_bits rustdoc"
+    evidence: "SPEC-022: the excluded table's binary16 error was documented as 'reaches 1.26e-2', the maximum over the test's own points; the verifier's 150,000 random points reached 1.77e-2; fixed at ship in docs/api-contract.md and the to_rgba_f16_bits rustdoc; PATCH-006: the first D1 guarantee text gave a shortfall of '0.0011 at most', the largest value a sweep had seen; the re-check (HANDOFF-115) built a pair at 0.0039, and the text now says what was measured"
     bar: "N=3 same-outcome"
-    status: dropped
+    status: watch
     disposition_at: stage-close
     first_flagged: 2026-12-10
     last_touched: 2026-12-31
     raised_by: claude
-    notes: "Related to tolerance-text-from-grep. Candidate addition to the spec template's design-probe guidance. N=1. Stage-close STAGE-004 2026-12-16: watch at N=1 (SPEC-022), to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-032 states its sampled loss as a lower bound.) Stage-close STAGE-007 2026-12-27: watch at N=1: related to the new single-run-speed-figure (a speed worst case from one run); SPEC-036 states its timing as ranges over 15 to 20 runs. Carried to the STAGE-008 close. Stage-close STAGE-008 2026-12-31: watch at N=1: SPEC-038's compare returns a sampled maximum by design, and its rustdoc says every figure is over the sample; no wrong claim found. Carried to the PROJ-002 close. Project-close PROJ-002 2026-12-31: dropped, covered by design checklist line 12 (a bound's stated range is exactly what the probe swept)."
+    notes: "Related to tolerance-text-from-grep. Candidate addition to the spec template's design-probe guidance. N=1. Stage-close STAGE-004 2026-12-16: watch at N=1 (SPEC-022), to project close. Project-close PROJ-001 2026-12-16: watch, below its bar; carried to PROJ-002, walked at its first stage close. Stage-close STAGE-005 2026-12-19: watch, below its bar; STAGE-005 changed only CI and text, so no case could recur. Carried to the STAGE-006 close. Stage-close STAGE-006 2026-12-24: watch, below its bar; no case in STAGE-006. Carried to the STAGE-007 close. (Applied: SPEC-032 states its sampled loss as a lower bound.) Stage-close STAGE-007 2026-12-27: watch at N=1: related to the new single-run-speed-figure (a speed worst case from one run); SPEC-036 states its timing as ranges over 15 to 20 runs. Carried to the STAGE-008 close. Stage-close STAGE-008 2026-12-31: watch at N=1: SPEC-038's compare returns a sampled maximum by design, and its rustdoc says every figure is over the sample; no wrong claim found. Carried to the PROJ-002 close. Project-close PROJ-002 2026-12-31: dropped, covered by design checklist line 12 (a bound's stated range is exactly what the probe swept). Reopened at PATCH-006 ship 2026-12-31: N=2, the same outcome in a doc sentence written while fixing a punch list, which checklist line 12 (design probes) did not cover. Carried to the next project's first stage close."
   - id: signed-zero-in-exactness-claims
     type: lesson
     summary: "Before a spec claims a float result is exact or bit for bit (at ties, on an axis, against another formula), probe it on tables with -0.0 entries; a zero term of -0.0 can flip the sign of a zero sum."
@@ -845,3 +845,14 @@ signals:
     last_touched: 2026-12-31
     raised_by: claude
     notes: "Make tiled inputs rarer or give them their own target before the next 24-hour run. The integer paths are also checked on every u8 input and every u16 value for 58 tables, so this did not block 0.2.0. Project-close PROJ-002 2026-12-31: accept-and-schedule (user decision): in the next project's first patch, with the CI bench paths and the small tidies (PROJ-002 brief, Project-Level Reflection)."
+  - id: sampled-check-misses-one-entry
+    type: lesson
+    summary: "A sampled check offered as a gate needs a test with a single wrong entry in the largest table it accepts: compare shipped in 0.2.0 reporting a maximum of 0 for a 65,536-entry table with one wrong entry, because every test table was small enough for the grid to see."
+    evidence: "PATCH-006: reported by a downstream user of 0.2.0 on 2026-12-31; one wrong entry went unseen at 98 of 100 places in a 65,536-entry 1D table and 15 of 40 in a 256-point 3D table at 129 samples. SPEC-038's design, build and verify all passed it: the docs said the figures are over the sample, but not that a wrong entry could be missed entirely."
+    bar: "N=2, or a stage close that decides it"
+    status: open
+    disposition_at: stage-close
+    first_flagged: 2026-12-31
+    last_touched: 2026-12-31
+    raised_by: claude
+    notes: "N=1, escaped to a release. Candidate addition to the design checklist: a function that samples and is offered as a gate names what it can miss, and its tests include one wrong entry in the largest accepted table. Related to sampled-max-is-lower-bound."
