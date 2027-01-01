@@ -751,7 +751,25 @@ fn compare_sees_every_table_node() {
     let spike = d1(ramp(4_001, shifted, |i, _| {
         if i == 3_001 { [0.75; 3] } else { [0.0; 3] }
     }));
-    check(&flat, &spike, &default, [0.75; 3], "1D domains");
+    check(
+        &flat,
+        &spike,
+        &default,
+        [0.75; 3],
+        "1D domains, same lower bound",
+    );
+    let low = Domain::new([-9.0; 3], [1.0; 3]).unwrap();
+    let flat = d1(ramp(1_024, low, |_, _| [0.0; 3]));
+    let spike = d1(ramp(1_024, Domain::UNIT, |i, _| {
+        if i == 701 { [0.75; 3] } else { [0.0; 3] }
+    }));
+    check(
+        &flat,
+        &spike,
+        &default,
+        [0.75; 3],
+        "1D domains, same upper bound",
+    );
 
     // A shaper entry.
     let shaped = |shaper: Lut1d| {
@@ -776,6 +794,11 @@ fn compare_sees_every_table_node() {
     for interp in INTERPS {
         check(&cube, &dent, &opts(68, interp), [0.0, 0.0, 0.5], "3D 49");
     }
+    // A table finer than the grid on every axis: the default grid reports 0 here.
+    let fine = Lut3d::bake(129, Domain::UNIT, |_| [0.0; 3]).unwrap();
+    let at = 51 + 101 * 129 + 77 * 129 * 129;
+    let dent = d3(edited(&fine, |i, e| if i == at { [0.5; 3] } else { e }));
+    check(&d3(fine), &dent, &default, [0.5; 3], "3D 129");
 
     // An explicit box: an entry inside it counts, one outside it does not.
     let boxed = |lo: f32, hi: f32| CompareOptions {
@@ -786,5 +809,50 @@ fn compare_sees_every_table_node() {
     check(&line, &zeroed, &boxed(0.5, 0.6), [0.0; 3], "box out");
 
     println!("COMPARE nodes={cases}");
-    assert_eq!(cases, 10);
+    assert_eq!(cases, 12);
+}
+
+// ---- T10 (PATCH-006) ------------------------------------------------------------------------
+
+/// Rule 5 between table nodes: a tie goes to the lowest point, down to red and the sign of zero.
+#[test]
+fn compare_node_ties() {
+    let neg = -0.0_f32;
+    let zeros = |size: u16, domain: Domain| Lut3d::bake(size, domain, |_| [0.0; 3]).unwrap();
+    let peak = |size: u16, at: usize| {
+        d3(edited(&zeros(size, Domain::UNIT), |i, e| {
+            if i == at { [0.5; 3] } else { e }
+        }))
+    };
+    // Each table reaches 0.5 at one node of its own, at red 1 and at red 0.25, where the other
+    // table is 0. Green and blue are equal, so red decides.
+    let (coarse, fine) = (peak(3, 2), peak(5, 1));
+    // Every difference is 0. The `-0.0` node is clamped to the box's `0.0`, so it is not below
+    // the box's lower corner.
+    let signed = d3(zeros(2, Domain::new([0.0, neg, 0.0], [1.0; 3]).unwrap()));
+    let plain = d3(zeros(2, Domain::UNIT));
+
+    let mut cases = 0;
+    for (x, y, domain, want) in [
+        (&coarse, &fine, None, [0.25, 0.0, 0.0]),
+        (&signed, &plain, Some(Domain::UNIT), [0.0; 3]),
+    ] {
+        for interp in INTERPS {
+            let options = CompareOptions {
+                domain,
+                ..opts(68, interp)
+            };
+            let forward = compare(x, y, &options).unwrap();
+            let backward = compare(y, x, &options).unwrap();
+            assert_eq!(bits(&forward), bits(&backward), "{interp:?}");
+            assert_eq!(
+                forward.worst.map(f32::to_bits),
+                want.map(f32::to_bits),
+                "{interp:?}"
+            );
+            cases += 1;
+        }
+    }
+    println!("COMPARE ties={cases}");
+    assert_eq!(cases, 4);
 }

@@ -1024,7 +1024,11 @@ The rule (DEC-006; it adds no numeric rule):
 **What the maximum guarantees**, for tables whose evaluation does not overflow (a parsed table's never does):
 
 - Two `D1` cubes of any sizes and domains: the difference is piecewise linear with its corners at the nodes, so
-  `max` is the true maximum over the sampled box, up to rounding.
+  `max` is the true maximum over the sampled box, up to the rounding of the node coordinates to `f32`. For
+  domains near 0 that is small: 0.0011 at most in random tables of up to 65,536 entries in [0, 1]. It can matter
+  for a finely divided table over a narrow domain far from 0: two 4,096-entry tables over [1000, 1001], one of
+  zeros and one that jumps from -0.9 to 1 between neighbouring entries, gave a maximum of 0.952 where a point
+  between the nodes shows 0.989.
 - Two `D3` cubes with the same size and domain: the difference at any point is a weighted mean of the
   differences at the nodes, so the same holds over the whole input domain. With an explicit box the nodes
   outside it are clamped to its surface, so the maximum inside a cell the box cuts is only sampled.
@@ -1050,7 +1054,7 @@ samples per axis the p99 is 0, and over 33, 38, 65, 68, 97 and 129 it is 0.0466,
 and 0.0349. The maximum is 0.0466 (blue) at each of these counts, because rule 7 visits the 33-point table's
 nodes. The p99, and the maxima where they are sampled, still need samples between nodes. 68 samples put a
 sample every 1/67 of the domain, and as 67 is prime an interior sample coordinate is (in exact arithmetic) a
-node coordinate only of tables of 68, 135 or 202 points.
+node coordinate only of tables of `67 k + 1` points (68, 135, 202, 269 and so on).
 
 **The domain rule matters.** The 58 corpus tables have three input domains: [0, 1] (53), [-0.5, 1.5] (4) and
 one shaper over [-0.0069, 222.86]; 269 of the 1,653 corpus pairs have different input domains. For

@@ -160,6 +160,17 @@ Run in a separate session from the patch pass.
 - **Reflection (1 line):** a doc line that starts with a bracketed link and a colon is read as a link definition, and only the `docs` gate caught it.
 - **Defect-catch-stage:** escaped (reported by a downstream user of 0.2.0)
 
+### Punch list fixes (after the verify of 2026-12-31, HANDOFF-114)
+
+Tests and doc text only; the code of `src/compare.rs` is as verified at `71b587d`.
+
+- **F1:** T9 gains two 1,024-entry tables with the same upper and a different lower domain bound.
+- **F4:** T9 gains a wrong entry in a 129-point 3D table. `nodes` goes from 10 to 12.
+- **F2, F3:** new T10 `compare_node_ties`, prints `COMPARE ties=4`: a tie decided by red, and a `-0.0` lower bound clamped to an explicit box, each in both interpolations and both orders.
+- **F5:** the `D1` guarantee in the rustdoc and the contract now names the rounding (the node's `f32` coordinate), its size near 0 and the case where it matters.
+- **Older sentence:** the default grid shares interior nodes with tables of `67 k + 1` points (68, 135, 202, 269 and so on), not only 68, 135 and 202.
+- **Checks:** F1 to F4 as mutants are each caught by the new cases; the 15 mutants above are still caught; `just gates` passes; `tests/compare.rs` passes 10 of 10 in debug, release and wasm32 with `nodes=12`, `signed_zero=16`, `ties=4`, `symmetric=316`, `oracle=400` and the same digest.
+
 ## Ship
 
 - **CHANGELOG `[Unreleased]`, `Fixed`:** `compare` could report 0 for a wrong entry in a table finer than its grid; the maxima now cover each cube's first-table nodes, so `max` can be higher than in 0.2.0; the 17-against-33 sentence was wrong; the NaN wording.

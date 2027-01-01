@@ -146,7 +146,11 @@ impl core::error::Error for CompareError {
 /// **What the maximum guarantees.** For tables whose evaluation does not overflow (a parsed
 /// table's never does):
 /// - Two `D1` cubes of any sizes and domains: the difference is piecewise linear with its corners
-///   at the nodes, so `max` is the true maximum over the sampled box, up to rounding.
+///   at the nodes, so `max` is the true maximum over the sampled box, up to the rounding of the
+///   node coordinates to `f32`. For domains near 0 that is small: 0.0011 at most in random
+///   tables of up to 65,536 entries in `[0, 1]`. It can matter for a finely divided table over a
+///   narrow domain far from 0, where a point between two nodes can show a visibly larger
+///   difference if neighbouring entries jump.
 /// - Two `D3` cubes with the same size and domain: the difference at any point is a weighted mean
 ///   of the differences at the nodes, so the same holds over the whole input domain. With an
 ///   explicit box the nodes outside it are clamped to its surface, so the maximum inside a cell
@@ -162,8 +166,8 @@ impl core::error::Error for CompareError {
 /// smooth look baked at 17 and at 33 points has a p99 of 0 over 17 samples per axis and of 0.0445
 /// over 68; its maximum is 0.0466 at both, because rule 7 visits the 33-point table's nodes. The
 /// p99, and the maxima where they are sampled, still need samples between nodes. A sample every
-/// 1/67 of the domain shares a node with a table only of 68, 135 or 202 points (67 is prime), so
-/// the default looks between the nodes of the usual sizes.
+/// 1/67 of the domain shares an interior node only with a table of `67 k + 1` points (68, 135,
+/// 202, 269 and so on, as 67 is prime), so the default looks between the nodes of the usual sizes.
 ///
 /// **Cost.** The memory is 16 bytes a sample (three channel lists and the combined list): 5.0 MB
 /// at the default, 34 MB at 129 samples, and one list of a table's node coordinates, at most
