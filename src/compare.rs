@@ -147,10 +147,9 @@ impl core::error::Error for CompareError {
 /// table's never does):
 /// - Two `D1` cubes of any sizes and domains: the difference is piecewise linear with its corners
 ///   at the nodes, so `max` is the true maximum over the sampled box, up to the rounding of the
-///   node coordinates to `f32`. For domains near 0 that is small: 0.0011 at most in random
-///   tables of up to 65,536 entries in `[0, 1]`. It can matter for a finely divided table over a
-///   narrow domain far from 0, where a point between two nodes can show a visibly larger
-///   difference if neighbouring entries jump.
+///   node coordinates to `f32`. Over `[0, 1]` the effect is small: a shortfall of 0.004
+///   was measured for entries that jump from 0 to 1, in tables of over 50,000 entries. It can be
+///   much larger for a finely divided table over a narrow domain far from 0.
 /// - Two `D3` cubes with the same size and domain: the difference at any point is a weighted mean
 ///   of the differences at the nodes, so the same holds over the whole input domain. With an
 ///   explicit box the nodes outside it are clamped to its surface, so the maximum inside a cell

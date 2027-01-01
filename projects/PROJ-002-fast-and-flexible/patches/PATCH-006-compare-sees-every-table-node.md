@@ -167,7 +167,7 @@ Tests and doc text only; the code of `src/compare.rs` is as verified at `71b587d
 - **F1:** T9 gains two 1,024-entry tables with the same upper and a different lower domain bound.
 - **F4:** T9 gains a wrong entry in a 129-point 3D table. `nodes` goes from 10 to 12.
 - **F2, F3:** new T10 `compare_node_ties`, prints `COMPARE ties=4`: a tie decided by red, and a `-0.0` lower bound clamped to an explicit box, each in both interpolations and both orders.
-- **F5:** the `D1` guarantee in the rustdoc and the contract now names the rounding (the node's `f32` coordinate), its size near 0 and the case where it matters.
+- **F5:** the `D1` guarantee in the rustdoc and the contract now names the rounding (the node's `f32` coordinate), its size over [0, 1] and the case where it matters. The re-check (HANDOFF-115) found two faults in the first wording, both confirmed and corrected in the docs: 0.0011 was a sampled value given as a bound (0.0039 is reachable), and the [1000, 1001] example left out its third entry.
 - **Older sentence:** the default grid shares interior nodes with tables of `67 k + 1` points (68, 135, 202, 269 and so on), not only 68, 135 and 202.
 - **Checks:** F1 to F4 as mutants are each caught by the new cases; the 15 mutants above are still caught; `just gates` passes; `tests/compare.rs` passes 10 of 10 in debug, release and wasm32 with `nodes=12`, `signed_zero=16`, `ties=4`, `symmetric=316`, `oracle=400` and the same digest.
 

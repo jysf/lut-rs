@@ -1024,11 +1024,11 @@ The rule (DEC-006; it adds no numeric rule):
 **What the maximum guarantees**, for tables whose evaluation does not overflow (a parsed table's never does):
 
 - Two `D1` cubes of any sizes and domains: the difference is piecewise linear with its corners at the nodes, so
-  `max` is the true maximum over the sampled box, up to the rounding of the node coordinates to `f32`. For
-  domains near 0 that is small: 0.0011 at most in random tables of up to 65,536 entries in [0, 1]. It can matter
-  for a finely divided table over a narrow domain far from 0: two 4,096-entry tables over [1000, 1001], one of
-  zeros and one that jumps from -0.9 to 1 between neighbouring entries, gave a maximum of 0.952 where a point
-  between the nodes shows 0.989.
+  `max` is the true maximum over the sampled box, up to the rounding of the node coordinates to `f32`. Over
+  [0, 1] the effect is small: a shortfall of 0.004 was measured for entries that jump from 0 to 1, in tables of
+  over 50,000 entries. It can be much larger for a finely divided table over a narrow domain far from 0. For two
+  4,096-entry tables over [1000, 1001], one all zeros and the other zeros except three neighbouring entries of
+  -0.9, 1 and 0.95 (2184 to 2186), 9 samples give a maximum of 0.952, and the input 1000.5336 shows 0.989.
 - Two `D3` cubes with the same size and domain: the difference at any point is a weighted mean of the
   differences at the nodes, so the same holds over the whole input domain. With an explicit box the nodes
   outside it are clamped to its surface, so the maximum inside a cell the box cuts is only sampled.
