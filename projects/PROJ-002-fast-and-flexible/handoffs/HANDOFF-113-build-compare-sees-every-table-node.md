@@ -18,7 +18,7 @@ handoff:
   from_role: architect
   to_role: implementer             # implementer | verifier
   created_at: 2026-12-31
-  status: pending                  # pending | accepted | completed | rejected
+  status: completed                # pending | accepted | completed | rejected
 
 task:
   spec_id: PATCH-006
@@ -46,18 +46,17 @@ repo:
 # write why in `notes` — then set `cost.metering_source: none` in
 # .repo-context.yaml so the gate stops asking. Do not invent a number.
 handback:
-  status: null                     # completed | blocked | rejected
-  agent: null                      # the model that ACTUALLY ran (message.model) —
-                                   #   to_agent above is a prediction from tier_map
+  status: completed                # completed | blocked | rejected
+  agent: claude-sonnet-5-6
   verdict: null                    # verify handoffs: approved | punch-list | rejected
   basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
   tokens_total: null               # REAL combined count — what cost-audit reads
   estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: null
-  branch: null
+  duration_minutes: 28
+  branch: patch/patch-006
   pr: null
-  completed_at: null               # YYYY-MM-DD
-  notes: null                      # if unusual; double-quote it — an unquoted " #" starts a YAML comment
+  completed_at: 2026-12-31
+  notes: "The implementer cannot read its own token count, so tokens_total and estimated_usd are null; the orchestrator re-sums them from the transcript. Duration is approximate."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
@@ -153,49 +152,48 @@ this — it transcribes it. The reflection questions are part of completion.*
 
 ### Execution notes
 
-- **Branch / PR:** [link]
-- **Completed at:** YYYY-MM-DD
-- **All acceptance criteria met?** yes/no (if no, explain)
-- **For `verify`:** the verdict — ✅ APPROVED (at commit SHA) / ⚠ PUNCH LIST / ❌ REJECTED
+- **Branch / PR:** `patch/patch-006`; no PR.
+- **Completed at:** 2026-12-31
+- **All acceptance criteria met?** yes
+- **For `verify`:** not a verify handoff.
+- **Existing tests and helpers edited** (`disclose-test-edits`), all as the patch's test diff, unchanged:
+  - `oracle`: rule 7 and the order-free rule 5 written out; the p99 figures are taken before the node points are added.
+  - `compare_red_pairs` (T3): the 17-sample grid over the 17 and 33-point looks now asserts p99 0 and a maximum above 0.04, not a maximum of 0.
+  - `compare_signed_zero_bounds` (T8): the third pair's `worst` is `[0.0, -0.0, 0.0]`; a pair of `D1` cubes added; count 12 to 16.
+  - `compare_digest` (T7): literal `0x313D070725260EE3` to `0x28E6E9505218C3CD`.
+  - New: `first_table_nodes`, `ramp`, `d1`, `compare_sees_every_table_node` (T9).
+- **Red before the fix** (first failing assertion of each):
+  - `compare_sees_every_table_node`: `1D 65536: 0 for 0.45778`.
+  - `compare_matches_oracle`: `tier1/domain_and_shaper.cube` vs `tier1/domain_only.cube`, 2 samples, trilinear: maxima 0 against the oracle's 0.25.
+  - `compare_red_pairs`: `on_nodes.max_combined > 0.04` with the value 0.
+  - `compare_signed_zero_bounds`: `worst` bits `[0, 0, 0]` against `[0, -0.0, 0]`, trilinear.
+  - `compare_digest`: `0x313D070725260EE3` against the new literal.
+- **Mutants:** all 15 caught by the tests the patch's table names. "One point short" was read as an axis of `N - 1` points (T9, oracle). The other reading, dropping only the last node, is caught by the oracle alone, since the grid already samples the upper bound.
 
 ### Cost self-report
 
-Mirror what you put in the `handback:` front-matter, and say where the number
-came from. **This is the number that lands in the spec** — the orchestrator
-transcribes it via `just handback-sync`, it does not estimate it.
-
-- **Tokens (total):** <real number, or null + why>
-- **Estimated USD:** <number, or null>
-- **Duration (minutes):** <estimate>
-- **Source of the number:** `/cost` | API `usage` | harness report | none available
+- **Tokens (total):** null; the implementer cannot read its own count.
+- **Estimated USD:** null
+- **Duration (minutes):** 28 (approximate)
+- **Source of the number:** none available
 
 ### Drift and new artifacts
 
-- **New decisions emitted:**
-  - `DEC-NNN` — <title> (if any)
+- **New decisions emitted:** none
 - **Deviations from spec:**
-  - [list]
-- **Follow-up work identified:**
-  - [any new specs that should be added to the stage's backlog]
+  - The Compare bullet in `src/lib.rs` was also updated.
+  - The guarantee list carries one more condition than the patch's: evaluation must not overflow.
+  - The corpus resample sentence was removed rather than re-measured into the text.
+  - The 38 and 129-sample timings in the contract are new measurements on two 33-point tables (Apple M4 Pro, load average about 3); the other timings are the patch's.
+- **Follow-up work identified:** none
 
 ### Reflection (4 questions, short answers)
 
 1. **What was unclear in the spec or handoff that slowed you down?**
-   — <answer>
-
+   — Only the mutant "nodes of an axis one point short", which reads two ways.
 2. **Was there a constraint or decision that should have been listed but wasn't?**
-   — <answer>
-
+   — No.
 3. **If you did this task again, what would you do differently?**
-   — <answer>
-
-4. **Which kind of context problem was the worst one above?** — one word from a
-   fixed vocabulary, so `just dash context` can count it across handoffs.
-   Name what the context did wrong, not how it felt:
-   `clarity` (it could be read more than one way) | `actionability` (something
-   you needed was never said) | `fidelity` (something it said was wrong or
-   stale) | `none` (nothing slowed you down).
-   — <one word>
-   *(Asked separately because answers to Q1 mix these up: across 1,047 dogfood
-   answers, "unclear" most often meant "wrong". See
-   docs/harvests/2026-11-19-cafe-reflection-harvest.md in the template repo.)*
+   — Run the `docs` gate on the rustdoc before the full `just gates`.
+4. **Which kind of context problem was the worst one above?**
+   — clarity

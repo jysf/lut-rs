@@ -11,7 +11,7 @@
 task:
   id: PATCH-006
   type: patch                      # epic | story | task | bug | chore | patch
-  cycle: patch                     # patch | verify | ship  (collapsed from a spec's 5)
+  cycle: verify  # patch | verify | ship  (collapsed from a spec's 5)
   blocked: false
   priority: medium
   complexity: M
@@ -151,10 +151,13 @@ Run in a separate session from the patch pass.
 
 *Filled at the end of the patch pass, before verify.*
 
-- **Branch / PR:**
-- **Fix summary:**
-- **New decision emitted:** none expected
-- **Reflection (1 line):**
+- **Branch / PR:** `patch/patch-006`; no PR (ship opens it).
+- **Fix summary:** rule 7 and the order-free rule 5 in `src/compare.rs`, both prototype diffs applied unchanged; rustdoc, `docs/api-contract.md`, `README.md` and `src/lib.rs` rewritten to match. The five named tests were red before the fix; 9 pass after it in debug, release and wasm32 with digest `0x28E6E9505218C3CD`. All 15 mutants are caught.
+  - The 17-against-33 look on the new code: maximum 0.0466 at 2, 17, 33, 38, 65, 68, 97 and 129 samples; p99 0 at 17, 0.0445 at 68. The reason given for 68 now rests on the p99 and the sampled maxima.
+  - The corpus resample sentence is removed: the only 33-point 3D corpus table is `identity_33`, which shows nothing about the gate.
+  - Beyond the patch's file list: the Compare bullet in `src/lib.rs`, and the guarantee list is limited to tables whose evaluation does not overflow (a built table near `f32::MAX` can).
+- **New decision emitted:** none
+- **Reflection (1 line):** a doc line that starts with a bracketed link and a colon is read as a link definition, and only the `docs` gate caught it.
 - **Defect-catch-stage:** escaped (reported by a downstream user of 0.2.0)
 
 ## Ship
