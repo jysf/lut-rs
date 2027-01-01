@@ -50,14 +50,14 @@ handback:
   agent: claude-opus-5-6           # the model that ACTUALLY ran (message.model) —
                                    #   to_agent above is a prediction from tier_map
   verdict: punch-list
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 25
+  basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 2418170            # REAL combined count — what cost-audit reads
+  estimated_usd: 2.15              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 12
   branch: patch/patch-006
   pr: null
   completed_at: 2026-12-31
-  notes: "tokens_total and estimated_usd are null: the verifier cannot read its own token count; the orchestrator sums them from the transcript. duration_minutes is approximate."
+  notes: "Tokens and USD re-summed from the transcript by the orchestrator (16 messages, deduplicated by id); the verifier cannot read its own count."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
