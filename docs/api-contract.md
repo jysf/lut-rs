@@ -987,8 +987,9 @@ impl CompareOptions { pub const MIN_SAMPLES: u16 = 2; pub const MAX_SAMPLES: u16
 pub fn compare(a: &Cube, b: &Cube, opts: &CompareOptions) -> Result<Comparison, CompareError>;
 ```
 
-How far two cubes differ: the maximum and the p99 difference, per channel and combined, over a dense grid, in
-the tables' own encoding. It is what a caller gates on when a LUT is resampled, composed or re-exported.
+How far two cubes differ: the maximum and the p99 difference, per channel and combined, in the tables' own
+encoding. The p99 is taken over a dense grid; the maximum over that grid and over every node of each cube's first
+table. It is what a caller gates on when a LUT is resampled, composed or re-exported.
 `CompareOptions::default()` is `{ samples: 68, interp: Interp::Tetrahedral, domain: None }`; the struct is
 not `#[non_exhaustive]` (as `ParseOptions`), `Comparison` is. `CompareError` implements `Display` and `Error`.
 The rule (DEC-006; it adds no numeric rule):
@@ -1009,11 +1010,34 @@ The rule (DEC-006; it adds no numeric rule):
 4. The combined difference at a point is the largest of the three channel differences: still in the tables'
    own units, no arithmetic, no overflow. `max_combined` is the largest of `max`, and `p99_combined` is at
    least each channel's `p99`.
-5. The maximum is the largest difference over all points (0 if all are 0). `worst` is the first point, in
-   sample order, where the combined difference reaches `max_combined`; the domain's lower corner when every
-   difference is 0.
-6. The p99 is nearest rank: sort the `n` differences with `f32::total_cmp` and take the one at 1-based rank
-   `ceil(99 n / 100)`, computed in integers.
+5. The maximum is the largest difference over all points, the samples of rule 2 and the nodes of rule 7 (0 if
+   all are 0). `worst` is the lowest point, by blue, then green, then red in `total_cmp` order, where the
+   combined difference reaches `max_combined`; the domain's lower corner when every difference is 0. It does
+   not depend on the order the points are visited in.
+6. The p99 is nearest rank over the samples of rule 2: sort the `n` differences with `f32::total_cmp` and take
+   the one at 1-based rank `ceil(99 n / 100)`, computed in integers.
+7. Both cubes are also evaluated at every node of each cube's first table (the one an input meets first: the 1D
+   table, the 3D table, or the shaper), each coordinate clamped to the sampled box. A 1D table's channels are
+   independent, so its node `k` is one point, node `k` of all three channels. These points count for `max`,
+   `max_combined` and `worst`. They do not count for the p99 figures or `samples`.
+
+**What the maximum guarantees**, for tables whose evaluation does not overflow (a parsed table's never does):
+
+- Two `D1` cubes of any sizes and domains: the difference is piecewise linear with its corners at the nodes, so
+  `max` is the true maximum over the sampled box, up to the rounding of the node coordinates to `f32`. Over
+  [0, 1] the effect is small: a shortfall of 0.004 was measured for entries that jump from 0 to 1, in tables of
+  over 50,000 entries. It can be much larger for a finely divided table over a narrow domain far from 0. For two
+  4,096-entry tables over [1000, 1001], one all zeros and the other zeros except three neighbouring entries of
+  -0.9, 1 and 0.95 (2184 to 2186), 9 samples give a maximum of 0.952, and the input 1000.5336 shows 0.989.
+- Two `D3` cubes with the same size and domain: the difference at any point is a weighted mean of the
+  differences at the nodes, so the same holds over the whole input domain. With an explicit box the nodes
+  outside it are clamped to its surface, so the maximum inside a cell the box cuts is only sampled.
+- `D3` cubes of different sizes or domains, a `D1` against a `D3`, and any shaped cube: a sampled maximum. The
+  nodes of a shaped cube's 3D table are not visited, since that needs the shaper's inverse.
+
+A maximum of 0 is not an identity check, and the p99 figures are sampled in every case. To check that two
+tables are identical, compare `Cube::canonical_bytes` (which also covers the encoding and the video-range
+flags).
 
 The result is bit-identical on x86_64, aarch64 and wasm32 (a digest over the 57 neighbouring corpus pairs is
 pinned for all three), is 0 for a cube against itself, and is the same for `compare(a, b)` and
@@ -1024,12 +1048,13 @@ encodings are not checked to match: read `Cube::encoding` first if that matters.
 be out of range, and because two built cubes' domains can have a union too wide for a `Domain`. This is the
 same move as `Lut3d::resample` returning `TableError` where the brief said `SizeError`.
 
-**Why 68 samples.** A grid that lands on the nodes sees nothing between them. A smooth look baked at 17 points
-and the same look baked at 33 agree exactly at every node of the 17-point table: over 17, 33, 65 or 129
-samples per axis every difference is 0, and over 38, 68 or 97 the maximum is 0.0445 (blue). Comparing a
-33-point corpus table with its own 17-point resample gave 0 at 17, 33, 65 and 129 samples and 1.2e-7 at 38, 68
-and 97. 68 samples put a sample every 1/67 of the domain, and as 67 is prime an interior sample coordinate is
-(in exact arithmetic) a node coordinate only of tables of 68, 135 or 202 points.
+**Why 68 samples.** A grid that lands on the nodes of a table sees nothing between them. Take a smooth look
+baked at 17 points and the same look baked at 33, which agree at every node of the 17-point table: over 17
+samples per axis the p99 is 0, and over 33, 38, 65, 68, 97 and 129 it is 0.0466, 0.0403, 0.0466, 0.0445, 0.0466
+and 0.0349. The maximum is 0.0466 (blue) at each of these counts, because rule 7 visits the 33-point table's
+nodes. The p99, and the maxima where they are sampled, still need samples between nodes. 68 samples put a
+sample every 1/67 of the domain, and as 67 is prime an interior sample coordinate is (in exact arithmetic) a
+node coordinate only of tables of `67 k + 1` points (68, 135, 202, 269 and so on).
 
 **The domain rule matters.** The 58 corpus tables have three input domains: [0, 1] (53), [-0.5, 1.5] (4) and
 one shaper over [-0.0069, 222.86]; 269 of the 1,653 corpus pairs have different input domains. For
@@ -1040,9 +1065,13 @@ the rule. Pass `domain: Some(..)` to compare over a box of your own.
 **Infinite differences.** A built table of entries near `f32::MAX` evaluates to `+inf` under tetrahedral
 interpolation (PATCH-004), so a difference can be `inf`; it is never NaN.
 
-**Size and time** (release build, Apple M4 Pro). 68 samples (314,432 points): 5.9 to 6.3 ms for two `D3`
-tables; 129 samples (2,146,689): 36 to 41 ms; 38 samples (54,872): 1.0 ms. The memory is 16 bytes a sample
-(three channel lists and the combined list): 5.0 MB at 68, 34.3 MB at 129.
+**Size and time** (release build, Apple M4 Pro). The time includes the node pass of rule 7, which grows with
+the table. With default options (68 samples, 314,432 grid points) two `D3` tables of one size took 5.8 to 5.9
+ms at 17 points, 6.2 to 6.6 ms at 33, 10.1 to 10.4 ms at 65, 39 to 41 ms at 129 and 276 to 282 ms at 256; two
+65,536-entry `D1` tables took 4.7 to 5.0 ms. Two large tables of different sizes cost both node passes. For two
+33-point tables, 129 samples (2,146,689) took 38 to 39 ms and 38 samples (54,872) 1.5 to 1.6 ms. The memory is
+16 bytes a sample (three channel lists and the combined list), 5.0 MB at 68 and 34.3 MB at 129, and one list of
+a table's node coordinates, at most 786 KB.
 
 **Not provided.** Perceptual or colour-space differences, a combined figure other than the largest channel
 difference, comparing applied images, and a check that the two cubes share an encoding.

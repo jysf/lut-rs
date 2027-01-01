@@ -10,8 +10,8 @@
 //!   and [`Cube::canonical_bytes`] use only IEEE-754 basic operations (`+ - * /`), comparisons
 //!   and conversions. Output is bit-identical on x86_64, aarch64 and wasm32, except the bits of
 //!   a NaN result, which arises only from non-finite input.
-//! - **Domain mapping.** An input is mapped to the table's domain and clamped to \[0, 1\]; NaN
-//!   maps to 0.
+//! - **Domain mapping.** An input is mapped to the table's domain and clamped to \[0, 1\]; a NaN
+//!   input reads as the domain minimum.
 //! - **Grid nodes.** The result at a grid node is exact only where the scaled coordinate
 //!   `s = t * (N - 1)` computes to an integer; otherwise it is within a bound that the crate's
 //!   tests measure.
@@ -61,7 +61,8 @@
 //!   [`Rows`]). `apply_u8` reads tables built once per call, and `apply_u16` does the same for
 //!   some tables on large buffers, with the same output bits.
 //! - **Compare** two cubes with [`compare()`] ([`CompareOptions`], [`Comparison`],
-//!   [`CompareError`]): the maximum and p99 difference over a grid of sample points.
+//!   [`CompareError`]): the p99 difference over a grid of sample points, and the maximum over
+//!   that grid and the nodes of each cube's first table.
 //! - **Hash a look** with [`Cube::canonical_bytes`]: one byte string per look, versioned by
 //!   [`Cube::CANONICAL_VERSION`], in the format fixed by
 //!   [DEC-016](https://github.com/jysf/lut-rs/blob/main/decisions/DEC-016-canonical-bytes-format-v1.md).

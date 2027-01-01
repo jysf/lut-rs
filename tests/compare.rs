@@ -147,6 +147,41 @@ fn bits(c: &Comparison) -> Vec<u32> {
     out
 }
 
+/// The nodes of the table an input meets first, from DEC-006's node formula written out: a 1D
+/// table (or a shaper) gives node `k` of all three channels at once, a 3D table every combination.
+fn first_table_nodes(cube: &Cube) -> Vec<[f32; 3]> {
+    let (size, one_d) = match &cube.body {
+        Body::D1(lut) => (lut.size(), true),
+        Body::Shaped { shaper, .. } => (shaper.size(), true),
+        Body::D3(lut) => (u32::from(lut.size()), false),
+    };
+    let (lo, hi) = (input_domain(cube).lo(), input_domain(cube).hi());
+    let at = |k: u32, c: usize| {
+        if k == 0 {
+            lo[c]
+        } else if k == size - 1 {
+            hi[c]
+        } else {
+            lo[c] + (hi[c] - lo[c]) * (k as f32 / (size - 1) as f32)
+        }
+    };
+    let mut out = Vec::new();
+    if one_d {
+        for k in 0..size {
+            out.push([at(k, 0), at(k, 1), at(k, 2)]);
+        }
+    } else {
+        for b in 0..size {
+            for g in 0..size {
+                for r in 0..size {
+                    out.push([at(r, 0), at(g, 1), at(b, 2)]);
+                }
+            }
+        }
+    }
+    out
+}
+
 fn oracle(a: &Cube, b: &Cube, n: u16, interp: Interp, domain: Option<Domain>) -> Vec<u32> {
     // Rule 1: the explicit domain, or the union of the two input domains.
     let (lo, hi) = match domain {
@@ -230,18 +265,67 @@ fn oracle(a: &Cube, b: &Cube, n: u16, interp: Interp, domain: Option<Domain>) ->
             .copied()
             .fold(0.0_f32, |m, v| if v > m { v } else { m })
     };
+    let p99s = [
+        p99(&diffs[0]),
+        p99(&diffs[1]),
+        p99(&diffs[2]),
+        p99(&combined),
+    ];
+    // Rule 7 (PATCH-006): the nodes of each cube's first table, both cubes' every time, clamped to
+    // the box. They count for the maxima and `worst` only, so the p99s are taken above.
+    for cube in [a, b] {
+        for node in first_table_nodes(cube) {
+            let mut p = node;
+            for c in 0..3 {
+                if p[c].total_cmp(&lo[c]).is_lt() {
+                    p[c] = lo[c];
+                } else if p[c].total_cmp(&hi[c]).is_gt() {
+                    p[c] = hi[c];
+                }
+            }
+            let (x, y) = (a.eval(p, interp), b.eval(p, interp));
+            let mut worst_channel = 0.0_f32;
+            for c in 0..3 {
+                let d = if x[c].to_bits() == y[c].to_bits() {
+                    0.0
+                } else {
+                    let d = (x[c] - y[c]).abs();
+                    if d.is_nan() { f32::INFINITY } else { d }
+                };
+                diffs[c].push(d);
+                if d > worst_channel {
+                    worst_channel = d;
+                }
+            }
+            combined.push(worst_channel);
+            points.push(p);
+        }
+    }
     let max_combined = max(&combined);
-    // Rule 5: the first point at the largest combined difference.
-    let at = combined
-        .iter()
-        .position(|c| c.to_bits() == max_combined.to_bits())
-        .unwrap();
+    // Rule 5: the lowest point, by blue, then green, then red, at the largest combined difference;
+    // the lower corner when every difference is 0.
+    let worst = if max_combined == 0.0 {
+        lo
+    } else {
+        let mut at: Vec<[f32; 3]> = points
+            .iter()
+            .zip(&combined)
+            .filter(|(_, c)| c.to_bits() == max_combined.to_bits())
+            .map(|(p, _)| *p)
+            .collect();
+        at.sort_by(|p, q| {
+            p[2].total_cmp(&q[2])
+                .then(p[1].total_cmp(&q[1]))
+                .then(p[0].total_cmp(&q[0]))
+        });
+        at[0]
+    };
     let mut out = Vec::new();
     out.extend(diffs.iter().map(|d| max(d).to_bits()));
-    out.extend(diffs.iter().map(|d| p99(d).to_bits()));
+    out.extend(p99s[..3].iter().map(|v| v.to_bits()));
     out.push(max_combined.to_bits());
-    out.push(p99(&combined).to_bits());
-    out.extend(points[at].iter().map(|v| v.to_bits()));
+    out.push(p99s[3].to_bits());
+    out.extend(worst.iter().map(|v| v.to_bits()));
     out.push(total as u32);
     out
 }
@@ -356,10 +440,13 @@ fn compare_red_pairs() {
     assert_eq!(c.max_combined, c.max[1]);
     assert_eq!(c.p99_combined, c.p99[1]);
 
-    // Between nodes only: the 17-point table against its own look baked at 33.
+    // Between nodes only: the 17-point table against its own look baked at 33. A 17-sample grid
+    // lands on the shared nodes, so the p99 is 0; the 33-point table's own nodes give the maximum
+    // (rule 7, PATCH-006).
     let finer = d3(look(33));
     let on_nodes = compare(&a, &finer, &opts(17, Interp::Tetrahedral)).unwrap();
-    assert_eq!(on_nodes.max_combined, 0.0);
+    assert_eq!(on_nodes.p99_combined, 0.0);
+    assert!(on_nodes.max_combined > 0.04, "{}", on_nodes.max_combined);
     let between = compare(&a, &finer, &defaults).unwrap();
     assert!(
         between.max_combined > 1e-4,
@@ -507,7 +594,7 @@ fn compare_non_finite() {
 
 /// The pinned FNV-1a 64 hash of every neighbouring corpus pair's comparison. One literal for
 /// every platform: a mismatch anywhere is a contract failure.
-const DIGEST: u64 = 0x313D_0707_2526_0EE3;
+const DIGEST: u64 = 0x28E6_E950_5218_C3CD;
 
 #[test]
 fn compare_digest() {
@@ -551,6 +638,14 @@ fn compare_signed_zero_bounds() {
     let c = d3(lut);
     let top = Lut3d::bake(2, Domain::new([-1.0; 3], [0.0; 3]).unwrap(), |c| c).unwrap();
     let d = d3(edited(&top, |i, e| if i == 7 { [0.5; 3] } else { e }));
+    // Two 1D tables that differ in green's last entry: the lowest point that shows it is off the
+    // diagonal, so only the grid has it, and its green is the union's upper bound (PATCH-006).
+    let line = |hi: f32, last: f32| {
+        let domain = Domain::new([-1.0; 3], [0.0, hi, 0.0]).unwrap();
+        let table = Box::new([[0.0; 3], [0.0, last, 0.0]]);
+        Cube::new(Body::D1(Lut1d::from_table(2, domain, table).unwrap()))
+    };
+    let (e, f) = (line(neg, 1.0), line(0.0, 0.5));
     // A parsed table reaches it too: `-0` keeps its sign.
     let text = "LUT_3D_SIZE 2\nDOMAIN_MIN 0 -0 0\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
     let parsed = lut_rs::parse(text.as_bytes(), &lut_rs::ParseOptions::default())
@@ -562,7 +657,9 @@ fn compare_signed_zero_bounds() {
     for (x, y, want) in [
         (&a, &b, [0.0, neg, 0.0]),
         (&parsed, &b, [0.0, neg, 0.0]),
-        (&c, &d, [0.0; 3]),
+        // The `-0.0` cube's own corner node is the lowest of the tied points.
+        (&c, &d, [0.0, neg, 0.0]),
+        (&e, &f, [-1.0, 0.0, -1.0]),
     ] {
         for interp in INTERPS {
             for samples in [2_u16, 9] {
@@ -584,5 +681,178 @@ fn compare_signed_zero_bounds() {
         }
     }
     println!("COMPARE signed_zero={cases}");
+    assert_eq!(cases, 16);
+}
+
+// ---- T9 (PATCH-006) -------------------------------------------------------------------------
+
+fn ramp(size: u32, domain: Domain, edit: impl Fn(u32, [f32; 3]) -> [f32; 3]) -> Lut1d {
+    let table: Vec<[f32; 3]> = (0..size)
+        .map(|i| edit(i, [i as f32 / (size - 1) as f32; 3]))
+        .collect();
+    Lut1d::from_table(size, domain, table.into_boxed_slice()).unwrap()
+}
+
+fn d1(lut: Lut1d) -> Cube {
+    Cube::new(Body::D1(lut))
+}
+
+/// One wrong entry in a table finer than the grid. In 0.2.0 each of these reported a maximum of 0
+/// or a fraction of the real one, because no sample was near the entry.
+#[test]
+fn compare_sees_every_table_node() {
+    let mut cases = 0;
+    let mut check = |a: &Cube, b: &Cube, options: &CompareOptions, want: [f32; 3], what: &str| {
+        let forward = compare(a, b, options).unwrap();
+        let backward = compare(b, a, options).unwrap();
+        assert_eq!(bits(&forward), bits(&backward), "{what}");
+        for (got, want) in forward.max.iter().zip(want) {
+            assert!((got - want).abs() < 1e-3, "{what}: {got} for {want}");
+        }
+        // The nodes count for the maxima and `worst` only.
+        let n = u32::from(options.samples);
+        assert_eq!(forward.samples, n * n * n, "{what}");
+        assert!(forward.p99_combined < 1e-6, "{what}");
+        // `worst` is a point that shows the maximum.
+        let (x, y) = (
+            a.eval(forward.worst, options.interp),
+            b.eval(forward.worst, options.interp),
+        );
+        let there = (0..3).fold(0.0_f32, |m, c| m.max((x[c] - y[c]).abs()));
+        assert_eq!(there, forward.max_combined, "{what}");
+        cases += 1;
+    };
+    let default = CompareOptions::default();
+    let finest = opts(129, Interp::Tetrahedral);
+
+    // The reported case, then one entry in each channel at different places.
+    let line = d1(ramp(65_536, Domain::UNIT, |_, e| e));
+    let zeroed = d1(ramp(65_536, Domain::UNIT, |i, e| {
+        if i == 30_001 { [0.0; 3] } else { e }
+    }));
+    for options in [&default, &finest] {
+        check(&line, &zeroed, options, [0.457_78; 3], "1D 65536");
+    }
+    let spread = d1(ramp(65_536, Domain::UNIT, |i, [r, g, b]| match i {
+        101 => [r + 0.25, g, b],
+        40_001 => [r, g + 0.5, b],
+        65_001 => [r, g, b + 0.125],
+        _ => [r, g, b],
+    }));
+    check(&line, &spread, &default, [0.25, 0.5, 0.125], "1D channels");
+
+    // Different sizes: the finer table's nodes find it, whichever argument it is.
+    let coarse = d1(ramp(2, Domain::UNIT, |_, e| e));
+    check(&coarse, &zeroed, &default, [0.457_78; 3], "1D sizes");
+
+    // Same size, different domains: neither table's nodes stand in for the other's.
+    let shifted = Domain::new([0.0; 3], [2.0; 3]).unwrap();
+    let flat = d1(ramp(4_001, Domain::UNIT, |_, _| [0.0; 3]));
+    let spike = d1(ramp(4_001, shifted, |i, _| {
+        if i == 3_001 { [0.75; 3] } else { [0.0; 3] }
+    }));
+    check(
+        &flat,
+        &spike,
+        &default,
+        [0.75; 3],
+        "1D domains, same lower bound",
+    );
+    let low = Domain::new([-9.0; 3], [1.0; 3]).unwrap();
+    let flat = d1(ramp(1_024, low, |_, _| [0.0; 3]));
+    let spike = d1(ramp(1_024, Domain::UNIT, |i, _| {
+        if i == 701 { [0.75; 3] } else { [0.0; 3] }
+    }));
+    check(
+        &flat,
+        &spike,
+        &default,
+        [0.75; 3],
+        "1D domains, same upper bound",
+    );
+
+    // A shaper entry.
+    let shaped = |shaper: Lut1d| {
+        Cube::new(Body::Shaped {
+            shaper,
+            lut: Lut3d::identity(5).unwrap(),
+        })
+    };
+    let good = shaped(ramp(4_096, Domain::UNIT, |_, e| e));
+    let bad = shaped(ramp(4_096, Domain::UNIT, |i, [r, g, b]| {
+        [if i == 1_001 { r + 0.5 } else { r }, g, b]
+    }));
+    check(&good, &bad, &default, [0.5, 0.0, 0.0], "shaper");
+
+    // A 3D entry off the diagonal, in both interpolations.
+    let cube = Lut3d::identity(49).unwrap();
+    let at = 11 + 29 * 49 + 37 * 49 * 49;
+    let dent = d3(edited(&cube, |i, [r, g, b]| {
+        [r, g, if i == at { b - 0.5 } else { b }]
+    }));
+    let cube = d3(cube);
+    for interp in INTERPS {
+        check(&cube, &dent, &opts(68, interp), [0.0, 0.0, 0.5], "3D 49");
+    }
+    // A table finer than the grid on every axis: the default grid reports 0 here.
+    let fine = Lut3d::bake(129, Domain::UNIT, |_| [0.0; 3]).unwrap();
+    let at = 51 + 101 * 129 + 77 * 129 * 129;
+    let dent = d3(edited(&fine, |i, e| if i == at { [0.5; 3] } else { e }));
+    check(&d3(fine), &dent, &default, [0.5; 3], "3D 129");
+
+    // An explicit box: an entry inside it counts, one outside it does not.
+    let boxed = |lo: f32, hi: f32| CompareOptions {
+        domain: Some(Domain::new([lo; 3], [hi; 3]).unwrap()),
+        ..default
+    };
+    check(&line, &zeroed, &boxed(0.4, 0.5), [0.457_78; 3], "box in");
+    check(&line, &zeroed, &boxed(0.5, 0.6), [0.0; 3], "box out");
+
+    println!("COMPARE nodes={cases}");
     assert_eq!(cases, 12);
+}
+
+// ---- T10 (PATCH-006) ------------------------------------------------------------------------
+
+/// Rule 5 between table nodes: a tie goes to the lowest point, down to red and the sign of zero.
+#[test]
+fn compare_node_ties() {
+    let neg = -0.0_f32;
+    let zeros = |size: u16, domain: Domain| Lut3d::bake(size, domain, |_| [0.0; 3]).unwrap();
+    let peak = |size: u16, at: usize| {
+        d3(edited(&zeros(size, Domain::UNIT), |i, e| {
+            if i == at { [0.5; 3] } else { e }
+        }))
+    };
+    // Each table reaches 0.5 at one node of its own, at red 1 and at red 0.25, where the other
+    // table is 0. Green and blue are equal, so red decides.
+    let (coarse, fine) = (peak(3, 2), peak(5, 1));
+    // Every difference is 0. The `-0.0` node is clamped to the box's `0.0`, so it is not below
+    // the box's lower corner.
+    let signed = d3(zeros(2, Domain::new([0.0, neg, 0.0], [1.0; 3]).unwrap()));
+    let plain = d3(zeros(2, Domain::UNIT));
+
+    let mut cases = 0;
+    for (x, y, domain, want) in [
+        (&coarse, &fine, None, [0.25, 0.0, 0.0]),
+        (&signed, &plain, Some(Domain::UNIT), [0.0; 3]),
+    ] {
+        for interp in INTERPS {
+            let options = CompareOptions {
+                domain,
+                ..opts(68, interp)
+            };
+            let forward = compare(x, y, &options).unwrap();
+            let backward = compare(y, x, &options).unwrap();
+            assert_eq!(bits(&forward), bits(&backward), "{interp:?}");
+            assert_eq!(
+                forward.worst.map(f32::to_bits),
+                want.map(f32::to_bits),
+                "{interp:?}"
+            );
+            cases += 1;
+        }
+    }
+    println!("COMPARE ties={cases}");
+    assert_eq!(cases, 4);
 }

@@ -1,12 +1,12 @@
-//! `compare` (SPEC-038): how far two cubes differ, over a dense sample, in the tables' own
-//! encoding.
+//! `compare` (SPEC-038): how far two cubes differ, over a dense sample and the tables' own
+//! nodes, in the tables' own encoding.
 
 use alloc::vec::Vec;
 use core::fmt;
 
 use crate::error::DomainError;
 use crate::eval::Interp;
-use crate::model::{Body, Cube, Domain, axis};
+use crate::model::{Body, Cube, Domain, Lut1d, Lut3d, axis};
 
 /// What [`compare`] samples and how it evaluates.
 ///
@@ -42,7 +42,8 @@ impl Default for CompareOptions {
     }
 }
 
-/// How far two cubes differ over the sample. Every figure is at least 0.
+/// How far two cubes differ: the maxima over the sample grid and the tables' nodes, the p99
+/// figures over the grid alone. Every figure is at least 0.
 ///
 /// Only the crate builds one, so a figure can be added later.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -50,17 +51,19 @@ impl Default for CompareOptions {
 pub struct Comparison {
     /// The largest difference in each channel.
     pub max: [f32; 3],
-    /// The p99 difference in each channel (nearest rank).
+    /// The p99 difference in each channel (nearest rank), over the grid samples.
     pub p99: [f32; 3],
     /// The largest combined difference: the largest channel difference at a point, maximised
     /// over the points. It is the largest of [`max`](Self::max).
     pub max_combined: f32,
-    /// The p99 of the combined differences. It is at least each channel's p99.
+    /// The p99 of the combined differences, over the grid samples. It is at least each channel's
+    /// p99.
     pub p99_combined: f32,
-    /// The sample of [`max_combined`](Self::max_combined), the first in sample order; the
-    /// domain's lower corner when every difference is 0.
+    /// The point of [`max_combined`](Self::max_combined), a grid sample or a table node: the
+    /// lowest one, by blue, then green, then red; the domain's lower corner when every difference
+    /// is 0.
     pub worst: [f32; 3],
-    /// The number of samples, `samples^3`.
+    /// The number of grid samples, `samples^3`. The tables' nodes are not counted.
     pub samples: u32,
 }
 
@@ -102,10 +105,12 @@ impl core::error::Error for CompareError {
     }
 }
 
-/// How far two cubes differ: the maximum and the p99 difference, per channel and combined, over
-/// a dense grid, in the tables' own encoding.
+/// How far two cubes differ: the maximum and the p99 difference, per channel and combined, in
+/// the tables' own encoding. The p99 is taken over a dense grid; the maximum over that grid and
+/// over every node of each cube's first table.
 ///
-/// The rule (DEC-006, SPEC-038); it adds no numeric rule, the evaluation is [`Cube::eval`]:
+/// The rule (DEC-006, SPEC-038, PATCH-006); it adds no numeric rule, the
+/// evaluation is [`Cube::eval`]:
 /// 1. `samples` outside 2 to 129 returns [`CompareError::Samples`]. Then the domain:
 ///    `opts.domain` if given, otherwise the union of the two input domains (per channel the
 ///    smaller lower bound and the larger upper bound, with `-0.0` below `0.0`), through
@@ -121,25 +126,54 @@ impl core::error::Error for CompareError {
 ///    itself is 0 even where evaluation gives `inf` (a built table of values near `f32::MAX`).
 /// 4. The combined difference at a point is the largest of the three channel differences, so it
 ///    stays in the tables' own units and needs no arithmetic.
-/// 5. The maximum is the largest difference over all points. `worst` is the first point, in
-///    sample order, where the combined difference reaches `max_combined`.
-/// 6. The p99 is nearest rank: sort the differences with `f32::total_cmp` and take the one at
-///    1-based rank `ceil(99 n / 100)`.
+/// 5. The maximum is the largest difference over all points, the samples of rule 2 and the
+///    nodes of rule 7. `worst` is the lowest point, by blue, then green, then red in `total_cmp`
+///    order, where the combined difference reaches `max_combined`; the domain's lower corner
+///    when every difference is 0. It does not depend on the order the points are visited in.
+/// 6. The p99 is nearest rank over the samples of rule 2: sort the `n` differences with
+///    `f32::total_cmp` and take the one at 1-based rank `ceil(99 n / 100)`.
+/// 7. Both cubes are also evaluated at every node of each cube's first table (the one an input
+///    meets first: the 1D table, the 3D table, or the shaper), each coordinate clamped to the
+///    sampled box. A 1D table's channels are independent, so its node `k` is one point, node `k`
+///    of all three channels. These points count for `max`, `max_combined` and `worst`. They do
+///    not count for the p99 figures or `samples`.
 ///
 /// The result is bit-identical on x86_64, aarch64 and wasm32, is 0 for a cube against itself,
 /// and is the same for `compare(a, b)` and `compare(b, a)`. Neither cube's title, comments,
 /// dialect, video-range flags or encoding is read, and the two encodings are not checked to
 /// match: read [`Cube::encoding`] first if that matters.
 ///
-/// **Why 68 samples.** A grid that lands on the nodes of the tables sees nothing between them:
-/// a smooth look baked at 17 and at 33 points agrees exactly at 17, 33, 65 and 129 samples per
-/// axis, and differs by 0.0445 over 38, 68 or 97. A sample every 1/67 of the domain shares a
-/// node with a table only of 68, 135 or 202 points (67 is prime), so the default sees between
-/// the nodes of the usual sizes.
+/// **What the maximum guarantees.** For tables whose evaluation does not overflow (a parsed
+/// table's never does):
+/// - Two `D1` cubes of any sizes and domains: the difference is piecewise linear with its corners
+///   at the nodes, so `max` is the true maximum over the sampled box, up to the rounding of the
+///   node coordinates to `f32`. Over `[0, 1]` the effect is small: a shortfall of 0.004
+///   was measured for entries that jump from 0 to 1, in tables of over 50,000 entries. It can be
+///   much larger for a finely divided table over a narrow domain far from 0.
+/// - Two `D3` cubes with the same size and domain: the difference at any point is a weighted mean
+///   of the differences at the nodes, so the same holds over the whole input domain. With an
+///   explicit box the nodes outside it are clamped to its surface, so the maximum inside a cell
+///   the box cuts is only sampled.
+/// - `D3` cubes of different sizes or domains, a `D1` against a `D3`, and any shaped cube: a
+///   sampled maximum. The nodes of a shaped cube's 3D table are not visited, since that needs the
+///   shaper's inverse.
+///
+/// A maximum of 0 is not an identity check, and the p99 figures are sampled in every case. To
+/// check that two tables are identical, compare [`Cube::canonical_bytes`].
+///
+/// **Why 68 samples.** A grid that lands on the nodes of a table sees nothing between them. A
+/// smooth look baked at 17 and at 33 points has a p99 of 0 over 17 samples per axis and of 0.0445
+/// over 68; its maximum is 0.0466 at both, because rule 7 visits the 33-point table's nodes. The
+/// p99, and the maxima where they are sampled, still need samples between nodes. A sample every
+/// 1/67 of the domain shares an interior node only with a table of `67 k + 1` points (68, 135,
+/// 202, 269 and so on, as 67 is prime), so the default looks between the nodes of the usual sizes.
 ///
 /// **Cost.** The memory is 16 bytes a sample (three channel lists and the combined list): 5.0 MB
-/// at the default, 34 MB at 129 samples. On the measured host the time was about 6 ms at the
-/// default and about 40 ms at 129 for two 3D tables.
+/// at the default, 34 MB at 129 samples, and one list of a table's node coordinates, at most
+/// 786 KB. The node pass grows with the table: on an Apple M4 Pro, two 3D tables of one size
+/// took about 6 ms at the default at 17 and 33 points, 10 ms at 65, 40 ms at 129 and 280 ms at
+/// 256, and two 65,536-entry 1D tables 5 ms. Two large tables of different sizes cost both
+/// passes.
 ///
 /// ```
 /// use lut_rs::{Body, Cube, CompareError, CompareOptions, Lut3d, compare};
@@ -184,48 +218,153 @@ pub fn compare(a: &Cube, b: &Cube, opts: &CompareOptions) -> Result<Comparison, 
     ];
     let mut combined: Vec<f32> = Vec::with_capacity(capacity);
 
-    let mut max = [0.0_f32; 3];
-    let mut max_combined = 0.0_f32;
-    let mut worst = domain.lo();
+    let mut top = Top {
+        max: [0.0; 3],
+        combined: 0.0,
+        worst: domain.lo(),
+    };
     for blue in &nodes {
         for green in &nodes {
             for red in &nodes {
                 let point = [red[0], green[1], blue[2]];
-                let x = a.eval(point, opts.interp);
-                let y = b.eval(point, opts.interp);
-                let mut largest = 0.0_f32;
-                for ((list, top), (&x, &y)) in channels
-                    .iter_mut()
-                    .zip(max.iter_mut())
-                    .zip(x.iter().zip(y.iter()))
-                {
-                    let d = difference(x, y);
+                let (each, largest) = differences(a, b, point, opts.interp);
+                for (list, d) in channels.iter_mut().zip(each) {
                     list.push(d);
-                    if d > *top {
-                        *top = d;
-                    }
-                    if d > largest {
-                        largest = d;
-                    }
                 }
                 combined.push(largest);
-                if largest > max_combined {
-                    max_combined = largest;
-                    worst = point;
-                }
+                top.visit(point, each, largest);
             }
         }
     }
 
+    // Rule 7: the tables' own nodes, which the grid steps over in a table finer than it.
+    let mut at_node = |point: [f32; 3]| {
+        let point = clamp_to(&domain, point);
+        let (each, largest) = differences(a, b, point, opts.interp);
+        top.visit(point, each, largest);
+    };
+    for_each_node(a, &mut at_node);
+    if !same_nodes(a, b) {
+        for_each_node(b, &mut at_node);
+    }
+
     let [red, green, blue] = &mut channels;
     Ok(Comparison {
-        max,
+        max: top.max,
         p99: [p99(red), p99(green), p99(blue)],
-        max_combined,
+        max_combined: top.combined,
         p99_combined: p99(&mut combined),
-        worst,
+        worst: top.worst,
         samples: total,
     })
+}
+
+/// The running maxima (rule 5).
+struct Top {
+    max: [f32; 3],
+    combined: f32,
+    worst: [f32; 3],
+}
+
+impl Top {
+    /// Takes one point. A tie for the largest combined difference goes to the lower point, blue
+    /// first, then green, then red: that is the grid's own order, and it does not depend on which
+    /// cube is `a`, although the order the tables' nodes are visited in does.
+    fn visit(&mut self, point: [f32; 3], each: [f32; 3], largest: f32) {
+        for (top, d) in self.max.iter_mut().zip(each) {
+            if d > *top {
+                *top = d;
+            }
+        }
+        let tie = largest.to_bits() == self.combined.to_bits();
+        if largest > self.combined || (tie && is_before(point, self.worst)) {
+            self.combined = largest;
+            self.worst = point;
+        }
+    }
+}
+
+/// Whether `p` is below `q`, blue first, then green, then red, in `total_cmp` order.
+fn is_before([pr, pg, pb]: [f32; 3], [qr, qg, qb]: [f32; 3]) -> bool {
+    pb.total_cmp(&qb)
+        .then(pg.total_cmp(&qg))
+        .then(pr.total_cmp(&qr))
+        .is_lt()
+}
+
+/// Rules 3 and 4 at one point: the difference in each channel, and the largest of them.
+fn differences(a: &Cube, b: &Cube, point: [f32; 3], interp: Interp) -> ([f32; 3], f32) {
+    let [xr, xg, xb] = a.eval(point, interp);
+    let [yr, yg, yb] = b.eval(point, interp);
+    let each = [difference(xr, yr), difference(xg, yg), difference(xb, yb)];
+    let mut largest = 0.0_f32;
+    for d in each {
+        if d > largest {
+            largest = d;
+        }
+    }
+    (each, largest)
+}
+
+/// The table an input meets first, whose nodes rule 7 visits.
+enum First<'c> {
+    OneD(&'c Lut1d),
+    ThreeD(&'c Lut3d),
+}
+
+fn first_table(cube: &Cube) -> First<'_> {
+    match &cube.body {
+        Body::D1(lut) => First::OneD(lut),
+        Body::D3(lut) => First::ThreeD(lut),
+        Body::Shaped { shaper, .. } => First::OneD(shaper),
+    }
+}
+
+/// Calls `visit` at each node of the cube's first table. A 1D table's channels are independent, so
+/// node `k` of all three at once covers every entry in `N` points; a 3D table has `N^3`.
+fn for_each_node(cube: &Cube, visit: &mut impl FnMut([f32; 3])) {
+    match first_table(cube) {
+        First::OneD(lut) => {
+            for node in axis(&lut.domain(), lut.size()) {
+                visit(node);
+            }
+        }
+        First::ThreeD(lut) => {
+            let nodes = axis(&lut.domain(), u32::from(lut.size()));
+            for blue in &nodes {
+                for green in &nodes {
+                    for red in &nodes {
+                        visit([red[0], green[1], blue[2]]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Whether the two cubes' first tables have the same nodes, so one pass covers both. It only saves
+/// time: visiting them twice gives the same result.
+fn same_nodes(a: &Cube, b: &Cube) -> bool {
+    let same_size = match (first_table(a), first_table(b)) {
+        (First::OneD(x), First::OneD(y)) => x.size() == y.size(),
+        (First::ThreeD(x), First::ThreeD(y)) => x.size() == y.size(),
+        _ => false,
+    };
+    let bits = |d: Domain| (d.lo().map(f32::to_bits), d.hi().map(f32::to_bits));
+    same_size && bits(input_domain(a)) == bits(input_domain(b))
+}
+
+/// `point` moved to the nearest point of the sampled box, channel by channel. `total_cmp`, as in
+/// [`union`], so no point is below the box's lower corner in the order [`is_before`] uses.
+fn clamp_to(domain: &Domain, mut point: [f32; 3]) -> [f32; 3] {
+    for ((x, lo), hi) in point.iter_mut().zip(domain.lo()).zip(domain.hi()) {
+        if x.total_cmp(&lo).is_lt() {
+            *x = lo;
+        } else if x.total_cmp(&hi).is_gt() {
+            *x = hi;
+        }
+    }
+    point
 }
 
 /// The input domain: the table's for a `D1` or `D3`, the shaper's for a `Shaped` body.

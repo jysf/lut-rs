@@ -16,7 +16,8 @@ The rules below are the whole promise; the crate does not claim more. The decisi
   `canonical_bytes` use only IEEE-754 basic operations (`+ - * /`), comparisons and
   conversions. Output is bit-identical on x86_64, aarch64 and wasm32, except the bits of a NaN
   result, which arises only from non-finite input.
-- **Domain mapping.** An input is mapped to the table's domain and clamped to [0, 1]; NaN maps to 0.
+- **Domain mapping.** An input is mapped to the table's domain and clamped to [0, 1]; a NaN input
+  reads as the domain minimum.
 - **Grid nodes.** The result at a grid node is exact only where the scaled coordinate
   `s = t * (N - 1)` computes to an integer; otherwise it is within a bound that the crate's
   tests measure.
@@ -93,8 +94,11 @@ numeric range the table covers, and the encoding says what those numbers mean.
 - **Compare two LUTs** with `compare` (`CompareOptions`, `Comparison`, `CompareError`): the
   maximum and p99 difference, per channel and combined, over a dense grid (68 samples per axis by
   default, chosen so the grid does not land on the nodes of common table sizes), in the tables'
-  own encoding, the same bits on every target. It is zero for a cube against itself and the same
-  in either order, so a resampled, composed or re-exported table can be gated on it.
+  own encoding, the same bits on every target. The maximum also covers every node of each cube's
+  first table. It is zero for a cube against itself and the same in either order, so a resampled,
+  composed or re-exported table can be gated on it; the
+  [contract](docs/api-contract.md#compare-spec-038) says where the maximum is exact and where it
+  is sampled. To check that two tables are identical, compare `canonical_bytes`.
 - **Checked.** All eight fuzz targets ran 24 hours clean
   ([`docs/fuzzing.md`](docs/fuzzing.md)); results agree with OpenColorIO and ffmpeg on the test
   corpus; benchmarks run in CI, with throughput recorded per CPU
