@@ -49,14 +49,14 @@ handback:
   status: completed                # completed | blocked | rejected
   agent: claude-sonnet-5-6
   verdict: null                    # verify handoffs: approved | punch-list | rejected
-  basis: null                      # transcript | agent-result | slash-cost | api-usage | estimate
-  tokens_total: null               # REAL combined count — what cost-audit reads
-  estimated_usd: null              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
-  duration_minutes: 28
+  basis: transcript                      # transcript | agent-result | slash-cost | api-usage | estimate
+  tokens_total: 3902388            # REAL combined count — what cost-audit reads
+  estimated_usd: 1.14              # per component at `agent`'s rates (docs/cost-tracking.md "Pricing")
+  duration_minutes: 24
   branch: patch/patch-006
   pr: null
   completed_at: 2026-12-31
-  notes: "The implementer cannot read its own token count, so tokens_total and estimated_usd are null; the orchestrator re-sums them from the transcript. Duration is approximate."
+  notes: "Tokens and USD re-summed from the transcript by the orchestrator (28 messages, deduplicated by id); the implementer cannot read its own count."
   synced_at: null                  # stamped by `just handback-sync` — do not edit
 ---
 
